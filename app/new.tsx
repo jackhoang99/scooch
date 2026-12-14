@@ -1,0 +1,155 @@
+import { router } from 'expo-router'
+import { useMemo, useState } from 'react'
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { dishes, pays } from '../shared/core'
+import type { Dish, Pay } from '../shared/core'
+import { areas, cities } from '../shared/places'
+import { buzz } from '../src/AskSheet'
+import { dishArt } from '../src/art'
+import { ArrowLeftIcon, MinusIcon, PlusIcon } from '../src/icons'
+import { useDo, useStore } from '../src/store'
+import { TableArt } from '../src/TableArt'
+import { ground, ink, white } from '../src/theme'
+import { Btn, Chip, Chips, Field, Pic, Round, T } from '../src/ui'
+import { clockTime, day, money } from '../src/when'
+import { dishName, payName, payNote } from '../src/words'
+import type { Two } from '../src/words'
+
+const DAY = 86400_000
+const hours = [7, 8, 9, 10, 11, 11.5, 12, 12.5, 13, 14, 15, 16, 17, 18, 18.5, 19, 19.5, 20, 21]
+const topics: Two[] = [
+  ['Ăn trưa, không nói chuyện công việc', 'Lunch, no work talk'], ['Mới chuyển tới thành phố này', 'New in town'], ['Kể chuyện đi làm đầu tiên', 'First job stories'], ['Phim đang chiếu và popcorn', 'Films and popcorn'],
+]
+const questions: Two[] = [
+  ['Món tủ của bạn là gì?', 'What’s your signature dish?'], ['Dạo này bạn mê cái gì?', 'What are you into lately?'], ['Kể mình nghe một điều bất ngờ về bạn', 'Tell me something surprising about you'],
+]
+
+/** Hosting builds a real table as you go: dish, then place, then stools. */
+export default function New() {
+  const { t, lang, me, call } = useStore()
+  const { go, busy } = useDo()
+  const { top, bottom } = useSafeAreaInsets()
+  const { height } = useWindowDimensions()
+  const [step, setStep] = useState(0)
+  const [dish, setDish] = useState<Dish>('pho')
+  const [city, setCity] = useState(me!.city)
+  const [area, setArea] = useState('')
+  const [place, setPlace] = useState('')
+  const [address, setAddress] = useState('')
+  const days = useMemo(() => Array.from({ length: 7 }, (_, i) => new Date(Date.now() + i * DAY).setHours(0, 0, 0, 0)), [])
+  const [date, setDate] = useState(days[0])
+  const [hour, setHour] = useState<number | null>(null)
+  const [title, setTitle] = useState('')
+  const [seats, setSeats] = useState(4)
+  const [womenOnly, setWomenOnly] = useState(false)
+  const [pay, setPay] = useState<Pay>('each')
+  const [amount, setAmount] = useState('60')
+  const [question, setQuestion] = useState('')
+
+  const at = hour === null ? 0 : new Date(date).setHours(Math.floor(hour), (hour % 1) * 60)
+  const free = (h: number) => new Date(date).setHours(Math.floor(h), (h % 1) * 60) > Date.now() + 20 * 60_000
+  const thousand = Number(amount)
+  const ok = [
+    true,
+    hour !== null && free(hour) && !!area && place.trim().length >= 2 && address.trim().length >= 5,
+    title.trim().length >= 3,
+    question.trim().length >= 3 && (pay === 'treat' || (thousand >= 10 && thousand <= 5000)),
+  ][step]
+  const heads = [t('Ăn món gì?', 'What are you eating?'), t('Khi nào, ở đâu?', 'When and where?'), t('Nói chuyện gì?', 'What’s the talk?'), t('Tiền nong và câu hỏi', 'Money and one question')]
+
+  const next = async () => {
+    if (step < 3) return setStep(step + 1)
+    let id = ''
+    const done = await go(async () => {
+      id = (await call('host', { dish, title, city, area, place, address, at, seats, pay, amount: pay === 'treat' ? 0 : Math.round(thousand) * 1000, womenOnly, question })).id
+    })
+    if (!done) return
+    buzz()
+    router.replace(`/table/${id}`)
+  }
+
+  return (
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: ground[dish] }}>
+      <View style={[s.top, { paddingTop: top + 10 }]}>
+        <Round label={t('Quay lại', 'Back')} onPress={() => (step ? setStep(step - 1) : router.canGoBack() ? router.back() : router.replace('/'))}><ArrowLeftIcon size={22} color={ink} weight="bold" /></Round>
+        <View style={s.dots} accessibilityLabel={t(`Bước ${step + 1} trên 4`, `Step ${step + 1} of 4`)}>{[0, 1, 2, 3].map((i) => <View key={i} style={[s.dot, i <= step && { backgroundColor: ink }]} />)}</View>
+      </View>
+      <ScrollView key={step} keyboardShouldPersistTaps="handled" contentContainerStyle={s.in}>
+        {step !== 1 && (
+          <View style={{ alignItems: 'center' }}>
+            <TableArt size={Math.min(270, height * 0.3)} dish={dish} people={[me!]} seats={seats} />
+          </View>
+        )}
+        <T kind="big">{heads[step]}</T>
+
+        {step === 0 && (
+          <View style={s.grid}>
+            {dishes.map((d) => (
+              <Pressable key={d} onPress={() => setDish(d)} accessibilityRole="button" accessibilityState={{ selected: d === dish }} style={[s.dish, d === dish && { backgroundColor: ink }]}>
+                <Pic art={dishArt[d]} size={46} />
+                <T kind="small" color={d === dish ? white : ink} style={{ textAlign: 'center' }}>{t(...dishName[d])}</T>
+              </Pressable>
+            ))}
+          </View>
+        )}
+
+        {step === 1 && (
+          <>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.bleed} contentContainerStyle={s.strip}>
+              {days.map((d) => <Chip key={d} label={day(d, lang)} on={d === date} onPress={() => setDate(d)} />)}
+            </ScrollView>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.bleed} contentContainerStyle={s.strip}>
+              {hours.filter(free).map((h) => <Chip key={h} label={clockTime(new Date(date).setHours(Math.floor(h), (h % 1) * 60))} on={h === hour} onPress={() => setHour(h)} />)}
+              {!hours.some(free) && <T>{t('Hôm nay trễ rồi, chọn ngày khác nhé.', 'Too late for today. Pick another day.')}</T>}
+            </ScrollView>
+            <Chips>{cities.map((c) => <Chip key={c} label={c} on={c === city} onPress={() => (setCity(c), setArea(''))} />)}</Chips>
+            <Chips>{areas[city].map((a) => <Chip key={a} label={a} on={a === area} onPress={() => setArea(a)} />)}</Chips>
+            <Field label={t('Tên quán', 'Name of the place')} value={place} onChangeText={setPlace} maxLength={60} />
+            <Field label={t('Địa chỉ', 'Address')} value={address} onChangeText={setAddress} maxLength={120} note={t('Chọn quán công cộng. Chỉ người bạn cho ngồi mới thấy tên quán và địa chỉ.', 'Pick a public place. Only people you let in see its name and address.')} />
+          </>
+        )}
+
+        {step === 2 && (
+          <>
+            <Field label={t('Chủ đề của bàn', 'The table’s topic')} value={title} onChangeText={setTitle} maxLength={60} />
+            <Chips>{topics.map((x) => <Chip key={x[0]} label={t(...x)} onPress={() => setTitle(t(...x))} />)}</Chips>
+            <View style={s.count}>
+              <T kind="bold" style={{ flex: 1 }}>{t(`${seats} ghế, tính cả bạn`, `${seats} stools, including yours`)}</T>
+              <Round label={t('Bớt ghế', 'Fewer stools')} disabled={seats <= 2} onPress={() => setSeats(seats - 1)}><MinusIcon size={20} color={ink} weight="bold" /></Round>
+              <Round label={t('Thêm ghế', 'More stools')} disabled={seats >= 8} onPress={() => setSeats(seats + 1)}><PlusIcon size={20} color={ink} weight="bold" /></Round>
+            </View>
+            {me!.gender === 'woman' && <Chips><Chip label={t('Chỉ dành cho nữ', 'Women only')} on={womenOnly} onPress={() => setWomenOnly(!womenOnly)} /></Chips>}
+          </>
+        )}
+
+        {step === 3 && (
+          <>
+            <View style={{ gap: 8 }}>
+              <Chips>{pays.map((p) => <Chip key={p} label={t(...payName[p])} on={p === pay} onPress={() => setPay(p)} />)}</Chips>
+              <T kind="small">{t(...payNote[pay])}</T>
+            </View>
+            {pay !== 'treat' && <Field label={pay === 'price' ? t('Giá mỗi người, nghìn đồng', 'Price each, in thousand ₫') : t('Dự kiến mỗi người, nghìn đồng', 'Likely cost each, in thousand ₫')} value={amount} onChangeText={(a) => setAmount(a.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={4} note={thousand >= 10 ? `${money(thousand * 1000)} = ${(thousand * 1000).toLocaleString('vi-VN')}₫` : undefined} />}
+            <Field label={t('Hỏi người muốn ngồi ké', 'Ask people who want a seat')} value={question} onChangeText={setQuestion} maxLength={120} />
+            <Chips>{questions.map((x) => <Chip key={x[0]} label={t(...x)} onPress={() => setQuestion(t(...x))} />)}</Chips>
+          </>
+        )}
+      </ScrollView>
+      <View style={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: bottom + 16 }}>
+        <Btn label={step < 3 ? t('Tiếp', 'Next') : t('Mở bàn', 'Open the table')} onPress={next} disabled={!ok || busy} />
+      </View>
+    </KeyboardAvoidingView>
+  )
+}
+
+const s = StyleSheet.create({
+  top: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 18, paddingBottom: 6 },
+  dots: { flex: 1, flexDirection: 'row', gap: 6, paddingRight: 8 },
+  dot: { flex: 1, height: 8, borderRadius: 4, backgroundColor: '#FFFFFF99' },
+  in: { padding: 20, gap: 20 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
+  dish: { width: 80, minHeight: 92, borderRadius: 20, backgroundColor: white, alignItems: 'center', justifyContent: 'center', padding: 6, gap: 2 },
+  bleed: { marginHorizontal: -20, flexGrow: 0 },
+  strip: { paddingHorizontal: 20, gap: 8 },
+  count: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+})

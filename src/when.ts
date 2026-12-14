@@ -1,0 +1,29 @@
+import type { Lang } from './words'
+
+const DAY = 86400_000
+const midnight = (t: number) => new Date(t).setHours(0, 0, 0, 0)
+export const clockTime = (t: number) => new Date(t).toTimeString().slice(0, 5)
+const daysAway = (t: number) => Math.round((midnight(t) - midnight(Date.now())) / DAY)
+
+/** "Trưa nay 12:00", "Tối mai 19:00", "T7 19/12, 18:30". */
+export const when = (t: number, lang: Lang) => {
+  const d = daysAway(t)
+  const h = new Date(t).getHours() + new Date(t).getMinutes() / 60
+  const i = h < 10.5 ? 0 : h < 14 ? 1 : h < 17.5 ? 2 : 3
+  if (d === 0 || d === 1) {
+    const part = lang === 'vi' ? ['Sáng', 'Trưa', 'Chiều', 'Tối'][i] + (d ? ' mai' : ' nay') : d ? 'Tomorrow' : ['This morning', 'Lunch today', 'This afternoon', 'Tonight'][i]
+    return `${part} ${clockTime(t)}`
+  }
+  return `${day(t, lang)}, ${clockTime(t)}`
+}
+export const day = (t: number, lang: Lang) => {
+  const d = new Date(t)
+  const away = daysAway(t)
+  if (away === 0) return lang === 'vi' ? 'Hôm nay' : 'Today'
+  if (away === 1) return lang === 'vi' ? 'Ngày mai' : 'Tomorrow'
+  const name = lang === 'vi' ? ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'][d.getDay()] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()]
+  return `${name} ${d.getDate()}/${d.getMonth() + 1}`
+}
+export const money = (n: number) => (n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(1)}tr` : `${Math.round(n / 1000)}k`)
+/** In Vietnamese, 1998 is "98" and 2001 is "2k1". In English, "’01". */
+export const gen = (year: number, lang: Lang) => (lang === 'en' ? `’${String(year).slice(2)}` : year >= 2000 ? `2k${year - 2000 || ''}` : String(year).slice(2))
