@@ -1,4 +1,4 @@
-import type { Diet, Dish, Pay, Problem, Sticker } from '../shared/core'
+import type { Diet, Dish, Language, Pay, Problem, Reaction, Sign, Sticker, TableLang } from '../shared/core'
 
 export type Lang = 'vi' | 'en'
 /** Both languages sit side by side in the code, so neither gets forgotten. */
@@ -27,8 +27,8 @@ export const payNote: Record<Pay, Two> = {
 }
 export const talkName: Record<1 | 2 | 3, Two> = { 1: ['Thích nghe hơn', 'Rather listen'], 2: ['Tuỳ hôm', 'Depends on the day'], 3: ['Nói không ngừng', 'Never stop talking'] }
 
-export const problemText: Record<Problem | 'offline', Two> = {
-  'sign-in': ['Bạn cần tạo hồ sơ trước.', 'Create your profile first.'],
+export const problemText: Record<Problem | 'offline' | 'location', Two> = {
+  'sign-in': ['Bạn cần đăng nhập và tạo hồ sơ trước.', 'Sign in and create your profile first.'],
   'bad-input': ['Có chỗ chưa đúng. Xem lại rồi thử lần nữa nhé.', 'Something in there isn’t right. Check it and try again.'],
   'too-young': ['Scooch dành cho người đã đủ 18 tuổi.', 'Scooch is for people who are already 18.'],
   gone: ['Bàn này không còn nữa.', 'This table is no longer here.'],
@@ -38,7 +38,12 @@ export const problemText: Record<Problem | 'offline', Two> = {
   'not-yours': ['Chỉ người trong bàn mới làm được việc này.', 'Only people at the table can do that.'],
   'too-fast': ['Từ từ thôi, thử lại sau vài giây.', 'Easy there. Try again in a few seconds.'],
   'too-many': ['Mỗi người mở tối đa 5 bàn cùng lúc.', 'You can have up to 5 tables open at once.'],
+  banned: ['Tài khoản này đã bị khoá vì vi phạm quy tắc của Scooch.', 'This account was closed for breaking Scooch’s rules.'],
+  paused: ['Bạn đang tạm nghỉ vì bùng kèo. Hết hạn thì xin ghế lại được nhé.', 'You’re on a break for missed meals. You can ask for seats again when it ends.'],
+  'agree-first': ['Đồng ý với quy tắc của Scooch trước nhé.', 'Agree to Scooch’s rules first.'],
+  'not-open': ['Scooch chưa mở ở thành phố này. Sắp rồi!', 'Scooch isn’t open in this city yet. Soon!'],
   offline: ['Chưa kết nối được. Kiểm tra mạng rồi thử lại.', 'Can’t connect. Check your internet and try again.'],
+  location: ['Scooch chưa được xem vị trí. Bật trong Cài đặt của máy nhé.', 'Scooch can’t see your location. Turn it on in your phone’s Settings.'],
 }
 
 export const cards: Two[] = [
@@ -53,3 +58,73 @@ export const cards: Two[] = [
   ['Ai trong bàn này có vẻ nấu ăn ngon nhất? Chỉ tay nào.', 'Who here looks like the best cook? Point on three.'],
   ['Lời khuyên dở nhất bạn từng nghe theo?', 'What’s the worst advice you ever followed?'],
 ]
+
+export const languageName: Record<Language, Two> = {
+  vi: ['Tiếng Việt', 'Vietnamese'], en: ['Tiếng Anh', 'English'], ko: ['Tiếng Hàn', 'Korean'], ja: ['Tiếng Nhật', 'Japanese'], zh: ['Tiếng Trung', 'Chinese'],
+  fr: ['Tiếng Pháp', 'French'], de: ['Tiếng Đức', 'German'], es: ['Tiếng Tây Ban Nha', 'Spanish'], th: ['Tiếng Thái', 'Thai'],
+}
+export const tableLangName: Record<TableLang, Two> = { vi: ['Nói tiếng Việt', 'In Vietnamese'], en: ['Nói tiếng Anh', 'In English'], both: ['Trao đổi Việt–Anh', 'Vietnamese–English exchange'] }
+export const reactionEmoji: Record<Reaction, string> = { yum: '😋', fire: '🔥', lol: '😂', love: '❤️', clap: '👏' }
+
+/** Profile prompts. Their order matters: profiles store the number, so new ones go at the end. PROMPTS in shared/core.ts counts them. */
+export const prompts: Two[] = [
+  ['Món mình có thể ăn mỗi ngày', 'A dish I could eat every day'],
+  ['Quán ruột mà mình sẽ dẫn bạn tới', 'My go-to spot I’d take you to'],
+  ['Chuyện mình kể hoài không chán', 'A story I never get tired of telling'],
+  ['Dạo này mình đang mê', 'Lately I’m obsessed with'],
+  ['Chủ đề làm mình nói không ngừng', 'Get me talking about'],
+  ['Mình đang muốn học', 'Something I want to learn'],
+  ['Cuối tuần lý tưởng của mình', 'My ideal weekend'],
+  ['Một điều bất ngờ về mình', 'A surprising thing about me'],
+  ['Món mình không bao giờ ăn', 'A food I’ll never eat'],
+  ['Hỏi mình về', 'Ask me about'],
+  ['Mình mới chuyển tới đây vì', 'I moved here because'],
+  ['Bạn ăn chung lý tưởng là người', 'The ideal table mate is someone who'],
+  ['Món mình nấu ngon nhất', 'The dish I cook best'],
+  ['Hai sự thật và một lời nói dối', 'Two truths and a lie'],
+  ['Red flag của mình ở bàn ăn', 'My red flag at the table'],
+  ['Green flag mình tìm ở bạn ăn', 'A green flag in a table mate'],
+  ['Mình sẽ cãi tới cùng rằng', 'I’ll argue to the end that'],
+  ['Bài tủ karaoke của mình', 'My karaoke song'],
+  ['Niềm vui nhỏ của mình', 'My simple pleasures'],
+  ['Mình biết tụi mình hợp nếu', 'We’ll get along if'],
+  ['Bữa ăn nhớ nhất đời', 'My most memorable meal'],
+  ['Thứ mình luôn mang theo', 'Something I always carry'],
+  ['Chủ đề mình nghe cả ngày không chán', 'A topic I could listen to for hours'],
+  ['Chuyến đi gần nhất của mình', 'My most recent trip'],
+]
+
+/** Prompts in groups, like a dating app's prompt picker. Every prompt is in exactly one. */
+export const promptGroups: [Two, number[]][] = [
+  [['Về mình', 'About me'], [2, 3, 6, 7, 10, 13, 17, 18, 21, 23]],
+  [['Ăn uống', 'Food'], [0, 1, 8, 12, 20]],
+  [['Bắt chuyện', 'Let’s chat about'], [4, 5, 9, 16, 22]],
+  [['Bạn ăn', 'Table mates'], [11, 14, 15, 19]],
+]
+
+export const signName: Record<Sign, Two> = {
+  aries: ['Bạch Dương', 'Aries'], taurus: ['Kim Ngưu', 'Taurus'], gemini: ['Song Tử', 'Gemini'], cancer: ['Cự Giải', 'Cancer'],
+  leo: ['Sư Tử', 'Leo'], virgo: ['Xử Nữ', 'Virgo'], libra: ['Thiên Bình', 'Libra'], scorpio: ['Bọ Cạp', 'Scorpio'],
+  sagittarius: ['Nhân Mã', 'Sagittarius'], capricorn: ['Ma Kết', 'Capricorn'], aquarius: ['Bảo Bình', 'Aquarius'], pisces: ['Song Ngư', 'Pisces'],
+}
+export const spiceName: Record<1 | 2 | 3, Two> = { 1: ['Không cay', 'No chilli'], 2: ['Cay vừa', 'A little heat'], 3: ['Cay xé lưỡi', 'Bring all the chilli'] }
+export const drinkName: Record<1 | 2 | 3, Two> = { 1: ['Không uống', 'Doesn’t drink'], 2: ['Thỉnh thoảng', 'Sometimes'], 3: ['Một hai ba dzô', 'Always up for a round'] }
+
+/** "This or that": quick picks. Their order matters, as with prompts. PAIRS in shared/core.ts counts them. */
+export const pairs: [Two, Two][] = [
+  [['Phở Bắc', 'Northern phở'], ['Phở Nam', 'Southern phở']],
+  [['Cà phê sữa đá', 'Iced milk coffee'], ['Trà sữa', 'Milk tea']],
+  [['Ăn sáng sớm', 'Early breakfast'], ['Ăn khuya', 'Late-night food']],
+  [['Quán vỉa hè', 'Street stall'], ['Nhà hàng máy lạnh', 'Air-con restaurant']],
+  [['Mình gọi món cho cả bàn', 'I order for everyone'], ['Ai gọi nấy', 'Everyone picks their own']],
+  [['Nước mắm', 'Fish sauce'], ['Tương ớt', 'Chilli sauce']],
+  [['Chụp hình món trước', 'Photo first'], ['Ăn liền', 'Eat right away']],
+  [['Tới sớm 10 phút', '10 minutes early'], ['Tới trễ “một xíu”', '“Just a bit” late']],
+]
+
+/** A few meals in, people earn a title. */
+export const milestones: [number, Two][] = [[1, ['Bữa đầu tiên', 'First meal']], [5, ['Khách quen', 'Regular']], [10, ['Dân sành ăn', 'Food lover']], [25, ['Trùm kèo', 'Table legend']], [50, ['Huyền thoại', 'Legend of the street']]]
+export const milestone = (meals: number) => [...milestones].reverse().find(([n]) => meals >= n)?.[1] ?? null
+
+/** "1 meal", "3 meals": English needs the s, Vietnamese doesn't. */
+export const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`

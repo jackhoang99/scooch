@@ -1,60 +1,90 @@
+import * as Haptics from 'expo-haptics'
 import { Tabs, router } from 'expo-router'
+import { useEffect, useRef, useState } from 'react'
 import type { ComponentProps } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { Animated, Pressable, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { ForkKnifeIcon, PlusIcon, TicketIcon, UserIcon } from '../../src/icons'
+import { ForkKnifeIcon, ImagesIcon, PlusIcon, TicketIcon, UserIcon } from '../../src/icons'
+import { Pop, Press } from '../../src/motion'
 import { useData, useStore } from '../../src/store'
-import { ink, paper, soft, white } from '../../src/theme'
-import { T } from '../../src/ui'
+import { c, sheet } from '../../src/theme'
+import { Glass, T } from '../../src/ui'
+import { useSharing } from '../../src/here'
 import { YoureIn } from '../../src/YoureIn'
+import { useReadMarks } from '../../src/unread'
 
 export default function TabsLayout() {
+  // Keeps sending where you are to tables you share it with, whichever screen is open.
+  useSharing()
   return (
-    <Tabs screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: paper } }} tabBar={(p) => <Bar {...p} />}>
+    <Tabs screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: c.paper } }} tabBar={(p) => <Bar {...p} />}>
       <Tabs.Screen name="index" />
+      <Tabs.Screen name="explore" />
       <Tabs.Screen name="plans" />
       <Tabs.Screen name="you" />
     </Tabs>
   )
 }
 
-const items = { index: [ForkKnifeIcon, 'Bàn', 'Tables'], plans: [TicketIcon, 'Kèo', 'Plans'], you: [UserIcon, 'Tôi', 'You'] } as const
+const order = ['index', 'explore', 'plans', 'you'] as const
+const items = { index: [ForkKnifeIcon, 'Bàn', 'Tables'], explore: [ImagesIcon, 'Khám phá', 'Explore'], plans: [TicketIcon, 'Kèo', 'Plans'], you: [UserIcon, 'Tôi', 'You'] } as const
 
 function Bar({ state }: Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0]) {
-  const { t, me } = useStore()
+  const { t, me, lang } = useStore()
   const { bottom } = useSafeAreaInsets()
   const { data } = useData('tables', { city: me?.city ?? 'Sài Gòn' })
-  const todo = data?.mine.reduce((n, x) => n + x.asks.length + x.toThank.length, 0) ?? 0
+  const { unread } = useReadMarks()
+  // People asking for your stools, stickers to hand out, and chats with something new.
+  const todo = data?.mine.reduce((n, x) => n + x.asks.length + (x.toThank.length ? 1 : 0) + (!x.over && unread(x, me?.id) ? 1 : 0), 0) ?? 0
+  const current = order.indexOf(state.routes[state.index].name as (typeof order)[number])
+  // A soft pill slides under whichever tab is open.
+  const [tabW, setTabW] = useState(0)
+  const slide = useRef(new Animated.Value(current)).current
+  useEffect(() => {
+    Animated.spring(slide, { toValue: current, friction: 8, tension: 90, useNativeDriver: true }).start()
+  }, [current, slide])
   const tab = (name: keyof typeof items) => {
     const [Icon, vi, en] = items[name]
     const on = state.routes[state.index].name === name
+    const go = () => {
+      if (!on) void Haptics.selectionAsync().catch(() => {})
+      router.navigate(name === 'index' ? '/' : `/${name}`)
+    }
     return (
-      <Pressable key={name} onPress={() => router.navigate(name === 'index' ? '/' : `/${name}`)} accessibilityRole="tab" accessibilityState={{ selected: on }} style={s.tab}>
-        <Icon size={25} color={on ? ink : soft} weight={on ? 'fill' : 'bold'} />
-        <T kind="bold" color={on ? ink : soft} style={{ fontSize: 12, lineHeight: 16 }}>{t(vi, en)}</T>
-        {name === 'plans' && todo > 0 && <View style={s.badge}><T kind="bold" color={white} style={{ fontSize: 11, lineHeight: 18 }}>{todo}</T></View>}
+      <Pressable key={name} onPress={go} onLayout={name === 'index' ? (e) => setTabW(e.nativeEvent.layout.width) : undefined} accessibilityRole="tab" accessibilityState={{ selected: on }} style={s.tab}>
+        <Pop when={on} big={1.2}><Icon size={25} color={on ? c.ink : c.soft} weight={on ? 'fill' : 'bold'} /></Pop>
+        <T kind="bold" color={on ? c.ink : c.soft} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontSize: lang === 'vi' ? 11 : 12, lineHeight: 16, letterSpacing: lang === 'vi' ? -0.2 : 0 }}>{t(vi, en)}</T>
+        {name === 'plans' && todo > 0 && <Pop when={todo} big={1.5} style={s.badge}><T kind="bold" color="#FFFFFF" style={{ fontSize: 11, lineHeight: 18 }}>{todo}</T></Pop>}
       </Pressable>
     )
   }
   return (
     <>
     <YoureIn mine={data?.mine} />
-    <View style={[s.bar, { paddingBottom: Math.max(bottom, 10) }]}>
-      {tab('index')}
-      {tab('plans')}
-      {tab('you')}
-      <Pressable onPress={() => router.push('/new')} accessibilityRole="button" style={({ pressed }) => [s.host, pressed && { opacity: 0.8 }]}>
-        <PlusIcon size={19} color={white} weight="bold" />
-        <T kind="bold" color={white} style={{ fontSize: 15 }}>{t('Mở bàn', 'Host')}</T>
-      </Pressable>
+    <View style={[s.dock, { paddingBottom: Math.max(bottom - 6, 10) }]}>
+      <Glass style={s.bar}>
+        <View style={s.tabs}>
+          {tabW > 0 && current >= 0 && (
+            <Animated.View pointerEvents="none" style={[s.pill, { width: tabW, transform: [{ translateX: Animated.multiply(slide, tabW) }] }]} />
+          )}
+          {order.map(tab)}
+        </View>
+        <Press onPress={() => (void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}), router.push('/new'))} accessibilityRole="button" depth={0.9} style={s.host}>
+          <PlusIcon size={19} color={c.white} weight="bold" />
+          <T kind="bold" color={c.white} style={{ fontSize: 15 }}>{t('Mở bàn', 'Host')}</T>
+        </Press>
+      </Glass>
     </View>
     </>
   )
 }
 
-const s = StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', backgroundColor: white, paddingTop: 8, paddingHorizontal: 12, gap: 4 },
-  tab: { flex: 1, alignItems: 'center', minHeight: 50, justifyContent: 'center', gap: 2 },
-  host: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: ink, height: 50, paddingHorizontal: 18, borderRadius: 17, marginLeft: 6 },
+const s = sheet(() => ({
+  dock: { backgroundColor: c.paper, paddingHorizontal: 12, paddingTop: 4 },
+  bar: { flexDirection: 'row', alignItems: 'center', padding: 6, borderRadius: 30 },
+  tabs: { flex: 1, flexDirection: 'row' },
+  tab: { flex: 1, alignItems: 'center', minHeight: 54, justifyContent: 'center', gap: 2 },
+  pill: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRadius: 24, backgroundColor: `${c.ink}14` },
+  host: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.ink, height: 54, paddingHorizontal: 18, borderRadius: 24, marginLeft: 4 },
   badge: { position: 'absolute', top: 0, left: '56%', minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: '#D42A1A', alignItems: 'center' },
-})
+}))

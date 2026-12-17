@@ -1,0 +1,32 @@
+{
+  "en": {
+    "intro": "This is Scooch. Find a table in Saigon with an empty stool, and pull one up.",
+    "signup": "Signing up takes a minute: a mascot instead of a photo, a few safety details, your taste, the languages you speak, and a prompt to start conversations.",
+    "browse": "Today's tables, with filters like English OK, so newcomers find a table they can talk at.",
+    "stickers": "After a meal there are no star ratings. You hand out stickers.",
+    "again": "And you quietly say who you'd eat with again. When two people pick each other, they become food friends.",
+    "passport": "Your food passport stamps every dish you've shared with strangers, and your food friends are listed here.",
+    "plusone": "Tables with your food friends stand out. And you can bring one along, so the first meal is less scary.",
+    "answer": "Answer the host's question. Once they say yes, you both get stools, the address, and the group chat.",
+    "vietqr": "Splitting the bill is one scan: the host's own VietQR. Scooch never touches the money.",
+    "safety": "Emergency numbers, and a button to send the table to someone you trust.",
+    "chat": "The group chat is just for this table, with a dice of icebreakers.",
+    "explore": "Explore shows real photos from this week's meals, posted by people who were there.",
+    "outro": "Scooch. There's always room for one more."
+  },
+  "vi": {
+    "intro": "Đây là Scooch. Tìm một bàn ăn ở Sài Gòn còn ghế trống, rồi xin ngồi ké.",
+    "signup": "Đăng ký chỉ mất một phút: chọn linh vật thay cho ảnh, vài thông tin an toàn, gu ăn uống, ngôn ngữ bạn nói, và một câu để mọi người dễ bắt chuyện.",
+    "browse": "Các bàn hôm nay, có bộ lọc như bàn nói tiếng Anh, để người mới tới cũng có bàn để ngồi.",
+    "stickers": "Ăn xong không chấm sao. Bạn dán sticker cho từng người.",
+    "again": "Và lặng lẽ chọn người muốn ăn cùng lần nữa. Hai người cùng chọn nhau sẽ thành bạn ăn.",
+    "passport": "Sổ ăn đóng dấu mọi món bạn đã ăn cùng người lạ, và danh sách bạn ăn nằm ở đây.",
+    "plusone": "Bàn có bạn ăn của bạn sẽ hiện rõ. Bạn còn rủ được một người đi cùng, để lần đầu bớt ngại.",
+    "answer": "Trả lời câu hỏi của chủ bàn. Khi được đồng ý, cả hai có ghế, có địa chỉ và nhóm chat.",
+    "vietqr": "Chia tiền chỉ cần quét VietQR của chủ bàn. Scooch không giữ tiền.",
+    "safety": "Có số khẩn cấp, và nút gửi thông tin bàn cho người thân.",
+    "chat": "Nhóm chat chỉ dành cho bàn này, có xúc xắc gợi chuyện.",
+    "explore": "Khám phá có ảnh thật từ các bữa ăn tuần này, do chính người trong bàn đăng.",
+    "outro": "Scooch. Xích vô, luôn còn chỗ cho một người nữa."
+  }
+}

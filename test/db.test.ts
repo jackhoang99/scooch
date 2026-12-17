@@ -1,0 +1,500 @@
+/**
+ * The Postgres rules, checked against the real database. Everything runs in one
+ * transaction that is rolled back at the end, so nothing is left behind.
+ *
+ *   npm run test:db    (needs SUPABASE_DB_PASSWORD in .env)
+ */
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { after, before, test } from 'node:test'
+import pg from 'pg'
+
+const ref = 'dqdnetkmeqokfjeilazd'
+// DB_URL points the tests at a local copy instead (npm run test:db:local, after `supabase start`).
+const db = new pg.Client(
+  process.env.DB_URL
+    ? { connectionString: process.env.DB_URL }
+    : {
+        host: process.env.DB_HOST ?? 'aws-0-ap-southeast-1.pooler.supabase.com',
+        port: 5432,
+        user: `postgres.${ref}`,
+        password: process.env.SUPABASE_DB_PASSWORD,
+        database: 'postgres',
+        ssl: { rejectUnauthorized: false },
+      },
+)
+const HOUR = 3600_000
+
+const users: Record<string, string> = {}
+let phoneN = 0
+const signUp = async (name: string) => {
+  const id = randomUUID()
+  users[name] = id
+  await db.query(`insert into auth.users (id, instance_id, aud, role, phone, phone_confirmed_at) values ($1, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', $2, now())`, [id, `8499${Date.now() % 1e6}${phoneN++}`])
+  return id
+}
+
+/** Call an action as someone, the way the app does. Returns the result or the problem. */
+const as = async (name: string | null, action: string, args: unknown = {}) => {
+  await db.query('savepoint a')
+  try {
+    await db.query(`select set_config('request.jwt.claims', $1, true), set_config('role', $2, true)`, [
+      JSON.stringify(name ? { sub: users[name], role: 'authenticated' } : { role: 'anon' }),
+      name ? 'authenticated' : 'anon',
+    ])
+    const { rows } = await db.query(`select public.act_${action}($1::jsonb) as r`, [JSON.stringify(args)])
+    await db.query('reset role')
+    await db.query('release savepoint a')
+    return rows[0].r
+  } catch (e) {
+    await db.query('rollback to savepoint a')
+    await db.query('reset role')
+    return { problem: (e as Error).message }
+  }
+}
+const ok = async (name: string, action: string, args?: unknown) => {
+  const r = await as(name, action, args)
+  assert.ok(!r?.problem, `${name} ${action}: ${r?.problem}`)
+  return r
+}
+const nope = async (name: string | null, action: string, args: unknown, problem: string) =>
+  assert.equal((await as(name, action, args))?.problem, problem, `${name} ${action}`)
+
+const who = (name: string, more = {}) => ({ name, mascot: 'cat', color: 'red', birthYear: 2001, gender: 'woman', city: 'Sài Gòn', foods: ['pho'], diets: [], talk: 2, languages: ['vi'], prompts: [], work: '', agreed: true, ...more })
+const plan = (more = {}) => ({
+  dish: 'pho', title: 'Phở and startups', city: 'Sài Gòn', area: 'Tân Định', place: 'Quán Ví Dụ', address: '1 Example Street',
+  at: Date.now() + 3 * HOUR, seats: 3, pay: 'split', amount: 60_000, womenOnly: false, question: 'Why this table?', lang: 'vi', ...more,
+})
+/** Move a meal in time, as if the clock had run on. */
+const shift = (id: string, at: number) => db.query('update public.meals set at = to_timestamp($2 / 1000.0) where id = $1', [id, at])
+
+before(async () => {
+  await db.connect()
+  await db.query('begin')
+  for (const n of ['an', 'binh', 'chi', 'dung', 'em']) await signUp(n)
+  await ok('an', 'save', who('An'))
+  await ok('binh', 'save', who('Bình', { gender: 'man' }))
+  await ok('chi', 'save', who('Chi'))
+  await ok('dung', 'save', who('Dung'))
+})
+after(async () => {
+  await db.query('rollback')
+  await db.end()
+})
+
+test('only signed-in people with a profile get in', async () => {
+  assert.match((await as(null, 'me')).problem, /permission denied/)
+  await nope('em', 'me', {}, 'sign-in')
+  await nope('em', 'save', who('Em', { birthYear: new Date().getFullYear() - 17 }), 'too-young')
+  await nope('em', 'save', { ...who('Em'), mascot: 'dragon' }, 'bad-input')
+  await nope('binh', 'save', who('Bình'), 'bad-input')
+  const me = await ok('an', 'me')
+  assert.equal(me.name, 'An')
+  assert.equal(me.admin, false)
+  assert.deepEqual([me.meals, me.absent, me.blockedPeople], [0, 0, []])
+})
+
+test('nobody can read the tables directly', async () => {
+  await db.query(`select set_config('request.jwt.claims', $1, true), set_config('role', 'authenticated', true)`, [JSON.stringify({ sub: users.an, role: 'authenticated' })])
+  await db.query('savepoint b')
+  await assert.rejects(db.query('select * from public.profiles'), /permission denied/)
+  await db.query('rollback to savepoint b')
+  await db.query('reset role')
+})
+
+test('hosting, asking, deciding, and who learns the address', async () => {
+  const { id } = await ok('an', 'host', plan())
+  await nope('an', 'host', plan({ at: Date.now() + 5 * 60_000 }), 'past')
+  await nope('an', 'host', plan({ area: 'Hoàn Kiếm', at: Date.now() + 9 * HOUR }), 'bad-input')
+  await nope('an', 'host', plan(), 'clash')
+
+  const seen = await ok('binh', 'tables', { city: 'Sài Gòn' })
+  const t = seen.open.find((x: { id: string }) => x.id === id)
+  assert.equal(t.where, null)
+  assert.equal(t.chat, null)
+  assert.equal(t.host.name, 'An')
+  assert.ok(!JSON.stringify(seen).includes('1 Example Street'))
+  assert.ok(!JSON.stringify(seen).includes('"gender"'))
+
+  await ok('binh', 'ask', { id, answer: 'hungry' })
+  await nope('binh', 'ask', { id, answer: 'again' }, 'bad-input')
+  await ok('chi', 'ask', { id, answer: 'me too' })
+  await ok('dung', 'ask', { id, answer: 'me three' })
+  assert.equal((await ok('an', 'table', { id })).asks.length, 3)
+  assert.equal((await ok('binh', 'table', { id })).mine, 'waiting')
+  await nope('binh', 'decide', { id, person: users.chi, yes: true }, 'not-yours')
+
+  await ok('an', 'decide', { id, person: users.binh, yes: true })
+  await ok('an', 'decide', { id, person: users.chi, yes: false })
+  await ok('an', 'decide', { id, person: users.dung, yes: true })
+  const inside = await ok('binh', 'table', { id })
+  assert.equal(inside.mine, 'seated')
+  assert.deepEqual(inside.where, { place: 'Quán Ví Dụ', address: '1 Example Street', placeId: null, lat: null, lng: null })
+  assert.equal((await ok('chi', 'table', { id })).mine, 'declined')
+  assert.equal((await ok('chi', 'tables', { city: 'Sài Gòn' })).open.some((x: { id: string }) => x.id === id), false, 'full tables leave the list')
+
+  await ok('binh', 'say', { id, text: '  see   you there ' })
+  await nope('chi', 'say', { id, text: 'hi' }, 'not-yours')
+  const chat = (await ok('dung', 'table', { id })).chat
+  assert.equal(chat.at(-1).text, 'see you there')
+
+  await ok('dung', 'leave', { id })
+  assert.equal((await ok('an', 'table', { id })).people.length, 2)
+})
+
+test('women-only tables and blocks hide tables', async () => {
+  const { id } = await ok('chi', 'host', plan({ womenOnly: true, at: Date.now() + 26 * HOUR }))
+  await nope('binh', 'table', { id }, 'gone')
+  await nope('binh', 'host', plan({ womenOnly: true, at: Date.now() + 50 * HOUR }), 'bad-input')
+  assert.equal((await ok('dung', 'table', { id })).mine, 'none')
+})
+
+test('thanks, no-shows and what they add up to', async () => {
+  const { id } = await ok('dung', 'host', plan({ at: Date.now() + 30 * HOUR, seats: 4 }))
+  await ok('an', 'ask', { id, answer: 'yes' })
+  await ok('dung', 'decide', { id, person: users.an, yes: true })
+  await ok('chi', 'ask', { id, answer: 'yes' })
+  await ok('dung', 'decide', { id, person: users.chi, yes: true })
+  await nope('an', 'thank', { id, person: users.dung, sticker: 'joy' }, 'bad-input')
+
+  await shift(id, Date.now() - 3 * HOUR)
+  assert.deepEqual((await ok('an', 'table', { id })).toThank.sort(), [users.dung, users.chi].sort())
+  await ok('an', 'thank', { id, person: users.dung, sticker: 'joy' })
+  await nope('an', 'thank', { id, person: users.dung, sticker: 'yum' }, 'bad-input')
+  await ok('chi', 'thank', { id, person: users.dung, sticker: 'joy' })
+  await ok('an', 'thank', { id, person: users.chi, sticker: 'absent' })
+  await ok('dung', 'thank', { id, person: users.chi, sticker: 'absent' })
+  const d = await ok('dung', 'me')
+  assert.deepEqual([d.meals, d.absent, d.stickers.joy], [1, 0, 2])
+  const c = await ok('chi', 'me')
+  assert.deepEqual([c.meals, c.absent], [0, 1])
+})
+
+test('reporting blocks both ways and takes you off shared tables', async () => {
+  const { id } = await ok('binh', 'host', plan({ at: Date.now() + 60 * HOUR }))
+  await ok('an', 'ask', { id, answer: 'hi' })
+  await ok('binh', 'decide', { id, person: users.an, yes: true })
+  await ok('an', 'report', { id, person: users.binh, why: 'Rude in the chat' })
+  assert.equal((await ok('an', 'me')).blockedPeople[0].name, 'Bình')
+  await nope('an', 'table', { id }, 'gone')
+  assert.equal((await ok('binh', 'table', { id })).people.length, 1)
+  await nope('an', 'report', { id, person: users.binh, why: 'again' }, 'gone')
+})
+
+test('moderators review reports and banned phones stay out', async () => {
+  await nope('chi', 'reports', {}, 'not-yours')
+  await db.query('insert into public.admins (person) values ($1)', [users.chi])
+  const open = await ok('chi', 'reports')
+  const r = open.find((x: { about: { id: string } }) => x.about.id === users.binh)
+  assert.equal(r.why, 'Rude in the chat')
+  assert.equal(r.by, 'An')
+  await ok('chi', 'resolve', { id: r.id, ban: true })
+  await nope('binh', 'me', {}, 'banned')
+  assert.equal((await ok('chi', 'reports')).some((x: { id: string }) => x.id === r.id), false)
+
+  // A new account on the same phone can't make a profile.
+  const { rows } = await db.query('select phone from auth.users where id = $1', [users.binh])
+  await db.query('delete from auth.users where id = $1', [users.binh])
+  const again = randomUUID()
+  users.binh2 = again
+  await db.query(`insert into auth.users (id, instance_id, aud, role, phone) values ($1, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', $2)`, [again, rows[0].phone])
+  await nope('binh2', 'save', who('B', { gender: 'man' }), 'banned')
+})
+
+test('push tokens and deleting an account', async () => {
+  await ok('dung', 'push', { token: 'ExponentPushToken[abcdefghij]', lang: 'en' })
+  const { id } = await ok('dung', 'host', plan({ at: Date.now() + 80 * HOUR }))
+  await ok('dung', 'forget')
+  await nope('dung', 'me', {}, 'sign-in')
+  await nope('an', 'table', { id }, 'gone')
+  const left = await db.query('select (select count(*) from auth.users where id = $1) as u, (select count(*) from public.push_tokens where person = $1) as p', [users.dung])
+  assert.deepEqual(left.rows[0], { u: '0', p: '0' })
+})
+
+/** A meal for two that already happened, made directly in the database. */
+const pastMeal = async (host: string, guest: string, hoursAgo: number) => {
+  const { rows } = await db.query(
+    `insert into public.meals (host, dish, title, city, area, place, address, at, seats, pay, amount, question)
+     values ($1, 'pho', 'Past', 'Sài Gòn', 'Tân Định', 'Q', '1 Street', now() - make_interval(hours => $2), 2, 'each', 50000, 'Q?') returning id`,
+    [users[host], hoursAgo],
+  )
+  await db.query('insert into public.seats (meal, person) values ($1, $2), ($1, $3)', [rows[0].id, users[host], users[guest]])
+  return rows[0].id as string
+}
+
+test('profiles need agreeing, and keep languages and prompts', async () => {
+  await signUp('fay')
+  await nope('fay', 'save', who('Fay', { agreed: false }), 'agree-first')
+  await nope('fay', 'save', who('Fay', { languages: [] }), 'bad-input')
+  await nope('fay', 'save', who('Fay', { prompts: [{ q: 1, a: 'a' }, { q: 1, a: 'b' }] }), 'bad-input')
+  await ok('fay', 'save', who('Fay', { languages: ['en', 'vi'], prompts: [{ q: 2, a: 'Phở, but  fuck  the queue' }], work: 'Designer' }))
+  const me = await ok('fay', 'me')
+  assert.deepEqual([me.languages, me.prompts[0].a, me.work, me.standing], [['vi', 'en'], 'Phở, but **** the queue', 'Designer', 'ok'])
+  await ok('fay', 'save', who('Fay', { agreed: undefined, languages: ['vi'] }))
+})
+
+test('profiles keep the basics strip and this-or-that picks', async () => {
+  // Saved without them, the basics are empty.
+  const before = await ok('fay', 'me')
+  assert.deepEqual([before.home, before.sign, before.mbti, before.spice, before.drinks, before.picks], ['', '', '', 0, 0, []])
+  await nope('fay', 'save', who('Fay', { agreed: undefined, sign: 'dragon' }), 'bad-input')
+  await nope('fay', 'save', who('Fay', { agreed: undefined, picks: [{ q: 0, a: 0 }, { q: 0, a: 1 }] }), 'bad-input')
+  await nope('fay', 'save', who('Fay', { agreed: undefined, spice: 4 }), 'bad-input')
+  await ok('fay', 'save', who('Fay', { agreed: undefined, home: 'Huế', sign: 'leo', mbti: 'ENFP', spice: 3, drinks: 1, picks: [{ q: 7, a: 0 }], prompts: [{ q: 23, a: 'Đà Lạt' }] }))
+  const me = await ok('fay', 'me')
+  assert.deepEqual([me.home, me.sign, me.mbti, me.spice, me.drinks, me.picks, me.prompts[0].q], ['Huế', 'leo', 'ENFP', 3, 1, [{ q: 7, a: 0 }], 23])
+})
+
+test('waitlist, confirming, running late and the chat filter', async () => {
+  await signUp('gia'); await ok('gia', 'save', who('Gia'))
+  await signUp('hoa'); await ok('hoa', 'save', who('Hoa'))
+  const { id } = await ok('gia', 'host', plan({ at: Date.now() + 100 * HOUR, seats: 2 }))
+  await ok('fay', 'ask', { id, answer: 'me' })
+  await ok('hoa', 'ask', { id, answer: 'me too' })
+  await ok('gia', 'decide', { id, person: users.fay, yes: true })
+  await ok('gia', 'decide', { id, person: users.hoa, yes: true })
+  assert.equal((await ok('hoa', 'table', { id })).mine, 'standby')
+  assert.equal((await ok('gia', 'table', { id })).standby, 1)
+  await ok('fay', 'leave', { id })
+  assert.equal((await ok('hoa', 'table', { id })).mine, 'seated')
+
+  await ok('hoa', 'confirm', { id })
+  assert.equal((await ok('gia', 'table', { id })).confirmed.length, 2)
+  await nope('hoa', 'late', { id, minutes: 10 }, 'past')
+  await ok('hoa', 'say', { id, text: 'add my zalo 0901 234 567' })
+  await ok('hoa', 'say', { id, text: 'đm traffic' })
+  const chat = (await ok('gia', 'table', { id })).chat
+  assert.deepEqual([chat[0].flag, chat[1].text, chat[1].flag], ['contact', '** traffic', null])
+  await db.query("update public.meals set at = now() + interval '10 minutes' where id = $1", [id])
+  await ok('hoa', 'late', { id, minutes: 15 })
+  assert.equal((await ok('gia', 'table', { id })).chat.at(-1).kind, 'late')
+})
+
+test('late cancels show, and flaking leads to a pause then a ban', async () => {
+  await signUp('ivy'); await ok('ivy', 'save', who('Ivy'))
+  await signUp('jo'); await ok('jo', 'save', who('Jo'))
+  const soon = await ok('ivy', 'host', plan({ at: Date.now() + 2 * HOUR, seats: 2 }))
+  await ok('jo', 'ask', { id: soon.id, answer: 'x' })
+  await ok('ivy', 'decide', { id: soon.id, person: users.jo, yes: true })
+  await ok('jo', 'leave', { id: soon.id })
+  assert.equal((await ok('jo', 'me')).lateCancels, 1)
+
+  for (let i = 0; i < 4; i++) await ok('ivy', 'thank', { id: await pastMeal('ivy', 'jo', 200 + i * 5), person: users.jo, sticker: 'joy' })
+  await ok('ivy', 'thank', { id: await pastMeal('ivy', 'jo', 300), person: users.jo, sticker: 'absent' })
+  assert.equal((await ok('jo', 'me')).standing, 'warned')
+  await ok('ivy', 'thank', { id: await pastMeal('ivy', 'jo', 310), person: users.jo, sticker: 'absent' })
+  assert.equal((await ok('jo', 'me')).standing, 'paused')
+  await nope('jo', 'host', plan({ at: Date.now() + 120 * HOUR }), 'paused')
+  await ok('ivy', 'thank', { id: await pastMeal('ivy', 'jo', 320), person: users.jo, sticker: 'absent' })
+  await nope('jo', 'me', {}, 'banned')
+})
+
+test('stories: posting, reactions, photos and taking them down', async () => {
+  await signUp('kim'); await ok('kim', 'save', who('Kim'))
+  await signUp('lan'); await ok('lan', 'save', who('Lan'))
+  const meal = await pastMeal('gia', 'kim', 3)
+  await nope('lan', 'post', { id: meal, photo: `${users.lan}/a.jpg`, caption: '' }, 'not-yours')
+  await nope('kim', 'post', { id: meal, photo: `${users.lan}/a.jpg`, caption: '' }, 'bad-input')
+  const { id } = await ok('kim', 'post', { id: meal, photo: `${users.kim}/a.jpg`, caption: 'So good' })
+  await nope('kim', 'post', { id: meal, photo: `${users.kim}/b.jpg`, caption: '' }, 'bad-input')
+  await ok('lan', 'react', { story: id, reaction: 'yum' })
+  await ok('hoa', 'react', { story: id, reaction: 'fire' })
+  await ok('hoa', 'react', { story: id, reaction: 'yum' })
+  const [s] = (await ok('lan', 'stories', { city: 'Sài Gòn' })).filter((x: { id: string }) => x.id === id)
+  assert.deepEqual([s.caption, s.reactions, s.mine, s.canHide, s.author.name], ['So good', { yum: 2 }, 'yum', false, 'Kim'])
+
+  // Photo files follow the story's visibility.
+  const see = async (name: string, path: string) => {
+    await db.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: users[name] })])
+    return (await db.query('select public.can_see_photo($1) as ok', [path])).rows[0].ok
+  }
+  assert.equal(await see('lan', `${users.kim}/a.jpg`), true)
+  assert.equal(await see('lan', `${users.kim}/other.jpg`), false)
+
+  await nope('lan', 'unpost', { story: id }, 'not-yours')
+  await ok('lan', 'report_story', { story: id, why: 'spam' })
+  assert.equal((await ok('lan', 'stories', { city: 'Sài Gòn' })).some((x: { id: string }) => x.id === id), false)
+  await ok('gia', 'unpost', { story: id })
+  assert.equal((await ok('hoa', 'stories', { city: 'Sài Gòn' })).some((x: { id: string }) => x.id === id), false)
+  assert.equal(await see('hoa', `${users.kim}/a.jpg`), false)
+})
+
+test('one city at a time, and tonight is counted', async () => {
+  await nope('gia', 'host', plan({ city: 'Hà Nội', area: 'Ba Đình', at: Date.now() + 140 * HOUR }), 'not-open')
+  const hn = await ok('gia', 'tables', { city: 'Hà Nội' })
+  assert.equal(hn.cityOpen, false)
+  const sg = await ok('gia', 'tables', { city: 'Sài Gòn' })
+  assert.equal(sg.cityOpen, true)
+  assert.equal(typeof sg.tonight.tables, 'number')
+})
+
+test('food friends, bringing one along, paying back, repeating and the passport', async () => {
+  // An and Chi ate together; Gia was there too.
+  await signUp('gia')
+  await ok('gia', 'save', who('Gia'))
+  await signUp('hoa')
+  await ok('hoa', 'save', who('Hoa'))
+  await signUp('khanh')
+  await ok('khanh', 'save', who('Khánh'))
+  const { id: past } = await ok('an', 'host', plan({ title: 'Friends test', seats: 4, at: Date.now() + 40 * HOUR }))
+  for (const n of ['chi', 'gia']) {
+    await ok(n, 'ask', { id: past, answer: 'hi' })
+    await ok('an', 'decide', { id: past, person: users[n], yes: true })
+  }
+  await nope('an', 'again', { person: users.gia, yes: true }, 'bad-input') // not eaten yet
+  await shift(past, Date.now() - 3 * HOUR)
+  await ok('an', 'again', { person: users.chi, yes: true })
+  assert.equal((await ok('an', 'me')).friends.length, 0, 'one-sided is private')
+  await ok('chi', 'again', { person: users.an, yes: true })
+  assert.deepEqual((await ok('an', 'me')).friends.map((p: { id: string }) => p.id), [users.chi])
+  await nope('an', 'again', { person: users.khanh, yes: true }, 'bad-input') // never met
+  const pass = (await ok('an', 'me')).passport
+  assert.ok(pass.dishes.includes('pho'))
+  assert.ok(pass.people >= 2)
+
+  // Bringing Chi along takes two stools; Dung isn't a friend.
+  const { id: next } = await ok('hoa', 'host', plan({ title: 'Plus one', seats: 3, at: Date.now() + 44 * HOUR }))
+  await nope('an', 'ask', { id: next, answer: 'hi', plus: users.gia }, 'bad-input')
+  await ok('an', 'ask', { id: next, answer: 'hi', plus: users.chi })
+  assert.equal((await ok('chi', 'table', { id: next })).mine, 'waiting')
+  const asks = (await ok('hoa', 'table', { id: next })).asks
+  assert.equal(asks[0].plus.id, users.chi)
+  await ok('hoa', 'decide', { id: next, person: users.an, yes: true })
+  const t = await ok('chi', 'table', { id: next })
+  assert.equal(t.mine, 'seated')
+  assert.deepEqual(t.friends, [users.an])
+
+  // VietQR: only seated guests see the host's account, and mark themselves paid.
+  await nope('hoa', 'bank', { bank: { bank: 'XX', account: '123456', holder: 'Hoa' } }, 'bad-input')
+  await ok('hoa', 'bank', { bank: { bank: 'VCB', account: '0123456789', holder: 'Tran Hoa' } })
+  assert.equal((await ok('an', 'table', { id: next })).payTo.holder, 'TRAN HOA')
+  assert.equal((await ok('gia', 'table', { id: next })).payTo, null)
+  await ok('an', 'paid', { id: next, yes: true })
+  assert.deepEqual((await ok('hoa', 'table', { id: next })).paid, [users.an])
+  await nope('hoa', 'paid', { id: next, yes: true }, 'bad-input')
+
+  // Repeat next week; calling it off on the day with guests counts.
+  const again = await ok('hoa', 'repeat', { id: next })
+  const r = await ok('hoa', 'table', { id: again.id })
+  assert.equal(r.title, 'Plus one')
+  const before = (await ok('hoa', 'me')).lateCancels
+  await shift(next, Date.now() + 5 * HOUR)
+  await ok('hoa', 'leave', { id: next })
+  assert.equal((await ok('hoa', 'me')).lateCancels, before + 1)
+  await ok('hoa', 'leave', { id: again.id }) // a week out, nobody seated: free
+  assert.equal((await ok('hoa', 'me')).lateCancels, before + 1)
+})
+
+test('Google places, sharing where you are, and the journey history', async () => {
+  for (const n of ['ivy', 'kim', 'lan']) {
+    await signUp(n)
+    await ok(n, 'save', who(n))
+  }
+  // A place picked on Google Maps must be in the table's city.
+  const google = { placeId: 'ChIJ-example_1', lat: 10.79, lng: 106.69 }
+  await nope('ivy', 'host', plan({ ...google, lat: 21.03, lng: 105.85 }), 'bad-input')
+  await nope('ivy', 'host', plan({ ...google, placeId: 'bad id!' }), 'bad-input')
+  await nope('ivy', 'host', plan({ placeId: 'ChIJ-example_1' }), 'bad-input')
+  const { id } = await ok('ivy', 'host', plan(google))
+  const outside = await ok('kim', 'table', { id })
+  assert.equal(outside.where, null)
+  assert.equal(outside.rated, true)
+  assert.equal(JSON.stringify(await ok('kim', 'tables', { city: 'Sài Gòn' })).includes('ChIJ'), false)
+  await ok('kim', 'ask', { id, answer: 'hi' })
+  await ok('ivy', 'decide', { id, person: users.kim, yes: true })
+  assert.deepEqual((await ok('kim', 'table', { id })).where, { place: 'Quán Ví Dụ', address: '1 Example Street', ...google })
+
+  // The places function: only for someone who may see the table, and the link only for people at it.
+  const placeOf = async (name: string) => {
+    await db.query('savepoint g')
+    try {
+      await db.query(`select set_config('role', 'service_role', true)`)
+      const { rows } = await db.query('select public.place_of($1, $2) as r', [users[name], id])
+      await db.query('reset role')
+      await db.query('release savepoint g')
+      return rows[0].r
+    } catch (e) {
+      await db.query('rollback to savepoint g')
+      await db.query('reset role')
+      return { problem: (e as Error).message }
+    }
+  }
+  assert.deepEqual(await placeOf('kim'), { placeId: 'ChIJ-example_1', inside: true })
+  assert.deepEqual(await placeOf('lan'), { placeId: 'ChIJ-example_1', inside: false })
+  assert.match((await as('kim', 'place_of' as string, {})).problem ?? '', /does not exist|permission denied/)
+
+  // Sharing where you are: only from an hour before, only with the table.
+  await nope('kim', 'spot', { id, lat: 10.79, lng: 106.69 }, 'past')
+  await nope('lan', 'spot', { id, lat: 10.79, lng: 106.69 }, 'not-yours')
+  await shift(id, Date.now() + 30 * 60_000)
+  await ok('kim', 'spot', { id, lat: 10.79, lng: 106.69 })
+  assert.equal((await ok('kim', 'table', { id })).sharing, true)
+  const seen = (await ok('ivy', 'table', { id })).spots
+  assert.deepEqual(seen.map((x: { person: string; lat: number }) => [x.person, x.lat]), [[users.kim, 10.79]])
+  assert.equal(JSON.stringify(await ok('lan', 'table', { id })).includes('106.69'), false)
+  await ok('kim', 'spot', { id, off: true })
+  assert.deepEqual((await ok('ivy', 'table', { id })).spots, [])
+
+  // After the meal: no spots, and it's in both people's history.
+  await ok('kim', 'spot', { id, lat: 10.79, lng: 106.69 })
+  await shift(id, Date.now() - 3 * HOUR)
+  assert.deepEqual((await ok('ivy', 'table', { id })).spots, [])
+  await nope('kim', 'spot', { id, lat: 10.79, lng: 106.69 }, 'past')
+  const [meal] = (await ok('kim', 'me')).passport.history
+  assert.deepEqual([meal.id, meal.dish, meal.area, meal.hosted, meal.people], [id, 'pho', 'Tân Định', false, 2])
+  assert.equal((await ok('ivy', 'me')).passport.history[0].hosted, true)
+})
+
+test('following a host and editing a table', async () => {
+  for (const n of ['gia', 'hoa', 'khanh']) {
+    await signUp(n)
+    await ok(n, 'save', who(n === 'hoa' ? 'Hoà' : n === 'gia' ? 'Gia' : 'Khánh', n === 'khanh' ? { gender: 'man' } : {}))
+  }
+  const day = 24 * HOUR
+  await nope('hoa', 'follow', { person: users.gia, yes: true }, 'bad-input') // never hosted
+  const { id } = await ok('gia', 'host', plan({ at: Date.now() + 20 * day, seats: 3 }))
+  await nope('gia', 'follow', { person: users.gia, yes: true }, 'bad-input')
+  await ok('hoa', 'follow', { person: users.gia, yes: true })
+  await ok('khanh', 'follow', { person: users.gia, yes: true })
+  assert.equal((await ok('hoa', 'table', { id })).followed, true)
+  assert.equal((await ok('gia', 'table', { id })).followed, false)
+  assert.deepEqual((await ok('hoa', 'me')).following.map((p: { id: string }) => p.id), [users.gia])
+  const host = await ok('gia', 'me')
+  assert.equal(host.followers, 2)
+  assert.ok(!JSON.stringify(host).includes(users.hoa))
+  await ok('khanh', 'follow', { person: users.gia, yes: false })
+  assert.equal((await ok('gia', 'me')).followers, 1)
+
+  // Editing: the words and stools any time, the time only while alone.
+  const edit = { id, title: 'Phở, new title', question: 'New question?', seats: 4, lang: 'both' }
+  await nope('hoa', 'edit', edit, 'not-yours')
+  const later = Date.now() + 21 * day
+  await ok('gia', 'edit', { ...edit, at: later })
+  let t = await ok('gia', 'table', { id })
+  assert.deepEqual([t.title, t.question, t.seats, t.lang, Math.round(t.at / 1000)], ['Phở, new title', 'New question?', 4, 'both', Math.round(later / 1000)])
+  await nope('gia', 'edit', { ...edit, at: Date.now() + 5 * 60_000 }, 'past')
+  await ok('hoa', 'ask', { id, answer: 'me' })
+  await ok('gia', 'decide', { id, person: users.hoa, yes: true })
+  await nope('gia', 'edit', { ...edit, at: later + day }, 'bad-input')
+  await ok('gia', 'edit', { ...edit, at: t.at, seats: 2 })
+  await nope('gia', 'edit', { ...edit, seats: 1 }, 'bad-input')
+  // A waitlisted guest gets the stool when the host adds one.
+  await ok('khanh', 'ask', { id, answer: 'me too' })
+  await ok('gia', 'decide', { id, person: users.khanh, yes: true })
+  assert.equal((await ok('khanh', 'table', { id })).mine, 'standby')
+  await ok('gia', 'edit', { ...edit, seats: 3 })
+  t = await ok('khanh', 'table', { id })
+  assert.equal(t.mine, 'seated')
+
+  // Reporting someone ends following both ways.
+  await ok('gia', 'report', { id, person: users.hoa, why: 'rude' })
+  assert.equal((await ok('gia', 'me')).followers, 0)
+  await nope('hoa', 'follow', { person: users.gia, yes: true }, 'bad-input')
+  // After the meal, someone you reported isn't in your stickers.
+  await shift(id, Date.now() - 3 * HOUR)
+  assert.deepEqual((await ok('gia', 'table', { id })).toThank, [users.khanh])
+  // The report was before the meal, so Hoà also lost the seat.
+  assert.deepEqual((await ok('khanh', 'table', { id })).toThank, [users.gia])
+  await ok('khanh', 'report', { id, person: users.gia, why: 'After the meal: made me uncomfortable' })
+  assert.deepEqual((await ok('khanh', 'table', { id })).toThank, [])
+})

@@ -1,0 +1,77 @@
+{
+  "voice": "Hope - upbeat and clear (made in the ElevenLabs app, Eleven v4); voice/full.mp3 is the whole take",
+  "model": "eleven_multilingual_v2",
+  "scenes": [
+    {
+      "id": "intro",
+      "color": "#FF8067",
+      "title": "What’s new",
+      "skip": 0.6,
+      "say": "Scooch has a few new things: maps, Google ratings, and a journey that grows with every meal."
+    },
+    {
+      "id": "map",
+      "color": "#7FB2FF",
+      "title": "On a map",
+      "skip": 0.8,
+      "say": "See tonight’s tables on a map, or sort them by what’s near you. Until you have a seat, a pin only shows the neighbourhood."
+    },
+    {
+      "id": "host",
+      "color": "#5FD9B0",
+      "title": "Find the place",
+      "skip": 0.8,
+      "say": "Hosting? Search Google Maps right from the app. Every place shows its stars, reviews and price."
+    },
+    {
+      "id": "pick",
+      "color": "#FFD84D",
+      "title": "Filled in",
+      "skip": 0,
+      "say": "Tap one, and the name, address and map fill in for you."
+    },
+    {
+      "id": "rating",
+      "color": "#B9A5FF",
+      "title": "Stars first",
+      "skip": 0.8,
+      "say": "Guests see the rating before they ask. The address stays hidden until the host lets them in."
+    },
+    {
+      "id": "share",
+      "color": "#FF9BC8",
+      "title": "On your way",
+      "skip": 0,
+      "say": "On your way, you can share where you are with your table. Only people at the table see it, and it stops by itself when the meal ends."
+    },
+    {
+      "id": "stories",
+      "color": "#FF9A3D",
+      "title": "Stories",
+      "skip": 0,
+      "say": "Explore now has stories. Tap a face to see what people ate this week, tap to skip ahead, and react. Only people who were at the table can post."
+    },
+    {
+      "id": "journey",
+      "color": "#FFC928",
+      "title": "Your journey",
+      "skip": 0.8,
+      "say": "Your journey keeps a map of everywhere you’ve eaten, and a weekly streak that forgives a quiet week."
+    },
+    {
+      "id": "badges",
+      "color": "#9BE5E8",
+      "title": "Badges",
+      "skip": 0,
+      "say": "Badges reward trying new dishes, meeting people, and always turning up. A few are secret."
+    },
+    {
+      "id": "outro",
+      "color": "#FF8067",
+      "title": "Scooch",
+      "skip": 0.6,
+      "say": "Scooch. There’s always room for one more.",
+      "show": "There’s always room for one more."
+    }
+  ]
+}

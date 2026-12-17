@@ -1,0 +1,229 @@
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import { Image } from 'expo-image'
+import { router } from 'expo-router'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { reactions } from '../shared/core'
+import type { Dish, Person, Reaction, StoryView } from '../shared/core'
+import { buzz } from './AskSheet'
+import { dishArt, mascotArt } from './art'
+import { PlusIcon, XIcon } from './icons'
+import { useDo, useStore } from './store'
+import { c, sheet } from './theme'
+import { Pic, T } from './ui'
+import { ago, when } from './when'
+import { reactionEmoji } from './words'
+import { useFrame } from './frame'
+import { Pop, Press } from './motion'
+
+/** One person's stories, oldest first, the way they happened. */
+export type Group = { author: Person; stories: StoryView[] }
+
+const SHOW = 5000
+const SEEN = 'scooch-seen-stories'
+
+/** Stories grouped by who posted them: people with something you haven't seen come first. */
+export function groupStories(list: StoryView[], seen: Set<string>): Group[] {
+  const by = new Map<string, Group>()
+  for (const x of list) {
+    const g = by.get(x.author.id) ?? { author: x.author, stories: [] }
+    g.stories.unshift(x)
+    by.set(x.author.id, g)
+  }
+  const fresh = (g: Group) => g.stories.some((x) => !seen.has(x.id))
+  return [...by.values()].sort((a, b) => Number(fresh(b)) - Number(fresh(a)))
+}
+
+/** Which stories this phone has already watched. Kept on the phone only. */
+export function useSeen() {
+  const [seen, setSeen] = useState<Set<string>>(new Set())
+  useEffect(() => {
+    void AsyncStorage.getItem(SEEN).then((v) => v && setSeen(new Set(JSON.parse(v) as string[])))
+  }, [])
+  const mark = useCallback((id: string) => {
+    setSeen((old) => {
+      if (old.has(id)) return old
+      const next = new Set(old).add(id)
+      // A week of stories is plenty to remember.
+      void AsyncStorage.setItem(SEEN, JSON.stringify([...next].slice(-300)))
+      return next
+    })
+  }, [])
+  return { seen, mark }
+}
+
+/** The row of faces at the top of Explore. */
+export function StoryRow({ groups, seen, onOpen, onAdd, canAdd }: { groups: Group[]; seen: Set<string>; onOpen: (i: number) => void; onAdd: () => void; canAdd: boolean }) {
+  const { me, t } = useStore()
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.row}>
+      <Pressable onPress={onAdd} accessibilityRole="button" accessibilityLabel={t('Đăng ảnh bữa ăn', 'Post your meal')} style={s.bubble}>
+        <View style={[s.ring, { borderColor: 'transparent' }]}>
+          <View style={[s.face, { backgroundColor: c.stool[me!.color] }]}><Pic art={mascotArt[me!.mascot]} size={46} /></View>
+          <View style={[s.plus, !canAdd && { backgroundColor: c.soft }]}><PlusIcon size={14} color={c.white} weight="bold" /></View>
+        </View>
+        <T kind="small" numberOfLines={1} style={s.name}>{t('Bữa của bạn', 'Your meal')}</T>
+      </Pressable>
+      {groups.map((g, i) => {
+        const fresh = g.stories.some((x) => !seen.has(x.id))
+        return (
+          <Pressable key={g.author.id} onPress={() => onOpen(i)} accessibilityRole="button" accessibilityLabel={`${g.author.name}${fresh ? t(', có ảnh mới', ', new') : ''}`} style={s.bubble}>
+            <View style={[s.ring, { borderColor: fresh ? c.stool[g.author.color] : c.line }]}>
+              <View style={[s.face, { backgroundColor: c.stool[g.author.color] }]}><Pic art={mascotArt[g.author.mascot]} size={46} /></View>
+            </View>
+            <T kind="small" numberOfLines={1} color={fresh ? c.ink : c.soft} style={s.name}>{g.author.name}</T>
+          </Pressable>
+        )
+      })}
+    </ScrollView>
+  )
+}
+
+/** Full screen, one photo at a time: tap the right side for the next, the left to go back, hold to pause. */
+export function StoryViewer({ groups, start, urls, seen, onSeen, onClose, onMenu }: {
+  groups: Group[]
+  seen: Set<string>
+  start: number | null
+  urls: Record<string, string>
+  onSeen: (id: string) => void
+  onClose: () => void
+  onMenu: (x: StoryView) => void
+}) {
+  const { t, lang, call } = useStore()
+  const { go } = useDo()
+  const { top, bottom } = useSafeAreaInsets()
+  const { width } = useFrame()
+  // Opening a person starts at their first story you haven't seen. The viewer is remounted for each opening.
+  const [at, setAt] = useState<[number, number]>(() => (start !== null && groups[start] ? [start, Math.max(0, groups[start].stories.findIndex((y) => !seen.has(y.id)))] : [0, 0]))
+  const progress = useRef(new Animated.Value(0)).current
+  const held = useRef(0)
+  const open = start !== null
+  const group = open ? groups[at[0]] : undefined
+  const x = group?.stories[at[1]]
+
+  const next = useCallback(() => {
+    setAt(([g, i]) => {
+      if (groups[g] && i + 1 < groups[g].stories.length) return [g, i + 1]
+      if (g + 1 < groups.length) return [g + 1, 0]
+      onClose()
+      return [g, i]
+    })
+  }, [groups, onClose])
+  const back = () => setAt(([g, i]) => (i > 0 ? [g, i - 1] : g > 0 ? [g - 1, groups[g - 1].stories.length - 1] : [g, 0]))
+
+  const run = useCallback(
+    (from: number) => {
+      Animated.timing(progress, { toValue: 1, duration: SHOW * (1 - from), easing: Easing.linear, useNativeDriver: false }).start(({ finished }) => finished && next())
+    },
+    [progress, next],
+  )
+  useEffect(() => {
+    if (!x) return
+    onSeen(x.id)
+    progress.setValue(0)
+    run(0)
+    return () => progress.stopAnimation()
+  }, [x?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A quick tap moves on; holding pauses until you let go.
+  const pressIn = () => {
+    held.current = Date.now()
+    progress.stopAnimation()
+  }
+  const pressOut = (side: number) => {
+    if (Date.now() - held.current < 220) return side < width / 3 ? back() : next()
+    progress.stopAnimation((v) => run(v))
+  }
+
+  const react = (r: Reaction) => {
+    if (!x) return
+    buzz()
+    void go(() => call('react', { story: x.id, reaction: x.mine === r ? null : r }))
+  }
+  const dish = x?.photo.startsWith('dish:') ? (x.photo.slice(5) as Dish) : null
+  const w = Math.min(width, 560)
+
+  return (
+    <Modal visible={open && !!x} animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+      {group && x && (
+        <View style={[s.screen, { paddingTop: top + 8, paddingBottom: bottom + 10 }]}>
+          <View style={{ width: w, flex: 1, alignSelf: 'center' }}>
+            <Pressable onPressIn={pressIn} onPressOut={(e) => pressOut(e.nativeEvent.locationX)} style={s.stage} accessibilityLabel={x.caption || x.table.title}>
+              {dish ? (
+                <View style={[StyleSheet.absoluteFill, s.center, { backgroundColor: c.ground[dish] }]}><Pic art={dishArt[dish]} size={w * 0.6} /></View>
+              ) : (
+                <Image source={urls[x.photo] ? { uri: urls[x.photo] } : undefined} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} />
+              )}
+              <View style={s.shadeTop} pointerEvents="none" />
+              <View style={s.bars} pointerEvents="none">
+                {group.stories.map((y, i) => (
+                  <View key={y.id} style={s.bar}>
+                    <Animated.View style={[s.fill, { width: i < at[1] ? '100%' : i > at[1] ? '0%' : progress.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} />
+                  </View>
+                ))}
+              </View>
+              <View style={s.head}>
+                <View style={[s.small, { backgroundColor: c.stool[x.author.color] }]}><Pic art={mascotArt[x.author.mascot]} size={26} /></View>
+                <View style={{ flex: 1 }}>
+                  <T kind="bold" color={'#FFFFFF'} numberOfLines={1}>{`${x.author.name}  ·  ${ago(x.at, lang)}`}</T>
+                  <T kind="small" color={'#FFFFFF'} numberOfLines={1} style={{ opacity: 0.85 }}>{`${x.table.title} · ${x.table.area}`}</T>
+                </View>
+                <Pressable onPress={() => (onClose(), onMenu(x))} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('Tuỳ chọn', 'Options')}>
+                  <T kind="bold" color={'#FFFFFF'}>•••</T>
+                </Pressable>
+                <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('Đóng', 'Close')}>
+                  <XIcon size={24} color={'#FFFFFF'} weight="bold" />
+                </Pressable>
+              </View>
+              {x.caption ? (
+                <View style={s.caption} pointerEvents="none">
+                  <T kind="bold" color={'#FFFFFF'} style={{ fontSize: 17, lineHeight: 24 }}>{x.caption}</T>
+                </View>
+              ) : null}
+            </Pressable>
+            <View style={s.foot}>
+              <View style={s.reacts}>
+                {reactions.map((r) => (
+                  <Press key={r} onPress={() => react(r)} depth={0.85} accessibilityRole="button" accessibilityState={{ selected: x.mine === r }} style={[s.react, x.mine === r && { backgroundColor: '#FFFFFF' }]}>
+                    <Pop when={x.mine === r} big={1.6}><T style={{ fontSize: 22 }}>{reactionEmoji[r]}</T></Pop>
+                    {(x.reactions[r] ?? 0) > 0 && <T kind="bold" color={x.mine === r ? '#101A3A' : '#FFFFFF'} style={{ fontSize: 13 }}>{x.reactions[r]}</T>}
+                  </Press>
+                ))}
+              </View>
+              {x.next && (
+                <Pressable onPress={() => (onClose(), router.push(`/table/${x.next!.id}`))} accessibilityRole="button" style={s.nextTable}>
+                  <T kind="small" color={'#101A3A'}>{t('Bàn tiếp theo của chủ bàn này', 'This host’s next table')}</T>
+                  <T kind="bold" color={'#101A3A'} numberOfLines={1}>{`${x.next.title} · ${when(x.next.at, lang)} →`}</T>
+                </Pressable>
+              )}
+            </View>
+          </View>
+        </View>
+      )}
+    </Modal>
+  )
+}
+
+const s = sheet(() => ({
+  row: { gap: 12, paddingHorizontal: 6, paddingVertical: 4 },
+  bubble: { width: 74, alignItems: 'center', gap: 4 },
+  ring: { width: 74, height: 74, borderRadius: 26, borderWidth: 3, padding: 3 },
+  face: { flex: 1, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  plus: { position: 'absolute', right: -2, bottom: -2, width: 24, height: 24, borderRadius: 12, backgroundColor: c.ink, borderWidth: 2, borderColor: c.white, alignItems: 'center', justifyContent: 'center' },
+  name: { maxWidth: 74, textAlign: 'center' },
+  screen: { flex: 1, backgroundColor: '#05070F' },
+  stage: { flex: 1, borderRadius: 22, overflow: 'hidden', backgroundColor: '#1B2340' },
+  center: { alignItems: 'center', justifyContent: 'center' },
+  shadeTop: { position: 'absolute', left: 0, right: 0, top: 0, height: 130, backgroundColor: 'rgba(5,7,15,0.35)' },
+  bars: { position: 'absolute', top: 10, left: 10, right: 10, flexDirection: 'row', gap: 4 },
+  bar: { flex: 1, height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.35)', overflow: 'hidden' },
+  fill: { height: 3, backgroundColor: '#FFFFFF' },
+  head: { position: 'absolute', top: 24, left: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  small: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  caption: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 16, paddingTop: 40, backgroundColor: 'rgba(5,7,15,0.4)' },
+  foot: { gap: 10, paddingTop: 12, paddingHorizontal: 4 },
+  reacts: { flexDirection: 'row', gap: 8, justifyContent: 'center' },
+  react: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 46, paddingHorizontal: 12, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.14)' },
+  nextTable: { padding: 12, borderRadius: 16, backgroundColor: '#FFFFFF', gap: 2 },
+}))

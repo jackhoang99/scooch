@@ -1,19 +1,19 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { getRandomBytes } from 'expo-crypto'
+import type { RealtimeChannel } from '@supabase/supabase-js'
 import { getLocales } from 'expo-localization'
-import * as SecureStore from 'expo-secure-store'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { AppState, Platform } from 'react-native'
+import { AppState } from 'react-native'
 import { Nope, isProblem, reads } from '../shared/core'
 import type { Action, Args, Me, Problem, Result } from '../shared/core'
 import { makeDemo } from './demo'
+import { supabase } from './supabase'
 import { problemText } from './words'
 import type { Lang, Two } from './words'
+import { useScheme } from './scheme'
 
-const server = process.env.EXPO_PUBLIC_SERVER_URL?.replace(/\/$/, '')
-export const isDemo = !server
-export type Trouble = Problem | 'offline'
+export const isDemo = !supabase
+export type Trouble = Problem | 'offline' | 'location'
 type Call = <K extends Action>(action: K, ...args: Args<K> extends undefined ? [] : [Args<K>]) => Promise<Result<K>>
 type AnyCall = (action: Action, args?: unknown) => Promise<unknown>
 
@@ -21,55 +21,49 @@ type Store = {
   lang: Lang
   setLang: (l: Lang) => void
   t: (...two: Two) => string
+  /** Signed in with a phone number. Always true in the demo. */
+  signedIn: boolean
+  signOut: () => Promise<void>
   /** null until a profile exists. */
   me: Me | null
   call: Call
   version: number
   trouble: Trouble | null
   say: (p: Trouble | null) => void
+  /** Load everything again, for pull to refresh. */
+  refresh: () => void
 }
 const Ctx = createContext<Store>(null!)
-export const useStore = () => useContext(Ctx)
-
-const secret = async () => {
-  const native = Platform.OS !== 'web'
-  const old = native ? await SecureStore.getItemAsync('scooch-key') : await AsyncStorage.getItem('scooch-key')
-  if (old) return old
-  const made = Array.from(getRandomBytes(32), (b) => b.toString(16).padStart(2, '0')).join('')
-  await (native ? SecureStore.setItemAsync('scooch-key', made) : AsyncStorage.setItem('scooch-key', made))
-  return made
+export const useStore = () => {
+  // Every screen reads the store, so every screen draws again when light and dark switch.
+  useScheme()
+  return useContext(Ctx)
 }
 
-const online = async (changed: () => void): Promise<AnyCall> => {
-  const key = await secret()
-  let wait = 1000
-  const listen = () => {
-    const ws = new WebSocket(server!.replace(/^http/, 'ws'))
-    ws.onopen = () => {
-      wait = 1000
-      ws.send(key)
-      changed()
-    }
-    ws.onmessage = changed
-    ws.onclose = () => setTimeout(listen, (wait = Math.min(wait * 2, 30_000)))
-  }
-  listen()
-  return async (action, args) => {
-    let r: Response
-    try {
-      r = await fetch(`${server}/${action}`, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify(args) })
-    } catch {
-      throw new Error('offline')
-    }
-    const out = await r.json().catch(() => ({}))
-    if (!r.ok) throw isProblem(out?.problem) ? new Nope(out.problem) : new Error('offline')
-    return out
-  }
+/** Every action is a Postgres function that checks the rules itself. */
+const online: AnyCall = async (action, args) => {
+  // reportStory is act_report_story in Postgres.
+  const name = 'act_' + action.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase())
+  const { data, error } = await supabase!.rpc(name, { a: args ?? {} })
+  if (!error) return data
+  if (error.code === 'P0001' && isProblem(error.message)) throw new Nope(error.message)
+  // Not signed in, so the function isn't ours to call.
+  if (error.code === '42501') throw new Nope('sign-in')
+  throw new Error('offline')
+}
+
+/** The database nudges each person on their own channel, and everyone when tables change. */
+const listen = (id: string, changed: () => void): RealtimeChannel[] => {
+  void supabase!.realtime.setAuth()
+  return [
+    supabase!.channel(`user:${id}`, { config: { private: true } }).on('broadcast', { event: 'changed' }, changed).subscribe(),
+    supabase!.channel('tables').on('broadcast', { event: 'changed' }, changed).subscribe(),
+  ]
 }
 
 export const troubleOf = (e: unknown): Trouble => {
   if (e instanceof Nope) return e.problem
-  if (e instanceof Error && e.message === 'offline') return 'offline'
+  if (e instanceof Error && (e.message === 'offline' || e.message === 'location')) return e.message
   throw e
 }
 
@@ -78,12 +72,36 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
   const [me, setMe] = useState<Me | null | undefined>(undefined)
   const [version, setVersion] = useState(0)
   const [trouble, say] = useState<Trouble | null>(null)
+  const [user, setUser] = useState<string | null | undefined>(isDemo ? 'me' : undefined)
   const backend = useRef<AnyCall>(null)
   const changed = useCallback(() => setVersion((v) => v + 1), [])
 
   const start = useCallback(async (l: Lang) => {
     const key = 'scooch-demo'
-    return isDemo ? (makeDemo(await AsyncStorage.getItem(key), l, (db) => void AsyncStorage.setItem(key, db), changed) as AnyCall) : online(changed)
+    return isDemo ? (makeDemo(await AsyncStorage.getItem(key), l, (db) => void AsyncStorage.setItem(key, db), changed) as AnyCall) : online
+  }, [changed])
+
+  // Follow the phone sign-in, and listen for changes while signed in.
+  useEffect(() => {
+    if (isDemo) return
+    let channels: RealtimeChannel[] = []
+    let current: string | null | undefined
+    const { data } = supabase!.auth.onAuthStateChange((_, session) => {
+      const id = session?.user.id ?? null
+      if (id === current) return
+      current = id
+      channels.forEach((c) => void supabase!.removeChannel(c))
+      // Wait a moment, since the client must not be called from inside this callback.
+      setTimeout(() => {
+        if (current === id) channels = id ? listen(id, changed) : []
+      }, 0)
+      setUser(id)
+      changed()
+    })
+    return () => {
+      data.subscription.unsubscribe()
+      channels.forEach((c) => void supabase!.removeChannel(c))
+    }
   }, [changed])
 
   useEffect(() => {
@@ -99,7 +117,8 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
   }, [start, changed])
 
   useEffect(() => {
-    if (!backend.current) return
+    if (!backend.current || user === undefined) return
+    if (!user) return setMe(null)
     backend.current('me').then(
       (m) => setMe(m as Me),
       (e) => {
@@ -111,7 +130,7 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
         }
       },
     )
-  }, [version])
+  }, [version, user])
 
   const ready = me !== undefined
   useEffect(() => {
@@ -120,7 +139,9 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
 
   const store = useMemo<Store>(
     () => ({
-      lang, me: me ?? null, version, trouble, say,
+      lang, me: me ?? null, version, trouble, say, refresh: changed,
+      signedIn: !!user,
+      signOut: async () => void (await supabase?.auth.signOut()),
       setLang: (l) => {
         setLangState(l)
         void AsyncStorage.setItem('scooch-lang', l)
@@ -134,13 +155,13 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
         return out
       }) as Call,
     }),
-    [lang, me, version, trouble, start, changed],
+    [lang, me, version, trouble, start, changed, user],
   )
   return <Ctx.Provider value={store}>{ready ? children : null}</Ctx.Provider>
 }
 
 /** Load something, and load it again whenever anything changes. */
-export function useData<K extends 'tables' | 'table'>(action: K, args: Args<K>) {
+export function useData<K extends 'tables' | 'table' | 'reports' | 'stories'>(action: K, args: Args<K>) {
   const { call, version } = useStore()
   const [data, setData] = useState<Result<K>>()
   const [problem, setProblem] = useState<Trouble>()
@@ -182,3 +203,15 @@ export function useDo() {
   return { go, busy }
 }
 export const troubleWords = problemText
+
+/** Pull to refresh: reload, and let the spinner show for a moment so it feels like something happened. */
+export function usePull() {
+  const { refresh } = useStore()
+  const [pulling, setPulling] = useState(false)
+  const pull = () => {
+    setPulling(true)
+    refresh()
+    setTimeout(() => setPulling(false), 700)
+  }
+  return { pulling, pull }
+}

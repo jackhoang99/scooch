@@ -1,35 +1,62 @@
 import { router } from 'expo-router'
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { useEffect, useState } from 'react'
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { TableView } from '../../shared/core'
 import { extra } from '../../src/art'
-import { useData, useStore } from '../../src/store'
+import { useData, usePull, useStore } from '../../src/store'
+import { useSaved } from '../../src/saved'
+import { useReadMarks } from '../../src/unread'
+import { Loading, Rise } from '../../src/motion'
 import { TableArt } from '../../src/TableArt'
-import { ground, white } from '../../src/theme'
-import { Btn, Pic, T } from '../../src/ui'
+import { c, sheet } from '../../src/theme'
+import { Btn, Label, Pic, T } from '../../src/ui'
 import { when } from '../../src/when'
 
 export default function Plans() {
   const { t, me } = useStore()
   const { top } = useSafeAreaInsets()
   const { data } = useData('tables', { city: me!.city })
-  if (!data) return null
+  const { pulling, pull } = usePull()
+  const { isSaved } = useSaved()
+  if (!data) return <Loading top={top} />
+  // Saved tables you haven't asked at yet, still taking people.
+  const saved = data.open.filter((x) => x.mine === 'none' && isSaved(x.id) && x.at > Date.now())
   const ahead = data.mine.filter((x) => !x.over)
+  const going = ahead.filter((x) => x.mine !== 'waiting' && x.mine !== 'standby').sort((a, b) => a.at - b.at)
   const groups = [
-    [t('Sắp ăn', 'Coming up'), ahead.filter((x) => x.mine !== 'waiting')],
+    [t('Sau đó', 'After that'), going.slice(1)],
     [t('Đang chờ chủ bàn', 'Waiting for the host'), ahead.filter((x) => x.mine === 'waiting')],
+    [t('Trong hàng chờ', 'On the waitlist'), ahead.filter((x) => x.mine === 'standby')],
+    [t('Đã lưu', 'Saved'), saved],
     [t('Đã ăn', 'Eaten'), data.mine.filter((x) => x.over).reverse()],
   ] as const
   return (
-    <ScrollView contentContainerStyle={{ padding: 18, paddingTop: top + 12, gap: 14, flexGrow: 1 }}>
+    <ScrollView contentContainerStyle={{ padding: 18, paddingTop: top + 12, gap: 14, flexGrow: 1 }} refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={c.ink} />}>
       <T kind="big">{t('Kèo của bạn', 'Your plans')}</T>
+      {going[0] && <Rise><NextUp table={going[0]} /></Rise>}
+      {!going[0] && (data.mine.length > 0 || saved.length > 0) && (
+        <Rise style={s.nothing}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <Pic art={extra.eyes} size={52} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <T kind="bold">{t('Chưa có kèo nào sắp tới', 'Nothing coming up')}</T>
+              <T kind="small" color={c.soft}>{t('Tìm một bàn còn ghế, hoặc tự mở bàn.', 'Find a table with a free stool, or host one.')}</T>
+            </View>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <Btn label={t('Tìm bàn', 'Find a table')} style={{ flex: 1, minHeight: 48 }} onPress={() => router.navigate('/')} />
+            <Btn tone="white" label={t('Mở bàn', 'Host one')} style={{ flex: 1, minHeight: 48, borderWidth: 2, borderColor: c.ink }} onPress={() => router.push('/new')} />
+          </View>
+        </Rise>
+      )}
       {groups.map(([name, list]) => list.length > 0 && (
         <View key={name} style={{ gap: 10 }}>
-          <T kind="bold">{name}</T>
-          {list.map((x) => <Row key={x.id} table={x} />)}
+          <Label>{name}</Label>
+          {list.map((x, i) => <Rise key={x.id} i={i + 1}><Row table={x} /></Rise>)}
         </View>
       ))}
-      {data.mine.length === 0 && (
+      {data.mine.length === 0 && saved.length === 0 && (
         <View style={s.empty}>
           <Pic art={extra.eyes} size={96} />
           <T kind="title" style={{ textAlign: 'center' }}>{t('Chưa có kèo nào', 'Nothing planned yet')}</T>
@@ -41,8 +68,47 @@ export default function Plans() {
   )
 }
 
+/** The next meal, big, counting down: half the fun is looking forward to it. */
+function NextUp({ table: x }: { table: TableView }) {
+  const { t, lang, me } = useStore()
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 30_000)
+    return () => clearInterval(id)
+  }, [])
+  const left = x.at - now
+  const d = Math.floor(left / 86_400_000), h = Math.floor((left % 86_400_000) / 3_600_000), m = Math.max(1, Math.floor((left % 3_600_000) / 60_000))
+  const big = left <= 0 ? t('Đang ăn!', 'Now!') : d ? t(`${d} ngày ${h} giờ`, `${d}d ${h}h`) : h ? `${h}h ${m}m` : `${m}m`
+  const sure = !!me && (x.mine === 'host' || x.confirmed.includes(me.id))
+  const { unread } = useReadMarks()
+  const fresh = unread(x, me?.id)
+  return (
+    <Pressable onPress={() => router.push(x.chat ? `/chat/${x.id}` : `/table/${x.id}`)} accessibilityRole="button" style={({ pressed }) => [s.next, { backgroundColor: c.ground[x.dish] }, pressed && { transform: [{ scale: 0.98 }] }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <View style={s.chip}><T kind="bold" color={c.white} style={{ fontSize: 13, lineHeight: 18 }}>{t('Kèo kế tiếp', 'Next up')}</T></View>
+        {!sure && <View style={[s.chip, { backgroundColor: c.white }]}><T kind="bold" style={{ fontSize: 13, lineHeight: 18 }}>{t('Chưa chốt kèo', 'Not confirmed yet')}</T></View>}
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          {left > 0 && <T kind="bold">{t('Còn', 'In')}</T>}
+          <T kind="big" numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 30, lineHeight: 44 }} accessibilityLabel={left > 0 ? t(`Còn ${big}`, `In ${big}`) : big}>{big}</T>
+          <T kind="title" numberOfLines={2} style={{ fontSize: 18, lineHeight: 26 }}>{x.title}</T>
+          <T kind="small">{`${when(x.at, lang)} · ${x.area}`}</T>
+        </View>
+        <TableArt size={128} dish={x.dish} people={x.people} seats={x.seats} />
+      </View>
+      <View style={s.go}>
+        <T kind="bold" color={c.white}>{x.chat ? (fresh ? t('Có tin nhắn mới', 'New messages') : t('Vào nhóm chat', 'Open the chat')) : t('Xem bàn', 'See the table')}</T>
+        {fresh && <View style={s.dot} />}
+      </View>
+    </Pressable>
+  )
+}
+
 function Row({ table: x }: { table: TableView }) {
   const { t, lang, me } = useStore()
+  const { unread } = useReadMarks()
+  const fresh = !x.over && unread(x, me?.id)
   const last = x.chat?.at(-1)
   const note = x.toThank.length
     ? t('Dán sticker cho mọi người', 'Hand out stickers')
@@ -50,21 +116,29 @@ function Row({ table: x }: { table: TableView }) {
       ? t(`${x.asks.length} người xin ngồi ké`, x.asks.length === 1 ? '1 person wants a seat' : `${x.asks.length} people want a seat`)
       : last && last.kind === 'text' && !x.over
         ? `${x.people.find((p) => p.id === last.from)?.name ?? '…'}: ${last.text}`
-        : x.area
+        : x.mine === 'none'
+          ? t(`${x.area} · còn ${x.seats - x.people.length} ghế`, `${x.area} · ${x.seats - x.people.length === 1 ? '1 stool' : `${x.seats - x.people.length} stools`} left`)
+          : x.area
   return (
-    <Pressable onPress={() => router.push(x.toThank.length ? `/thanks/${x.id}` : `/table/${x.id}`)} accessibilityRole="button" style={({ pressed }) => [s.row, { backgroundColor: ground[x.dish] }, pressed && { opacity: 0.8 }]}>
+    <Pressable onPress={() => router.push(x.toThank.length ? `/thanks/${x.id}` : fresh ? `/chat/${x.id}` : `/table/${x.id}`)} accessibilityRole="button" style={({ pressed }) => [s.row, { backgroundColor: c.ground[x.dish] }, pressed && { opacity: 0.8 }]}>
       <TableArt size={96} dish={x.dish} people={x.people} seats={x.seats} asking={x.mine === 'waiting' ? me : null} />
       <View style={{ flex: 1, gap: 3 }}>
         <T kind="bold" style={{ fontSize: 14 }}>{when(x.at, lang)}</T>
         <T kind="title" numberOfLines={2} style={{ fontSize: 17, lineHeight: 25 }}>{x.title}</T>
-        <T kind="small" numberOfLines={1} style={x.asks.length || x.toThank.length ? s.note : undefined}>{note}</T>
+        <T kind={fresh ? 'bold' : 'small'} numberOfLines={1} style={[x.asks.length || x.toThank.length ? s.note : undefined, fresh && { fontSize: 13.5 }]}>{note}</T>
       </View>
+      {fresh && <View style={s.dot} accessibilityLabel={t('Tin nhắn mới', 'New messages')} />}
     </Pressable>
   )
 }
 
-const s = StyleSheet.create({
+const s = sheet(() => ({
+  next: { borderRadius: 30, padding: 18, gap: 10 },
+  chip: { backgroundColor: c.ink, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4 },
+  go: { backgroundColor: c.ink, borderRadius: 16, minHeight: 48, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 },
+  dot: { width: 12, height: 12, borderRadius: 6, backgroundColor: '#D42A1A', borderWidth: 2, borderColor: c.white },
+  nothing: { gap: 14, backgroundColor: c.white, borderRadius: 24, padding: 16 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 26, padding: 12, paddingRight: 18 },
-  note: { alignSelf: 'flex-start', backgroundColor: white, borderRadius: 9, overflow: 'hidden', paddingHorizontal: 9, paddingVertical: 3 },
+  note: { alignSelf: 'flex-start', backgroundColor: c.white, borderRadius: 9, overflow: 'hidden', paddingHorizontal: 9, paddingVertical: 3 },
   empty: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 14, paddingBottom: 60 },
-})
+}))

@@ -1,77 +1,248 @@
 import { router } from 'expo-router'
-import { useState } from 'react'
-import { FlatList, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native'
+import { useRef, useState } from 'react'
+import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { TableView } from '../../shared/core'
-import { cities } from '../../shared/places'
+import { areaMiddle, cityMiddle, cities } from '../../shared/places'
 import { AskSheet } from '../../src/AskSheet'
-import { extra } from '../../src/art'
-import { MapPinIcon } from '../../src/icons'
-import { useData, useStore } from '../../src/store'
+import { extra, mascotArt } from '../../src/art'
+import { Deck } from '../../src/Deck'
+import type { DeckHandle } from '../../src/Deck'
+import { distanceTo, findMe, howFar, jitter, useHere } from '../../src/here'
+import { ArrowCounterClockwiseIcon, CardsIcon, CaretDownIcon, MagnifyingGlassIcon, InfoIcon, ListBulletsIcon, MapPinIcon, MapTrifoldIcon, PlusIcon, XIcon } from '../../src/icons'
+import { Map } from '../../src/Map'
+import Animated, { FadeIn, FadeInDown, FadeOutUp } from 'react-native-reanimated'
+import { Bone, Pulse, Rise } from '../../src/motion'
+import { useData, usePull, useStore } from '../../src/store'
 import { TableArt } from '../../src/TableArt'
-import { ground, ink, white } from '../../src/theme'
-import { Btn, Chip, Chips, Pic, Sheet, T } from '../../src/ui'
+import { Save } from '../../src/Save'
+import { useSaved } from '../../src/saved'
+import { matches } from '../../src/search'
+import { c, sheet, body } from '../../src/theme'
+import { Btn, Chip, Chips, Glass, Pic, Round, Sheet, T } from '../../src/ui'
 import { gen, money, when } from '../../src/when'
-import { payName } from '../../src/words'
+import { dishName, payName, plural } from '../../src/words'
+import { useFrame } from '../../src/frame'
 
-const PEEK = 44
-const GAP = 10
+/** Room under the cards for the row of buttons. */
+const ACTIONS = 92
 const filters = {
+  following: ['Đang theo dõi', 'Following', (x: TableView) => x.followed || x.friends.length > 0],
   today: ['Hôm nay', 'Today', (x: TableView) => new Date(x.at).toDateString() === new Date().toDateString()],
+  weekend: ['Cuối tuần', 'This weekend', (x: TableView) => {
+    // The coming Saturday and Sunday, or today and tomorrow when it already is the weekend.
+    const d = new Date(x.at), now = new Date()
+    const toSunday = (7 - now.getDay()) % 7
+    const sunday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + toSunday, 23, 59)
+    return (d.getDay() === 6 || d.getDay() === 0) && d.getTime() <= sunday.getTime()
+  }],
   cheap: ['Dưới 70k', 'Under 70k', (x: TableView) => x.amount <= 70_000],
   small: ['Bàn nhỏ', 'Small tables', (x: TableView) => x.seats <= 4],
   women: ['Chỉ nữ', 'Women only', (x: TableView) => x.womenOnly],
+  english: ['Nói tiếng Anh', 'English OK', (x: TableView) => x.lang !== 'vi'],
 } as const
 type Filter = keyof typeof filters
 
 export default function Discover() {
-  const { me, t } = useStore()
+  const { me, t, lang, say } = useStore()
   const { top } = useSafeAreaInsets()
-  const { width } = useWindowDimensions()
+  const { width } = useFrame()
   const [city, setCity] = useState(me!.city)
   const [picking, setPicking] = useState(false)
   const [on, setOn] = useState<Filter[]>([])
   const [asking, setAsking] = useState<string | null>(null)
   const [height, setHeight] = useState(0)
+  const [near, setNear] = useState(false)
+  const [mode, setMode] = useState<'cards' | 'list' | 'map'>('cards')
+  const mapped = mode === 'map'
+  const { pulling, pull } = usePull()
+  // Tables swiped past this visit, newest last, so the last one can come back.
+  const [seen, setSeen] = useState<string[]>([])
+  const deck = useRef<DeckHandle>(null)
+  const here = useHere()
   const { data } = useData('tables', { city })
-  const shown = data?.open.filter((x) => on.every((f) => filters[f][2](x)))
-  const card = height - PEEK - GAP
+  const { isSaved } = useSaved()
+  const [searching, setSearching] = useState(false)
+  const [query, setQuery] = useState('')
+  const [savedOnly, setSavedOnly] = useState(false)
+  const narrowed = on.length > 0 || savedOnly || query.trim() !== ''
+  const clear = () => (setOn([]), setSavedOnly(false), setQuery(''), setSearching(false))
+  const filtered = data?.open.filter((x) => on.every((f) => filters[f][2](x)) && (!savedOnly || isSaved(x.id)) && matches(x, query))
+  // Nearest first, by neighbourhood: the real place stays hidden until you have a seat.
+  const shown = near && here && filtered ? [...filtered].sort((a, b) => (distanceTo(here, a) ?? Infinity) - (distanceTo(here, b) ?? Infinity)) : filtered
+  const nearMe = async () => {
+    if (near) return setNear(false)
+    if (await findMe(true)) setNear(true)
+    else say('location')
+  }
+  const left = shown?.filter((x) => !seen.includes(x.id)) ?? []
+  const card = height - ACTIONS
+  // Right asks for a stool (or opens a table you can't ask at). Left passes for now.
+  const swiped = (x: TableView, dir: 1 | -1) => {
+    setSeen((v) => [...v, x.id])
+    if (dir === -1) return
+    if (x.mine === 'none' && x.at > Date.now()) setAsking(x.id)
+    else router.push(`/table/${x.id}`)
+  }
+  const rewind = () => {
+    if (!seen.length) return
+    deck.current?.rewind()
+    setSeen((v) => v.slice(0, -1))
+  }
+  // Closing the question without asking puts the table back on top.
+  const closeAsk = (sent?: boolean) => {
+    const id = asking
+    setAsking(null)
+    if (!sent && id && seen.at(-1) === id) rewind()
+  }
 
   return (
     <View style={{ flex: 1, paddingTop: top + 6 }}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={s.bar}>
+      <View style={s.head}>
         <Pressable onPress={() => setPicking(true)} accessibilityRole="button" accessibilityLabel={t(`Thành phố: ${city}. Đổi`, `City: ${city}. Change`)} style={s.city}>
-          <MapPinIcon size={20} color={ink} weight="fill" />
-          <T kind="title" style={{ fontSize: 19, lineHeight: 28 }}>{city}</T>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+            <MapPinIcon size={20} color={c.ink} weight="fill" />
+            <T kind="title" style={{ fontSize: 22, lineHeight: 31 }}>{city}</T>
+            <CaretDownIcon size={16} color={c.ink} weight="bold" />
+          </View>
+          {data && data.cityOpen && data.tonight.tables > 0 && (
+            <View style={s.live}>
+              <Pulse color="#17A86B" />
+              <T kind="small" color={c.soft} numberOfLines={1} accessibilityLabel={t(`Hôm nay có ${data.tonight.tables} bàn, ${data.tonight.people} người`, `Today: ${plural(data.tonight.tables, 'table')}, ${plural(data.tonight.people, 'person', 'people')}`)}>
+                {t(`${data.tonight.tables} bàn · ${data.tonight.people} người`, `${plural(data.tonight.tables, 'table')} · ${plural(data.tonight.people, 'person', 'people')}`)}
+              </T>
+            </View>
+          )}
         </Pressable>
+        <Pressable onPress={() => (searching ? (setSearching(false), setQuery('')) : setSearching(true))} accessibilityRole="button" accessibilityLabel={t('Tìm bàn', 'Search tables')} accessibilityState={{ expanded: searching }} style={[s.search, searching && { backgroundColor: c.ink }]}>
+          <MagnifyingGlassIcon size={20} color={searching ? c.white : c.ink} weight="bold" />
+        </Pressable>
+        <View style={s.modes} accessibilityRole="tablist">
+          {([['cards', CardsIcon, 'Dạng thẻ', 'Cards'], ['list', ListBulletsIcon, 'Danh sách', 'List'], ['map', MapTrifoldIcon, 'Bản đồ', 'Map']] as const).map(([m, Icon, vi, en]) => (
+            <Pressable key={m} onPress={() => setMode(m)} accessibilityRole="tab" accessibilityLabel={t(vi, en)} accessibilityState={{ selected: mode === m }} style={[s.mode, mode === m && { backgroundColor: c.ink }]}>
+              <Icon size={19} color={mode === m ? c.white : c.ink} weight="bold" />
+            </Pressable>
+          ))}
+        </View>
+      </View>
+      {searching && (
+        <Animated.View entering={FadeInDown.duration(220)} exiting={FadeOutUp.duration(160)} style={s.find}>
+          <MagnifyingGlassIcon size={18} color={c.soft} weight="bold" />
+          <TextInput
+            autoFocus
+            value={query}
+            onChangeText={setQuery}
+            placeholder={t('Phở, Bình Thạnh, chuyện công việc…', 'Phở, Bình Thạnh, work talk…')}
+            placeholderTextColor={c.soft}
+            returnKeyType="search"
+            accessibilityLabel={t('Tìm bàn', 'Search tables')}
+            style={s.findInput}
+          />
+          {query !== '' && (
+            <Pressable onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel={t('Xoá chữ', 'Clear search')} hitSlop={8}>
+              <XIcon size={18} color={c.soft} weight="bold" />
+            </Pressable>
+          )}
+        </Animated.View>
+      )}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={s.bar}>
+        <Chip label={t('Gần tôi', 'Near me')} on={near && !!here} onPress={nearMe} />
+        {(savedOnly || data?.open.some((x) => isSaved(x.id))) && <Chip label={t('Đã lưu', 'Saved')} on={savedOnly} onPress={() => setSavedOnly(!savedOnly)} />}
         {(Object.keys(filters) as Filter[])
-          .filter((f) => f !== 'women' || me!.gender === 'woman')
+          .filter((f) => (f !== 'women' || me!.gender === 'woman') && (f !== 'following' || me!.following.length > 0 || me!.friends.length > 0))
           .map((f) => <Chip key={f} label={t(filters[f][0], filters[f][1])} on={on.includes(f)} onPress={() => setOn(on.includes(f) ? on.filter((x) => x !== f) : [...on, f])} />)}
       </ScrollView>
       <View style={{ flex: 1 }} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
-        {height > 0 && shown && (
+        {!data && height > 0 && <Bone style={{ height: card, marginHorizontal: 12, borderRadius: 34 }} />}
+        {data && !data.cityOpen && (
+          <View style={s.empty}>
+            <Pic art={extra.bell} size={96} />
+            <T kind="title" style={{ textAlign: 'center' }}>{t(`${city} sắp mở`, `${city} opens soon`)}</T>
+            <T style={{ textAlign: 'center' }}>{t(`${data.waiting} người ở ${city} đang chờ. Rủ thêm bạn để mở sớm hơn!`, `${data.waiting} people in ${city} are waiting. Bring friends to open it sooner!`)}</T>
+            <Btn tone="white" label={t('Xem Sài Gòn', 'See Sài Gòn')} onPress={() => setCity('Sài Gòn')} />
+          </View>
+        )}
+        {height > 0 && shown && data?.cityOpen && mapped && (
+          <Animated.View key="map" entering={FadeIn.duration(260)} style={{ paddingHorizontal: 12, gap: 8 }}>
+            <Map
+              height={height - 40}
+              center={here && near ? here : cityMiddle[city]}
+              showsMe={!!here}
+              label={t(`Bản đồ các bàn ở ${city}`, `Map of tables in ${city}`)}
+              rings={[...new Set(shown.map((x) => x.area))].filter((a) => areaMiddle[a]).map((a) => ({ id: a, ...areaMiddle[a], radius: 700 }))}
+              pins={shown.map((x) => ({
+                id: x.id,
+                ...jitter(x.id, areaMiddle[x.area] ?? cityMiddle[city]),
+                label: `${t(...dishName[x.dish]).split(',')[0]} · ${when(x.at, lang)}`,
+                onPress: () => router.push(`/table/${x.id}`),
+              }))}
+            />
+            <T kind="small" color={c.soft} style={{ textAlign: 'center' }}>{t('Ghim nằm trong khu, không phải chỗ thật. Có ghế rồi mới thấy quán.', 'Pins show the district, not the place. You see the place once you have a seat.')}</T>
+          </Animated.View>
+        )}
+        {height > 0 && shown && data?.cityOpen && mode === 'list' && (
           <FlatList
-            key={city}
             data={shown}
             keyExtractor={(x) => x.id}
-            snapToInterval={card + GAP}
-            decelerationRate="fast"
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: PEEK + GAP, gap: GAP, flexGrow: 1 }}
-            initialNumToRender={2}
-            windowSize={3}
-            renderItem={({ item }) => <Card table={item} height={card} width={width - 24} onAsk={() => setAsking(item.id)} />}
+            contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 16, gap: 10, flexGrow: 1 }}
+            refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={c.ink} />}
+            renderItem={({ item, index }) => <Rise i={index}><Line table={item} far={distanceTo(here, item)} /></Rise>}
             ListEmptyComponent={
               <View style={s.empty}>
                 <Pic art={extra.sleep} size={96} />
-                <T kind="title" style={{ textAlign: 'center' }}>{on.length ? t('Không có bàn nào khớp', 'No tables match') : t('Chưa ai mở bàn ở đây', 'No tables here yet')}</T>
-                {on.length ? <Btn tone="white" label={t('Bỏ bộ lọc', 'Clear filters')} onPress={() => setOn([])} /> : <Btn label={t('Mở bàn đầu tiên', 'Host the first one')} onPress={() => router.push('/new')} />}
+                <T kind="title" style={{ textAlign: 'center' }}>{narrowed ? t('Không có bàn nào khớp', 'No tables match') : t('Chưa ai mở bàn ở đây', 'No tables here yet')}</T>
+                {narrowed && <Btn tone="white" label={t('Xem tất cả', 'Show all tables')} onPress={clear} />}
+                <Btn label={t('Tự mở một bàn', 'Host your own')} onPress={() => router.push('/new')} />
               </View>
             }
           />
         )}
+        {height > 0 && shown && data?.cityOpen && mode === 'cards' && (
+          <Animated.View key="cards" entering={FadeIn.duration(220)} style={{ flex: 1, alignItems: 'center' }}>
+            {left.length > 0 ? (
+              <Deck
+                ref={deck}
+                items={left}
+                keyOf={(x) => x.id}
+                width={width - 24}
+                height={card}
+                yes={t('XIN GHẾ', 'SCOOCH')}
+                no={t('ĐỂ SAU', 'PASS')}
+                onSwipe={swiped}
+                render={(x) => <Card table={x} height={card} width={width - 24} far={distanceTo(here, x)} onAsk={() => setAsking(x.id)} />}
+              />
+            ) : (
+              <View style={[s.empty, { height: card }]}>
+                <Pic art={shown.length ? extra.eyes : extra.sleep} size={96} />
+                <T kind="title" style={{ textAlign: 'center' }}>
+                  {shown.length ? t('Bạn đã xem hết bàn rồi', 'That’s every table') : narrowed ? t('Không có bàn nào khớp', 'No tables match') : t('Chưa ai mở bàn ở đây', 'No tables here yet')}
+                </T>
+                {shown.length ? (
+                  <Btn tone="white" label={t('Xem lại từ đầu', 'See them again')} onPress={() => setSeen([])} />
+                ) : narrowed ? (
+                  <Btn tone="white" label={t('Xem tất cả', 'Show all tables')} onPress={clear} />
+                ) : null}
+                <Btn label={t('Tự mở một bàn', 'Host your own')} onPress={() => router.push('/new')} />
+              </View>
+            )}
+            <View style={s.actions}>
+              <Act label={t('Quay lại bàn trước', 'Bring back the last table')} size={50} disabled={!seen.length} onPress={rewind}>
+                <ArrowCounterClockwiseIcon size={22} color="#E08A00" weight="bold" />
+              </Act>
+              <Act label={t('Để sau', 'Pass')} size={66} disabled={!left.length} onPress={() => deck.current?.swipe(-1)}>
+                <XIcon size={30} color="#D42A1A" weight="bold" />
+              </Act>
+              <Act label={t('Xin ngồi ké', 'Scooch in')} size={66} tint={c.stool.green} disabled={!left.length} onPress={() => deck.current?.swipe(1)}>
+                <PlusIcon size={32} color="#FFFFFF" weight="bold" />
+              </Act>
+              <Act label={t('Xem bàn', 'See the table')} size={50} disabled={!left.length} onPress={() => left[0] && router.push(`/table/${left[0].id}`)}>
+                <InfoIcon size={24} color={c.stool.blue} weight="bold" />
+              </Act>
+            </View>
+          </Animated.View>
+        )}
       </View>
-      <AskSheet table={shown?.find((x) => x.id === asking) ?? null} onClose={() => setAsking(null)} />
+      <AskSheet table={shown?.find((x) => x.id === asking) ?? null} onClose={closeAsk} />
       <Sheet open={picking} onClose={() => setPicking(false)}>
         <T kind="title">{t('Ăn ở đâu hôm nay?', 'Where are you eating?')}</T>
         <Chips>{cities.map((c) => <Chip key={c} label={c} on={c === city} onPress={() => (setCity(c), setPicking(false))} />)}</Chips>
@@ -81,42 +252,133 @@ export default function Discover() {
 }
 
 /** One table per screen: what they'll talk about, and which stools are free. */
-function Card({ table: x, height, width, onAsk }: { table: TableView; height: number; width: number; onAsk: () => void }) {
+function Card({ table: x, height, width, far, onAsk }: { table: TableView; height: number; width: number; far: number | null; onAsk: () => void }) {
   const { t, lang, me } = useStore()
   const free = x.seats - x.people.length
   const open = () => router.push(`/table/${x.id}`)
+  const both = me && x.mine !== 'host' ? x.host.foods.find((f) => me.foods.includes(f)) : undefined
+  // The table fills whatever room the words leave, so it never runs into them on a short phone.
+  const [room, setRoom] = useState(0)
+  const art = Math.max(0, Math.min(width - 28, room - 6))
   return (
-    <Pressable onPress={open} accessibilityRole="button" accessibilityLabel={`${x.title}. ${when(x.at, lang)}. ${x.area}`} style={[s.card, { height, backgroundColor: ground[x.dish] }]}>
-      <View style={s.tags}>
+    // The whole card opens the table, but the stools are buttons of their own, so the card's button sits behind them rather than around them.
+    <View style={[s.card, { height, backgroundColor: c.ground[x.dish] }]}>
+      <Pressable onPress={open} accessibilityRole="button" accessibilityLabel={`${x.title}. ${when(x.at, lang)}. ${x.area}`} style={StyleSheet.absoluteFill} />
+      {x.mine === 'none' && <Save id={x.id} style={s.cardSave} />}
+      <View pointerEvents="none" style={[s.tags, x.mine === 'none' && { marginRight: 50 }]}>
         <Tag text={when(x.at, lang)} />
+        {far !== null && <Tag text={howFar(far, true)} />}
         <Tag text={x.pay === 'treat' ? t(...payName.treat) : `${x.pay === 'price' ? '' : '~'}${money(x.amount)}`} />
         {x.womenOnly && <Tag text={t('Chỉ nữ', 'Women only')} />}
+        {x.lang !== 'vi' && <Tag text={x.lang === 'both' ? 'VI ⇄ EN' : 'English'} />}
+        {x.followed && <Tag text={t('🔔 Đang theo dõi', '🔔 Following')} />}
+        {x.friends.length > 0 && <Tag text={t(`♥ ${x.friends.length} bạn ăn`, `♥ ${x.friends.length} food ${x.friends.length === 1 ? 'friend' : 'friends'}`)} />}
       </View>
-      <T kind="big" numberOfLines={3} style={{ fontSize: height < 520 ? 25 : 29, lineHeight: height < 520 ? 36 : 41 }}>{x.title}</T>
-      <View style={s.art}>
-        <TableArt size={Math.min(width - 28, height * (height < 520 ? 0.49 : 0.56))} dish={x.dish} people={x.people} seats={x.seats} asking={x.mine === 'waiting' ? me : null} onEmpty={x.mine === 'none' ? onAsk : open} onPerson={open} />
+      <View pointerEvents="none"><T kind="big" numberOfLines={height < 520 ? 2 : 3} style={{ fontSize: height < 520 ? 24 : 29, lineHeight: height < 520 ? 33 : 41 }}>{x.title}</T></View>
+      <View pointerEvents="box-none" style={s.art} onLayout={(e) => setRoom(e.nativeEvent.layout.height)}>
+        {/* A soft spotlight, so the table sits in the card rather than on it. */}
+        {art > 0 && <View pointerEvents="none" style={[s.glow, { width: art * 1.1, height: art * 1.1, borderRadius: art }]} />}
+        {art > 0 && <TableArt size={art} dish={x.dish} people={x.people} seats={x.seats} asking={x.mine === 'waiting' ? me : null} onEmpty={x.mine === 'none' ? onAsk : open} onPerson={open} />}
       </View>
-      <View style={s.foot}>
-        <View style={{ flex: 1 }}>
-          <T kind="bold">{`${x.host.name}, ${gen(x.host.birthYear, lang)}`}</T>
-          <T>{x.area}</T>
+      {height >= 520 && <View pointerEvents="none" style={s.who}>
+        <T kind="bold" numberOfLines={1} style={{ fontSize: 14.5, lineHeight: 20 }}>{withWhom(x, t)}</T>
+      </View>}
+      <View pointerEvents="none" style={s.foot}>
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <MapPinIcon size={18} color={c.ink} weight="fill" />
+          <T kind="bold" numberOfLines={1} style={{ flexShrink: 1 }}>{x.area}</T>
         </View>
-        <T kind="bold" style={{ textAlign: 'right' }}>
-          {x.mine === 'waiting' ? t('Đang chờ chủ bàn', 'Waiting for the host') : x.mine === 'declined' ? t('Hẹn bàn khác nhé', 'Maybe the next one') : t(`Còn ${free} ghế`, free === 1 ? '1 stool left' : `${free} stools left`)}
-        </T>
+        <View style={s.left}>
+          <T kind="bold" style={{ fontSize: 14, lineHeight: 20 }}>
+            {x.mine === 'waiting' ? t('Đang chờ chủ bàn', 'Waiting for the host') : x.mine === 'declined' ? t('Hẹn bàn khác nhé', 'Maybe the next one') : t(`Còn ${free} ghế`, free === 1 ? '1 stool left' : `${free} stools left`)}
+          </T>
+        </View>
       </View>
+      {/* The host's one question, up front, so you know what you'd answer before you swipe. */}
+      <View pointerEvents="none" style={s.ask}>
+        <View style={[s.face, { backgroundColor: c.stool[x.host.color] }]}><Pic art={mascotArt[x.host.mascot]} size={36} /></View>
+        <View style={{ flex: 1 }}>
+          <T kind="small" color={c.soft} numberOfLines={1}>{t(`${x.host.name}, ${gen(x.host.birthYear, lang)} hỏi`, `${x.host.name}, ${gen(x.host.birthYear, lang)} asks`)}{both ? t(` · cùng mê ${dishName[both][0].toLowerCase()}`, ` · you both love ${dishName[both][1].toLowerCase()}`) : ''}</T>
+          <T kind="bold" numberOfLines={2} style={{ fontSize: 15.5, lineHeight: 21 }}>{x.question}</T>
+        </View>
+      </View>
+    </View>
+  )
+}
+/** Who you'd be eating with, by name, and how old they are: "With Linh, Bảo and Duy · 23–27". */
+function withWhom(x: TableView, t: (vi: string, en: string) => string) {
+  const names = x.people.map((p) => p.name)
+  const n = names.length
+  const list =
+    n <= 1 ? names.join('')
+    : n <= 4 ? t(`${names.slice(0, -1).join(', ')} và ${names[n - 1]}`, `${names.slice(0, -1).join(', ')} and ${names[n - 1]}`)
+    : t(`${names.slice(0, 3).join(', ')} và ${n - 3} người nữa`, `${names.slice(0, 3).join(', ')} and ${n - 3} more`)
+  const year = new Date().getFullYear()
+  const ages = x.people.map((p) => year - p.birthYear)
+  const lo = Math.min(...ages), hi = Math.max(...ages)
+  const range = lo === hi ? `${lo}` : `${lo}–${hi}`
+  return n === 1 ? t(`${list} đang chờ bạn · ${range} tuổi`, `${list} is waiting for company · ${range}`) : t(`Ngồi cùng ${list} · ${range} tuổi`, `With ${list} · ages ${range}`)
+}
+
+/** A round button under the deck, floating on glass like the cards' own controls. */
+function Act({ label, size, tint, disabled, onPress, children }: { label: string; size: number; tint?: string; disabled?: boolean; onPress: () => void; children: React.ReactNode }) {
+  return (
+    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} hitSlop={6}
+      style={({ pressed }) => [{ opacity: disabled ? 0.4 : 1, transform: [{ scale: pressed ? 0.9 : 1 }] }]}>
+      <Glass tint={tint} style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center' }}>{children}</Glass>
     </Pressable>
   )
 }
-const Tag = ({ text }: { text: string }) => <View style={s.tag}><T kind="bold" color={white} style={{ fontSize: 14, lineHeight: 20 }}>{text}</T></View>
+/** One table per row, to compare at a glance: when, what, how much and how many stools are left. */
+function Line({ table: x, far }: { table: TableView; far: number | null }) {
+  const { t, lang } = useStore()
+  const free = x.seats - x.people.length
+  return (
+    // Like the cards: the row opens the table from behind, so the save button isn't a button inside a button.
+    <View style={[s.line, { backgroundColor: c.ground[x.dish] }]}>
+      <Pressable onPress={() => router.push(`/table/${x.id}`)} accessibilityRole="button" accessibilityLabel={`${x.title}. ${when(x.at, lang)}. ${x.area}`} style={({ pressed }) => [StyleSheet.absoluteFill, { borderRadius: 24 }, pressed && { backgroundColor: '#FFFFFF33' }]} />
+      <View pointerEvents="none"><TableArt size={92} dish={x.dish} people={x.people} seats={x.seats} /></View>
+      <View pointerEvents="none" style={{ flex: 1, gap: 3 }}>
+        <T kind="bold" style={{ fontSize: 13.5, lineHeight: 18 }}>{[when(x.at, lang), x.area, far !== null ? howFar(far, true) : null].filter(Boolean).join(' · ')}</T>
+        <T kind="title" numberOfLines={2} style={{ fontSize: 17, lineHeight: 25 }}>{x.title}</T>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5 }}>
+          <Mini text={x.pay === 'treat' ? t(...payName.treat) : `${x.pay === 'price' ? '' : '~'}${money(x.amount)}`} />
+          <Mini text={t(`Còn ${free} ghế`, free === 1 ? '1 stool left' : `${free} stools left`)} />
+          {x.followed && <Mini text={t('🔔 Theo dõi', '🔔 Following')} />}
+          {x.womenOnly && <Mini text={t('Chỉ nữ', 'Women only')} />}
+          {x.lang !== 'vi' && <Mini text={x.lang === 'both' ? 'VI ⇄ EN' : 'English'} />}
+        </View>
+      </View>
+      {x.mine === 'none' && <Save id={x.id} style={{ alignSelf: 'flex-start' }} />}
+    </View>
+  )
+}
+const Mini = ({ text }: { text: string }) => <View style={s.mini}><T kind="bold" style={{ fontSize: 12.5, lineHeight: 17 }}>{text}</T></View>
+const Tag = ({ text }: { text: string }) => <View style={s.tag}><T kind="bold" color={c.white} style={{ fontSize: 14, lineHeight: 20 }}>{text}</T></View>
 
-const s = StyleSheet.create({
+const s = sheet(() => ({
+  head: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingBottom: 8 },
+  live: { flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 2 },
   bar: { paddingHorizontal: 14, gap: 8, alignItems: 'center', paddingBottom: 10 },
-  city: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 44, paddingRight: 6 },
+  city: { flex: 1, minHeight: 44, justifyContent: 'center' },
   card: { borderRadius: 34, padding: 20, overflow: 'hidden' },
+  actions: { height: ACTIONS, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 18 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 },
-  tag: { backgroundColor: ink, borderRadius: 11, paddingHorizontal: 11, paddingVertical: 5 },
+  tag: { backgroundColor: c.ink, borderRadius: 11, paddingHorizontal: 11, paddingVertical: 5 },
   art: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  foot: { flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
+  glow: { position: 'absolute', backgroundColor: '#FFFFFF2E', boxShadow: '0 0 60px 30px #FFFFFF26' },
+  who: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
+  foot: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10 },
+  left: { backgroundColor: c.frost, borderRadius: 11, paddingHorizontal: 10, paddingVertical: 4 },
+  ask: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.white, borderRadius: 22, borderBottomLeftRadius: 6, padding: 10, paddingRight: 14 },
+  face: { width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  search: { width: 44, height: 44, borderRadius: 16, backgroundColor: c.white, alignItems: 'center', justifyContent: 'center' },
+  find: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 14, marginBottom: 10, backgroundColor: c.white, borderRadius: 16, borderWidth: 2, borderColor: c.line, paddingHorizontal: 14, minHeight: 48 },
+  findInput: { flex: 1, fontFamily: body, fontSize: 16, color: c.ink, paddingVertical: 10, outlineStyle: 'none' } as object,
+  cardSave: { position: 'absolute', top: 16, right: 16, zIndex: 2 },
+  modes: { flexDirection: 'row', backgroundColor: c.white, borderRadius: 16, padding: 3, gap: 2 },
+  mode: { width: 40, height: 38, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 24, padding: 10, paddingRight: 14 },
+  mini: { backgroundColor: c.frost, borderRadius: 9, paddingHorizontal: 8, paddingVertical: 2 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24 },
-})
+}))

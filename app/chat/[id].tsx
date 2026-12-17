@@ -1,24 +1,44 @@
 import { router, useLocalSearchParams } from 'expo-router'
-import { useState } from 'react'
-import { FlatList, KeyboardAvoidingView, Platform, StyleSheet, TextInput, View } from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { looksLikeContact } from '../../shared/core'
 import type { Message, Person } from '../../shared/core'
 import { extra, mascotArt } from '../../src/art'
 import { ArrowLeftIcon, PaperPlaneRightIcon } from '../../src/icons'
-import { useData, useDo, useStore } from '../../src/store'
-import { ground, ink, line, paper, soft, stool, white } from '../../src/theme'
-import { Pic, Round, T } from '../../src/ui'
-import { when } from '../../src/when'
-import { cards } from '../../src/words'
+import { Loading } from '../../src/motion'
+import { troubleWords, useData, useDo, useStore } from '../../src/store'
+import { c, sheet } from '../../src/theme'
+import { Btn, Pic, Round, Sheet, T } from '../../src/ui'
+import { markRead } from '../../src/unread'
+import { clockTime, day, when } from '../../src/when'
+import { cards, prompts } from '../../src/words'
+import Animated, { FadeInDown } from 'react-native-reanimated'
 
 export default function Chat() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const { t, lang, me, call } = useStore()
   const { go, busy } = useDo()
   const { top, bottom } = useSafeAreaInsets()
-  const { data: x } = useData('table', { id })
+  const { data: x, problem } = useData('table', { id })
   const [text, setText] = useState('')
-  if (!x?.chat) return <View style={{ flex: 1, backgroundColor: paper }} />
+  const [careful, setCareful] = useState(false)
+  const [why, setWhy] = useState<Message | null>(null)
+  // Messages already there when the chat opened sit still; new ones slide up into place.
+  const opened = useRef(Date.now()).current
+  const lastAt = x?.chat?.at(-1)?.at
+  useEffect(() => {
+    if (lastAt) markRead(id, lastAt)
+  }, [id, lastAt])
+  if (problem)
+    return (
+      <View style={[s.gone, { paddingTop: top }]}>
+        <Pic art={extra.sleep} size={96} />
+        <T kind="title" style={{ textAlign: 'center' }}>{t(...troubleWords[problem])}</T>
+        <Btn label={t('Quay lại', 'Go back')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/plans'))} />
+      </View>
+    )
+  if (!x?.chat) return <Loading top={top} tint={c.paper} />
 
   const draw = () => {
     const used = x.chat!.filter((m) => m.kind === 'card').map((m) => m.text)
@@ -26,46 +46,122 @@ export default function Chat() {
     const pool = fresh.length ? fresh : cards.map((c) => t(...c))
     void go(() => call('say', { id, text: pool[Math.floor(Math.random() * pool.length)], kind: 'card' }))
   }
-  const send = async () => {
+  const send = async (sure = false) => {
     const now = text
     if (!now.trim()) return
+    // Before people have met, phone numbers, bank details and "add my Zalo" are how scams start.
+    if (!sure && Date.now() < x.at && looksLikeContact(now)) return setCareful(true)
+    setCareful(false)
     setText('')
     if (!(await go(() => call('say', { id, text: now })))) setText(now)
   }
+  // Until you've said something, offer openers: a hello, and a reply to each table mate's first prompt.
+  const quiet = !x.chat.some((m) => m.from === me?.id && m.kind === 'text')
+  const others = x.people.filter((p) => p.id !== me?.id)
+  const starters: [label: string, text: string][] = [
+    [t('Chào cả bàn 👋', 'Hi everyone 👋'), t('Chào cả bàn! Mong tới bữa này quá 👋', 'Hi everyone! Really looking forward to this 👋')],
+    ...others.filter((p) => p.prompts[0]).map((p): [string, string] => {
+      const { q, a } = p.prompts[0]
+      return [`💬 ${p.name}: ${a}`, t(`${p.name} ơi, đọc "${t(...prompts[q]).toLowerCase()}: ${a}" xong tò mò quá, kể thêm đi!`, `${p.name}, I saw “${t(...prompts[q]).toLowerCase()}: ${a}”. Tell me more!`)]
+    }),
+  ]
+  const reportIt = async (m: Message) => {
+    if (await go(() => call('report', { id, person: m.from, why: `Chat: ${m.text}` }))) {
+      setWhy(null)
+      router.replace('/plans')
+    }
+  }
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: paper }}>
-      <View style={[s.top, { paddingTop: top + 10, backgroundColor: ground[x.dish] }]}>
-        <Round label={t('Quay lại', 'Back')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/plans'))}><ArrowLeftIcon size={22} color={ink} weight="bold" /></Round>
-        <View style={{ flex: 1 }}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.paper }}>
+      <View style={[s.top, { paddingTop: top + 10, backgroundColor: c.ground[x.dish] }]}>
+        <Round label={t('Quay lại', 'Back')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/plans'))}><ArrowLeftIcon size={22} color={c.ink} weight="bold" /></Round>
+        <Pressable onPress={() => router.push(`/table/${id}`)} accessibilityRole="button" accessibilityHint={t('Xem bàn', 'See the table')} style={{ flex: 1 }}>
           <T kind="title" numberOfLines={1} style={{ fontSize: 18, lineHeight: 27 }}>{x.title}</T>
-          <T kind="small">{`${when(x.at, lang)}, ${x.where?.place}`}</T>
+          <T kind="small" numberOfLines={1}>{`${when(x.at, lang)}, ${x.where?.place}`}</T>
+        </Pressable>
+        <View style={s.faces} accessibilityLabel={x.people.map((p) => p.name).join(', ')}>
+          {x.people.slice(0, 4).map((p, i) => (
+            <View key={p.id} style={[s.mini, { backgroundColor: c.stool[p.color], marginLeft: i ? -12 : 0, zIndex: 10 - i }]}><Pic art={mascotArt[p.mascot]} size={24} /></View>
+          ))}
         </View>
       </View>
       <FlatList
         inverted={x.chat.length > 0}
-        data={[...x.chat].reverse()}
-        keyExtractor={(m) => m.id}
-        contentContainerStyle={{ padding: 16, gap: 10, flexGrow: 1 }}
-        renderItem={({ item }) => <Bubble message={item} from={x.people.find((p) => p.id === item.from)} mine={item.from === me?.id} />}
+        data={rows(x.chat).reverse()}
+        keyExtractor={(r) => r.key}
+        contentContainerStyle={{ padding: 16, gap: 4, flexGrow: 1 }}
+        renderItem={({ item: r }) =>
+          r.day !== undefined ? (
+            <View style={s.day}><T kind="small" color={c.soft}>{day(r.day, lang)}</T></View>
+          ) : (
+            <Animated.View entering={r.m!.at > opened ? FadeInDown.springify().damping(16).stiffness(180) : undefined}>
+              <Bubble message={r.m!} from={x.people.find((p) => p.id === r.m!.from)} mine={r.m!.from === me?.id} first={r.first!} last={r.last!} onWorry={() => setWhy(r.m!)} />
+            </Animated.View>
+          )
+        }
         ListEmptyComponent={
           <View style={s.empty}>
             <Pic art={extra.dice} size={90} />
             <T kind="title" style={{ textAlign: 'center' }}>{t('Chưa ai nói gì', 'It’s quiet in here')}</T>
-            <T style={{ textAlign: 'center' }} color={soft}>{t('Gieo xúc xắc để bốc một câu mở lời.', 'Roll the dice for a question to get going.')}</T>
+            <T style={{ textAlign: 'center' }} color={c.soft}>{t('Gieo xúc xắc để bốc một câu mở lời.', 'Roll the dice for a question to get going.')}</T>
           </View>
         }
       />
+      {quiet && !text && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={s.starters} keyboardShouldPersistTaps="handled">
+          {starters.map(([label, line]) => (
+            <Pressable key={label} onPress={() => setText(line)} accessibilityRole="button" style={({ pressed }) => [s.starter, pressed && { transform: [{ scale: 0.96 }] }]}>
+              <T kind="bold" numberOfLines={1} style={{ fontSize: 14, lineHeight: 20, maxWidth: 240 }}>{label}</T>
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
       <View style={[s.input, { paddingBottom: bottom + 10 }]}>
-        <Round label={t('Bốc một câu hỏi', 'Draw a question')} onPress={draw} disabled={busy} style={{ backgroundColor: paper }}><Pic art={extra.dice} size={32} /></Round>
-        <TextInput value={text} onChangeText={setText} onSubmitEditing={send} submitBehavior="submit" returnKeyType="send" maxLength={500} placeholder={t('Nhắn cả bàn', 'Message the table')} placeholderTextColor="#6B7396" accessibilityLabel={t('Nhắn cả bàn', 'Message the table')} style={s.field} />
-        <Round label={t('Gửi', 'Send')} onPress={send} disabled={busy || !text.trim()} style={{ backgroundColor: ink, opacity: text.trim() ? 1 : 0.35 }}><PaperPlaneRightIcon size={21} color={white} weight="fill" /></Round>
+        <Round label={t('Bốc một câu hỏi', 'Draw a question')} onPress={draw} disabled={busy} style={{ backgroundColor: c.paper }}><Pic art={extra.dice} size={32} /></Round>
+        <TextInput value={text} onChangeText={setText} onSubmitEditing={() => send()} submitBehavior="submit" returnKeyType="send" maxLength={500} placeholder={t('Nhắn cả bàn', 'Message the table')} placeholderTextColor="#6B7396" accessibilityLabel={t('Nhắn cả bàn', 'Message the table')} style={s.field} />
+        <Round label={t('Gửi', 'Send')} onPress={() => send()} disabled={busy || !text.trim()} style={{ backgroundColor: c.ink, opacity: text.trim() ? 1 : 0.35 }}><PaperPlaneRightIcon size={21} color={c.white} weight="fill" /></Round>
       </View>
+      <Sheet open={careful} onClose={() => setCareful(false)}>
+        <Pic art={extra.shield} size={64} />
+        <T kind="title">{t('Gặp nhau rồi hãy đổi Zalo nhé', 'Swap Zalo after you’ve met')}</T>
+        <T>{t('Số điện thoại, số tài khoản hay lời mời qua Zalo, Telegram trước bữa ăn là cách lừa đảo hay dùng. Cứ nói chuyện ở đây, gặp rồi đổi sau cũng chưa muộn.', 'Phone numbers, bank details or invites to Zalo or Telegram before a meal are how scams usually start. Keep it here for now; there’s time to swap after you meet.')}</T>
+        <Btn label={t('Sửa lại', 'Edit my message')} onPress={() => setCareful(false)} />
+        <Btn tone="plain" label={t('Vẫn gửi', 'Send anyway')} onPress={() => send(true)} />
+      </Sheet>
+      <Sheet open={!!why} onClose={() => setWhy(null)}>
+        <T kind="title">{t('Tin này làm bạn khó chịu?', 'Does this bother you?')}</T>
+        <T color={c.soft}>{why?.text}</T>
+        <T>{t('Báo cáo sẽ chặn hai người với nhau và đưa bạn ra khỏi bàn này.', 'Reporting blocks you from each other and takes you off this table.')}</T>
+        <Btn tone="danger" label={t('Báo cáo và chặn', 'Report and block')} disabled={busy} onPress={() => why && reportIt(why)} />
+        <Btn tone="white" label={t('Không sao', 'It’s fine')} onPress={() => setWhy(null)} />
+      </Sheet>
     </KeyboardAvoidingView>
   )
 }
 
-function Bubble({ message: m, from, mine }: { message: Message; from?: Person; mine: boolean }) {
+/** Same person within five minutes reads as one group, like any messenger. */
+const GROUP = 5 * 60_000
+type Row = { key: string; day?: number; m?: Message; first?: boolean; last?: boolean }
+/** Messages in order, with the day written above each new day. */
+const rows = (chat: Message[]): Row[] => {
+  const out: Row[] = []
+  chat.forEach((m, i) => {
+    const prev = chat[i - 1], next = chat[i + 1]
+    if (!prev || new Date(prev.at).toDateString() !== new Date(m.at).toDateString()) out.push({ key: `day-${m.id}`, day: m.at })
+    const joins = (a?: Message) => !!a && a.kind === 'text' && m.kind === 'text' && a.from === m.from && Math.abs(a.at - m.at) < GROUP && new Date(a.at).toDateString() === new Date(m.at).toDateString()
+    out.push({ key: m.id, m, first: !joins(prev), last: !joins(next) })
+  })
+  return out
+}
+
+function Bubble({ message: m, from, mine, first, last, onWorry }: { message: Message; from?: Person; mine: boolean; first: boolean; last: boolean; onWorry: () => void }) {
   const { t } = useStore()
+  if (m.kind === 'late')
+    return (
+      <View style={s.late}>
+        <T kind="bold">{t(`${from?.name ?? '…'} tới trễ khoảng ${m.text} phút`, `${from?.name ?? '…'} is running about ${m.text} minutes late`)}</T>
+      </View>
+    )
   if (m.kind === 'card')
     return (
       <View style={s.card}>
@@ -75,23 +171,37 @@ function Bubble({ message: m, from, mine }: { message: Message; from?: Person; m
       </View>
     )
   return (
-    <View style={[s.said, mine && { flexDirection: 'row-reverse' }]}>
-      {!mine && <View style={[s.face, { backgroundColor: stool[from?.color ?? 'blue'] }]}>{from && <Pic art={mascotArt[from.mascot]} size={30} />}</View>}
-      <View style={[s.bubble, mine && { backgroundColor: ink, borderBottomRightRadius: 6, borderBottomLeftRadius: 20 }]}>
-        {!mine && <T kind="bold" style={{ fontSize: 13, lineHeight: 18 }}>{from?.name ?? t('Đã rời bàn', 'Left the table')}</T>}
-        <T color={mine ? white : ink}>{m.text}</T>
+    <View style={[s.said, mine && { flexDirection: 'row-reverse' }, first && { marginTop: 8 }]}>
+      {!mine && (last ? <View style={[s.face, { backgroundColor: c.stool[from?.color ?? 'blue'] }]}>{from && <Pic art={mascotArt[from.mascot]} size={30} />}</View> : <View style={s.faceGap} />)}
+      <View style={[s.bubble, mine && s.mineBubble, !last && (mine ? { borderBottomRightRadius: 20 } : { borderBottomLeftRadius: 20 })]}>
+        {!mine && first && <T kind="bold" style={{ fontSize: 13, lineHeight: 18 }}>{from?.name ?? t('Đã rời bàn', 'Left the table')}</T>}
+        <T color={mine ? c.white : c.ink}>{m.text}</T>
+        {last && <T kind="small" color={mine ? `${c.white}AA` : c.soft} style={{ fontSize: 11.5, lineHeight: 15, alignSelf: 'flex-end' }}>{clockTime(m.at)}</T>}
+        {m.flag === 'contact' && !mine && (
+          <T kind="small" style={s.worry} onPress={onWorry} accessibilityRole="button">{t('Tin này làm bạn khó chịu?', 'Does this bother you?')}</T>
+        )}
       </View>
     </View>
   )
 }
 
-const s = StyleSheet.create({
+const s = sheet(() => ({
+  gone: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18, padding: 28, backgroundColor: c.paper },
   top: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingBottom: 12 },
+  faces: { flexDirection: 'row', alignItems: 'center' },
+  mini: { width: 34, height: 34, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: c.white },
+  starters: { gap: 8, paddingHorizontal: 12, paddingBottom: 10 },
+  starter: { backgroundColor: c.white, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1.5, borderColor: c.line },
   empty: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 10 },
-  input: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: white, padding: 10, borderTopWidth: 2, borderColor: line },
-  field: { flex: 1, minWidth: 0, height: 48, borderRadius: 24, backgroundColor: paper, paddingHorizontal: 18, fontFamily: 'Lexend_400Regular', fontSize: 16, color: ink },
+  input: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.white, padding: 10, borderTopWidth: 2, borderColor: c.line },
+  field: { flex: 1, minWidth: 0, height: 48, borderRadius: 24, backgroundColor: c.paper, paddingHorizontal: 18, fontFamily: 'Lexend_400Regular', fontSize: 16, color: c.ink },
   said: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   face: { width: 38, height: 38, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
-  bubble: { maxWidth: '76%', backgroundColor: white, borderRadius: 20, borderBottomLeftRadius: 6, paddingHorizontal: 15, paddingVertical: 10 },
-  card: { alignSelf: 'center', width: '88%', backgroundColor: '#FFC928', borderRadius: 26, padding: 18, alignItems: 'center', gap: 6, marginVertical: 6 },
-})
+  faceGap: { width: 38 },
+  mineBubble: { backgroundColor: c.ink, borderBottomRightRadius: 6, borderBottomLeftRadius: 20 },
+  day: { alignSelf: 'center', backgroundColor: c.white, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 4, marginVertical: 8 },
+  bubble: { maxWidth: '76%', backgroundColor: c.white, borderRadius: 20, borderBottomLeftRadius: 6, paddingHorizontal: 15, paddingVertical: 10 },
+  late: { alignSelf: 'center', marginVertical: 6, backgroundColor: c.dangerFill, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 10 },
+  worry: { textDecorationLine: 'underline', color: c.danger, marginTop: 4 },
+  card: { alignSelf: 'center', width: '88%', backgroundColor: c.ground.comtam, borderRadius: 26, padding: 18, alignItems: 'center', gap: 6, marginVertical: 6 },
+}))

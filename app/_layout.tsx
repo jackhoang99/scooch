@@ -2,12 +2,18 @@ import { DelaGothicOne_400Regular } from '@expo-google-fonts/dela-gothic-one'
 import { Lexend_400Regular, Lexend_600SemiBold } from '@expo-google-fonts/lexend'
 import { useFonts } from 'expo-font'
 import { Stack } from 'expo-router'
+import type { ErrorBoundaryProps } from 'expo-router'
 import * as SplashScreen from 'expo-splash-screen'
 import { StatusBar } from 'expo-status-bar'
 import { useCallback } from 'react'
+import { Pressable, Text, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
+import { usePush } from '../src/push'
+import { PushAsk } from '../src/PushAsk'
+import { FRAME, framed } from '../src/frame'
+import { SchemeProvider, useScheme } from '../src/scheme'
 import { StoreProvider, useStore } from '../src/store'
-import { paper } from '../src/theme'
+import { c } from '../src/theme'
 import { Trouble } from '../src/ui'
 
 void SplashScreen.preventAutoHideAsync()
@@ -18,22 +24,45 @@ export default function Layout() {
   if (!loaded && !failed) return null
   return (
     <SafeAreaProvider>
-      <StatusBar style="dark" />
+      <SchemeProvider>
+      <Bar />
       <StoreProvider onReady={ready}>
-        <Screens />
-        <Trouble />
+        {framed ? (
+          // In a wide browser: a phone-sized column in the middle, on a slightly darker backdrop.
+          <View style={{ flex: 1, backgroundColor: c.backdrop }}>
+            <View style={{ flex: 1, width: '100%', maxWidth: FRAME, alignSelf: 'center', backgroundColor: c.paper, boxShadow: '0 0 40px #0000002A', overflow: 'hidden' }}>
+              <Screens />
+              <Trouble />
+            </View>
+          </View>
+        ) : (
+          <>
+            <Screens />
+            <Trouble />
+          </>
+        )}
       </StoreProvider>
+      </SchemeProvider>
     </SafeAreaProvider>
   )
 }
 
+/** Dark clock and battery on a light screen, light ones on a dark screen. */
+function Bar() {
+  const { scheme } = useScheme()
+  return <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+}
+
 function Screens() {
   const { me } = useStore()
+  usePush()
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: paper } }}>
+    <>
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.paper } }}>
       <Stack.Protected guard={!me}>
         <Stack.Screen name="hello" />
       </Stack.Protected>
+      <Stack.Screen name="terms" options={{ presentation: 'modal' }} />
       <Stack.Protected guard={!!me}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="table/[id]" />
@@ -41,7 +70,32 @@ function Screens() {
         <Stack.Screen name="thanks/[id]" options={{ presentation: 'modal' }} />
         <Stack.Screen name="new" options={{ presentation: 'modal' }} />
         <Stack.Screen name="edit" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="reports" />
+        <Stack.Screen name="bank" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="post/[id]" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="journey" />
       </Stack.Protected>
     </Stack>
+    {me && <PushAsk />}
+    </>
+  )
+}
+
+/**
+ * If a screen ever crashes, show a way back instead of a blank page. It sits
+ * outside the store, so it speaks both languages at once.
+ */
+export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  return (
+    <View style={{ flex: 1, backgroundColor: c.paper, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 14 }}>
+      <Text style={{ fontSize: 56 }}>🥢</Text>
+      <Text style={{ fontFamily: 'DelaGothicOne_400Regular', fontSize: 24, lineHeight: 34, color: c.ink, textAlign: 'center' }}>Ối, rơi đũa rồi{'\n'}Oops, dropped the chopsticks</Text>
+      <Text style={{ fontFamily: 'Lexend_400Regular', fontSize: 15, lineHeight: 22, color: c.soft, textAlign: 'center' }}>
+        Có gì đó trục trặc. Thử lại nhé.{'\n'}Something went wrong. Give it another go.
+      </Text>
+      <Pressable onPress={() => void retry()} accessibilityRole="button" style={({ pressed }) => ({ backgroundColor: c.ink, borderRadius: 18, minHeight: 56, paddingHorizontal: 28, justifyContent: 'center', opacity: pressed ? 0.8 : 1 })}>
+        <Text style={{ fontFamily: 'Lexend_600SemiBold', fontSize: 16, color: c.white }}>Thử lại · Try again</Text>
+      </Pressable>
+    </View>
   )
 }

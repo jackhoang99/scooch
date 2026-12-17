@@ -5,10 +5,14 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.jackhoang99.scooch"
+      "bundleIdentifier": "com.jackhoang99.scooch",
+      "buildNumber": "1",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -17,7 +21,11 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.jackhoang99.scooch"
+      "package": "com.jackhoang99.scooch",
+      "versionCode": 1,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png",
@@ -34,11 +42,32 @@
         {
           "image": "./assets/splash.png",
           "imageWidth": 180,
-          "backgroundColor": "#EEF3FF"
+          "backgroundColor": "#EEF3FF",
+          "dark": { "image": "./assets/splash.png", "backgroundColor": "#0B1020" }
         }
       ],
       "expo-secure-store",
-      "expo-localization"
+      "expo-localization",
+      [
+        "expo-notifications",
+        {
+          "color": "#FFC928"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Scooch uses your photos so you can post a picture of a meal you shared.",
+          "cameraPermission": "Scooch uses the camera so you can post a picture of a meal you shared.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Scooch uses your location to show how far tables are, and, only when you choose, to show your table where you are on your way to the meal."
+        }
+      ]
     ],
     "scheme": "scooch",
     "experiments": {

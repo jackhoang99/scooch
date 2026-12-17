@@ -1,0 +1,95 @@
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import Constants from 'expo-constants'
+import * as Device from 'expo-device'
+import * as Notifications from 'expo-notifications'
+import { router } from 'expo-router'
+import { useEffect, useState } from 'react'
+import { Platform } from 'react-native'
+import { isDemo, useStore } from './store'
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({ shouldPlaySound: true, shouldSetBadge: false, shouldShowBanner: true, shouldShowList: true }),
+})
+
+/** Expo's push service needs the EAS project id, which `eas init` writes into app.json. */
+const projectId: string | undefined = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId
+/** Push can work here at all: a real phone, a store or development build, and a server to send it. */
+const able = () => !isDemo && !!projectId && Device.isDevice && Platform.OS !== 'web'
+
+const register = async (call: ReturnType<typeof useStore>['call'], lang: 'vi' | 'en') => {
+  if (Platform.OS === 'android')
+    await Notifications.setNotificationChannelAsync('default', { name: 'Scooch', importance: Notifications.AndroidImportance.HIGH })
+  const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId: projectId! })
+  await call('push', { token, lang })
+}
+
+/**
+ * Notifications are never asked for on first launch. iOS only lets an app ask
+ * once, so Scooch waits for a moment where they obviously help (you've just
+ * asked for a seat, hosted, or followed someone) and explains first. Until
+ * then it registers only if permission was already given.
+ */
+export function usePush() {
+  const { me, call, lang } = useStore()
+  const id = me?.id
+
+  useEffect(() => {
+    if (!id || !able()) return
+    void (async () => {
+      if ((await Notifications.getPermissionsAsync()).status === 'granted') await register(call, lang)
+    })().catch(() => {
+      // No notifications is fine: the app still updates while it is open.
+    })
+  }, [id, lang, call])
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return
+    const open = (r: Notifications.NotificationResponse | null) => {
+      const table = r?.notification.request.content.data?.table
+      if (typeof table === 'string') router.push(`/table/${table}`)
+    }
+    const last = Notifications.getLastNotificationResponse()
+    if (last) open(last)
+    const sub = Notifications.addNotificationResponseReceivedListener(open)
+    return () => sub.remove()
+  }, [])
+}
+
+export type PushWhy = 'ask' | 'host' | 'follow'
+let listener: ((why: PushWhy) => void) | null = null
+const ASKED = 'scooch-push-asked'
+/** Offer notifications at a moment they matter. Says nothing if they're on, unavailable, or were turned down in the last week. */
+export const offerPush = (why: PushWhy) => {
+  if (!able() || !listener) return
+  void (async () => {
+    const { status, canAskAgain } = await Notifications.getPermissionsAsync()
+    if (status === 'granted' || !canAskAgain) return
+    const last = Number(await AsyncStorage.getItem(ASKED))
+    if (last && Date.now() - last < 7 * 86400_000) return
+    listener?.(why)
+  })().catch(() => {})
+}
+
+/** The sheet's state: which moment opened it, saying yes, and saying not now. */
+export function usePushOffer() {
+  const { call, lang } = useStore()
+  const [why, setWhy] = useState<PushWhy | null>(null)
+  useEffect(() => {
+    listener = setWhy
+    return () => void (listener = null)
+  }, [])
+  const later = () => {
+    void AsyncStorage.setItem(ASKED, String(Date.now()))
+    setWhy(null)
+  }
+  const yes = async () => {
+    setWhy(null)
+    void AsyncStorage.setItem(ASKED, String(Date.now()))
+    try {
+      if ((await Notifications.requestPermissionsAsync()).status === 'granted') await register(call, lang)
+    } catch {
+      // Turned down or unavailable: the app still works while it's open.
+    }
+  }
+  return { why, yes, later }
+}

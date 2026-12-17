@@ -27,3 +27,12 @@ export const day = (t: number, lang: Lang) => {
 export const money = (n: number) => (n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(1)}tr` : `${Math.round(n / 1000)}k`)
 /** In Vietnamese, 1998 is "98" and 2001 is "2k1". In English, "’01". */
 export const gen = (year: number, lang: Lang) => (lang === 'en' ? `’${String(year).slice(2)}` : year >= 2000 ? `2k${year - 2000 || ''}` : String(year).slice(2))
+/** "5 phút trước", "3h ago", "2 ngày trước". */
+export const ago = (t: number, lang: Lang) => {
+  const m = Math.max(1, Math.round((Date.now() - t) / 60_000))
+  if (m < 60) return lang === 'vi' ? `${m} phút trước` : `${m}m ago`
+  const h = Math.round(m / 60)
+  if (h < 24) return lang === 'vi' ? `${h} giờ trước` : `${h}h ago`
+  const d = Math.round(h / 24)
+  return lang === 'vi' ? `${d} ngày trước` : `${d}d ago`
+}

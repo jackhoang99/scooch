@@ -1,0 +1,1 @@
+Guests see the rating before they ask. The address stays hidden until the host lets them in.

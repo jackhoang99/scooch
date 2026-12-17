@@ -1,35 +1,78 @@
 import { router, useLocalSearchParams } from 'expo-router'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import { Animated, Pressable, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { stickers } from '../../shared/core'
 import { buzz } from '../../src/AskSheet'
 import { extra, mascotArt, stickerArt } from '../../src/art'
 import { XIcon } from '../../src/icons'
+import { Confetti, Loading } from '../../src/motion'
 import { useData, useDo, useStore } from '../../src/store'
 import { Stool } from '../../src/TableArt'
-import { ground, ink, white } from '../../src/theme'
-import { Btn, Pic, Round, T } from '../../src/ui'
+import { c, sheet } from '../../src/theme'
+import { Btn, Chip, Chips, Field, Pic, Round, Sheet, T } from '../../src/ui'
 import { stickerName } from '../../src/words'
 
 /** No stars. One sticker per person, or a quiet note that they never came. */
 export default function Thanks() {
   const { id } = useLocalSearchParams<{ id: string }>()
-  const { t, call } = useStore()
+  const { t, call, me } = useStore()
+  const [again, setAgain] = useState<Record<string, boolean>>({})
+  const [off, setOff] = useState(false)
+  const [why, setWhy] = useState('')
   const { go, busy } = useDo()
   const { top, bottom } = useSafeAreaInsets()
   const { data: x } = useData('table', { id })
   const close = () => (router.canGoBack() ? router.back() : router.replace('/plans'))
-  if (!x) return null
+  // The sticker just given, stamped onto the person for a moment before the next one comes up.
+  const [stamped, setStamped] = useState<(typeof stickers)[number] | null>(null)
+  const stamp = useRef(new Animated.Value(0)).current
+  // How many people there were to thank when the screen opened, for the dots.
+  const total = useRef(0)
+  if (x && !total.current) total.current = x.toThank.length
+  useEffect(() => {
+    if (!stamped) return
+    stamp.setValue(0)
+    Animated.spring(stamp, { toValue: 1, friction: 4, tension: 120, useNativeDriver: true }).start()
+  }, [stamped, stamp])
+  if (!x) return <Loading top={top} />
   const p = x.people.find((y) => y.id === x.toThank[0])
-  const give = (sticker: (typeof stickers)[number] | 'absent') => go(async () => (await call('thank', { id, person: p!.id, sticker }), buzz()))
+  const want = p ? (again[p.id] ?? me?.again.includes(p.id) ?? false) : false
+  const done = total.current - x.toThank.length
+  const give = (sticker: (typeof stickers)[number] | 'absent') =>
+    go(async () => {
+      if (sticker !== 'absent') {
+        setStamped(sticker)
+        buzz()
+        await new Promise((r) => setTimeout(r, 700))
+      }
+      if (sticker !== 'absent' && want !== !!me?.again.includes(p!.id)) await call('again', { person: p!.id, yes: want })
+      await call('thank', { id, person: p!.id, sticker })
+      setStamped(null)
+    })
   return (
-    <View style={[s.page, { backgroundColor: ground[x.dish], paddingTop: top + 12, paddingBottom: bottom + 18 }]}>
-      <Round label={t('Đóng', 'Close')} onPress={close}><XIcon size={21} color={ink} weight="bold" /></Round>
+    <View style={[s.page, { backgroundColor: c.ground[x.dish], paddingTop: top + 12, paddingBottom: bottom + 18 }]}>
+      <View style={s.bar}>
+        <Round label={t('Đóng', 'Close')} onPress={close}><XIcon size={21} color={c.ink} weight="bold" /></Round>
+        {total.current > 1 && (
+          <View style={s.dots} accessibilityLabel={t(`${done}/${total.current} người`, `${done} of ${total.current} people`)}>
+            {Array.from({ length: total.current }, (_, i) => <View key={i} style={[s.dot, i < done && { backgroundColor: c.ink }, i === done && p && { backgroundColor: c.white, width: 26 }]} />)}
+          </View>
+        )}
+      </View>
       {p ? (
         <>
           <View style={s.who}>
             <Stool size={150} color={p.color} />
             <Pic art={mascotArt[p.mascot]} size={118} style={{ position: 'absolute', top: 12 }} />
+            {stamped && (
+              <Animated.View
+                pointerEvents="none"
+                style={[s.stamp, { opacity: stamp, transform: [{ scale: stamp.interpolate({ inputRange: [0, 1], outputRange: [2.4, 1] }) }, { rotate: stamp.interpolate({ inputRange: [0, 1], outputRange: ['-30deg', '-12deg'] }) }] }]}
+              >
+                <Pic art={stickerArt[stamped]} size={70} />
+              </Animated.View>
+            )}
           </View>
           <T kind="big" style={{ textAlign: 'center' }}>{t(`${p.name} thế nào?`, `How was ${p.name}?`)}</T>
           <View style={s.grid}>
@@ -40,23 +83,47 @@ export default function Thanks() {
               </Pressable>
             ))}
           </View>
-          <Btn tone="plain" label={t(`${p.name} không tới`, `${p.name} didn’t come`)} disabled={busy} onPress={() => give('absent')} />
+          <Pressable onPress={() => setAgain({ ...again, [p.id]: !want })} accessibilityRole="checkbox" accessibilityState={{ checked: want }} style={[s.again, want && { backgroundColor: c.ink }]}>
+            <T kind="bold" color={want ? c.white : c.ink}>{want ? '♥  ' : '♡  '}{t(`Muốn ăn cùng ${p.name} lần nữa`, `I’d eat with ${p.name} again`)}</T>
+            <T kind="small" color={want ? c.white : c.ink} style={{ opacity: 0.75 }}>{t('Chỉ khi cả hai cùng chọn, hai bạn mới thành bạn ăn. Không ai biết ai không chọn.', 'You only become food friends if you both pick each other. Nobody learns who didn’t.')}</T>
+          </Pressable>
+          <View style={{ flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap' }}>
+            <Btn tone="plain" label={t(`${p.name} không tới`, `${p.name} didn’t come`)} disabled={busy} onPress={() => give('absent')} style={{ minHeight: 44 }} />
+            <Btn tone="plain" label={t('Có gì không ổn?', 'Something felt off?')} disabled={busy} onPress={() => setOff(true)} style={{ minHeight: 44 }} />
+          </View>
+          <Sheet open={off} onClose={() => (setOff(false), setWhy(''))}>
+            <T kind="title">{t(`Chuyện gì với ${p.name}?`, `What happened with ${p.name}?`)}</T>
+            <T color={c.soft}>{t(`Chỉ Scooch đọc được. ${p.name} không biết ai báo, hai bạn sẽ không còn thấy nhau hay ngồi chung bàn nữa.`, `Only Scooch reads this. ${p.name} won’t know it was you, and you won’t see each other or share a table again.`)}</T>
+            <Chips>
+              {[t('Khiến mình khó chịu', 'Made me uncomfortable'), t('Quấy rối', 'Harassment'), t('Không giống hồ sơ', 'Not who their profile said'), t('Bán hàng, lừa đảo', 'Selling or scams')].map((r) => <Chip key={r} label={r} on={why === r} onPress={() => setWhy(r)} />)}
+            </Chips>
+            <Field label={t('Kể thêm nếu muốn', 'Tell us more if you like')} value={why} onChangeText={setWhy} multiline maxLength={500} style={{ minHeight: 80, textAlignVertical: 'top' }} />
+            <Btn tone="danger" label={t('Gửi riêng cho Scooch', 'Send privately to Scooch')} disabled={busy || !why.trim()} onPress={async () => {
+              if (await go(() => call('report', { id, person: p.id, why: `After the meal: ${why}` }))) (setOff(false), setWhy(''))
+            }} />
+          </Sheet>
         </>
       ) : (
         <View style={s.done}>
           <Pic art={extra.party} size={120} />
           <T kind="big" style={{ textAlign: 'center' }}>{t('Xong! Hẹn bữa sau', 'All done. Until the next one')}</T>
           <Btn label={t('Về lại kèo', 'Back to plans')} onPress={close} />
+          <Confetti play={total.current > 0 ? id : null} />
         </View>
       )}
     </View>
   )
 }
 
-const s = StyleSheet.create({
+const s = sheet(() => ({
   page: { flex: 1, paddingHorizontal: 20, gap: 14 },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  dots: { flex: 1, flexDirection: 'row', gap: 6, justifyContent: 'flex-end' },
+  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#FFFFFF80' },
   who: { alignItems: 'center', marginTop: 6 },
+  stamp: { position: 'absolute', right: '22%', top: -6, backgroundColor: c.white, borderRadius: 26, padding: 6, boxShadow: `0 8px 20px ${c.shade}33` },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center' },
-  sticker: { width: '31%', minHeight: 116, backgroundColor: white, borderRadius: 24, alignItems: 'center', justifyContent: 'center', gap: 5, padding: 8 },
+  sticker: { width: '31%', minHeight: 116, backgroundColor: c.white, borderRadius: 24, alignItems: 'center', justifyContent: 'center', gap: 5, padding: 8 },
+  again: { backgroundColor: c.white, borderRadius: 20, padding: 14, gap: 2 },
   done: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 18 },
-})
+}))
