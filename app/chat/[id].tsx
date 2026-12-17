@@ -6,7 +6,7 @@ import { looksLikeContact } from '../../shared/core'
 import type { Message, Person } from '../../shared/core'
 import { extra, mascotArt } from '../../src/art'
 import { ArrowLeftIcon, PaperPlaneRightIcon } from '../../src/icons'
-import { Loading } from '../../src/motion'
+import { Appear, Loading } from '../../src/motion'
 import { troubleWords, useData, useDo, useStore } from '../../src/store'
 import { c, sheet } from '../../src/theme'
 import { Btn, Pic, Round, Sheet, T } from '../../src/ui'
@@ -14,7 +14,6 @@ import { play } from '../../src/sound'
 import { markRead } from '../../src/unread'
 import { clockTime, day, when } from '../../src/when'
 import { cards, prompts } from '../../src/words'
-import Animated, { FadeInDown } from 'react-native-reanimated'
 
 export default function Chat() {
   const { id } = useLocalSearchParams<{ id: string }>()
@@ -104,9 +103,9 @@ export default function Chat() {
           r.day !== undefined ? (
             <View style={s.day}><T kind="small" color={c.soft}>{day(r.day, lang)}</T></View>
           ) : (
-            <Animated.View entering={r.m!.at > opened ? FadeInDown.springify().damping(16).stiffness(180) : undefined}>
+            <Appear skip={r.m!.at <= opened}>
               <Bubble message={r.m!} from={x.people.find((p) => p.id === r.m!.from)} mine={r.m!.from === me?.id} first={r.first!} last={r.last!} onWorry={() => setWhy(r.m!)} />
-            </Animated.View>
+            </Appear>
           )
         }
         ListEmptyComponent={

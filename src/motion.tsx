@@ -2,7 +2,7 @@ import { Children, useEffect, useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { Pressable, Animated as RNAnimated, StyleSheet, View } from 'react-native'
 import type { PressableProps, StyleProp, ViewStyle } from 'react-native'
-import Animated, { Easing, FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated'
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withSpring, withTiming, withDelay } from 'react-native-reanimated'
 import { c } from './theme'
 import { useFrame } from './frame'
 
@@ -11,13 +11,26 @@ import { useFrame } from './frame'
  * Turned off when the phone asks for less motion.
  */
 export function Rise({ i = 0, children, style }: { i?: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  const still = useReducedMotion()
-  if (still) return <View style={style}>{children}</View>
-  return (
-    <Animated.View entering={FadeInDown.delay(Math.min(i, 8) * 55).springify().damping(17).stiffness(170)} style={style}>
-      {children}
-    </Animated.View>
-  )
+  return <Appear delay={Math.min(i, 8) * 55} style={style}>{children}</Appear>
+}
+
+/**
+ * Fades in and rises a little. A plain animation rather than a Reanimated
+ * `entering` one: those got stuck on iPhone (new architecture) and left whole
+ * screens invisible until the app restarted. As a safety net, if the
+ * animation hasn't finished soon after it should have, the content just shows.
+ */
+export function Appear({ delay = 0, rise = 14, skip, children, style }: { delay?: number; rise?: number; skip?: boolean; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const still = useReducedMotion() || !!skip
+  const v = useSharedValue(still ? 1 : 0)
+  useEffect(() => {
+    if (still) return
+    v.value = withDelay(delay, withTiming(1, { duration: 340, easing: Easing.out(Easing.cubic) }))
+    const id = setTimeout(() => (v.value = 1), delay + 900)
+    return () => clearTimeout(id)
+  }, [still, delay, v])
+  const look = useAnimatedStyle(() => ({ opacity: v.value, transform: [{ translateY: (1 - v.value) * rise }] }))
+  return <Animated.View style={[style, look]}>{children}</Animated.View>
 }
 
 const Springy = Animated.createAnimatedComponent(Pressable)

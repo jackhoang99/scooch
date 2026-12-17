@@ -11,8 +11,7 @@ import type { DeckHandle } from '../../src/Deck'
 import { distanceTo, findMe, howFar, jitter, useHere } from '../../src/here'
 import { ArrowCounterClockwiseIcon, CardsIcon, CaretDownIcon, MagnifyingGlassIcon, InfoIcon, ListBulletsIcon, MapPinIcon, MapTrifoldIcon, PlusIcon, XIcon } from '../../src/icons'
 import { Map } from '../../src/Map'
-import Animated, { FadeIn, FadeInDown, FadeOutUp } from 'react-native-reanimated'
-import { Bone, Pulse, Rise } from '../../src/motion'
+import { Appear, Bone, Pulse, Rise } from '../../src/motion'
 import { useData, usePull, useStore } from '../../src/store'
 import { TableArt } from '../../src/TableArt'
 import { Save } from '../../src/Save'
@@ -126,7 +125,7 @@ export default function Discover() {
         </View>
       </View>
       {searching && (
-        <Animated.View entering={FadeInDown.duration(220)} exiting={FadeOutUp.duration(160)} style={s.find}>
+        <Appear rise={-8} style={s.find}>
           <MagnifyingGlassIcon size={18} color={c.soft} weight="bold" />
           <TextInput
             autoFocus
@@ -143,7 +142,7 @@ export default function Discover() {
               <XIcon size={18} color={c.soft} weight="bold" />
             </Pressable>
           )}
-        </Animated.View>
+        </Appear>
       )}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={s.bar}>
         <Chip label={t('Gần tôi', 'Near me')} on={near && !!here} onPress={nearMe} />
@@ -163,7 +162,7 @@ export default function Discover() {
           </View>
         )}
         {height > 0 && shown && data?.cityOpen && mapped && (
-          <Animated.View key="map" entering={FadeIn.duration(260)} style={{ paddingHorizontal: 12, gap: 8 }}>
+          <Appear key="map" rise={0} style={{ paddingHorizontal: 12, gap: 8 }}>
             <Map
               height={height - 40}
               center={here && near ? here : cityMiddle[city]}
@@ -178,7 +177,7 @@ export default function Discover() {
               }))}
             />
             <T kind="small" color={c.soft} style={{ textAlign: 'center' }}>{t('Ghim nằm trong khu, không phải chỗ thật. Có ghế rồi mới thấy quán.', 'Pins show the district, not the place. You see the place once you have a seat.')}</T>
-          </Animated.View>
+          </Appear>
         )}
         {height > 0 && shown && data?.cityOpen && mode === 'list' && (
           <FlatList
@@ -198,7 +197,7 @@ export default function Discover() {
           />
         )}
         {height > 0 && shown && data?.cityOpen && mode === 'cards' && (
-          <Animated.View key="cards" entering={FadeIn.duration(220)} style={{ flex: 1, alignItems: 'center' }}>
+          <Appear key="cards" rise={0} style={{ flex: 1, alignItems: 'center' }}>
             {left.length > 0 ? (
               <Deck
                 ref={deck}
@@ -239,7 +238,7 @@ export default function Discover() {
                 <InfoIcon size={24} color={c.stool.blue} weight="bold" />
               </Act>
             </View>
-          </Animated.View>
+          </Appear>
         )}
       </View>
       <AskSheet table={shown?.find((x) => x.id === asking) ?? null} onClose={closeAsk} />
