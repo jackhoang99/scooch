@@ -81,7 +81,7 @@ export default function New() {
       id = (await call('host', { dish, title, city, area, place, address, at, seats, pay, amount: pay === 'treat' ? 0 : Math.round(thousand) * 1000, womenOnly, question, lang: talk, ...where })).id
     })
     if (!done) return
-    buzz()
+    buzz('success')
     router.replace(`/table/${id}`)
     offerPush('host')
   }

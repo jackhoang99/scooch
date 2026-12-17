@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import Svg, { Path, Rect } from 'react-native-svg'
-import { PhoneSignIn } from '../src/PhoneSignIn'
+import Svg, { Path } from 'react-native-svg'
+import { PhoneSignIn, QuickSignIn } from '../src/PhoneSignIn'
+import { askPhone } from '../src/supabase'
 import { ProfileForm } from '../src/ProfileForm'
 import { Stagger } from '../src/motion'
 import { TableArt } from '../src/TableArt'
@@ -24,13 +25,13 @@ export default function Hello() {
   const { width } = useFrame()
   const [room, setRoom] = useState(0)
   const [started, setStarted] = useState(false)
-  if (started && !signedIn) return <PhoneSignIn onBack={() => setStarted(false)} />
+  if (started && !signedIn) return askPhone ? <PhoneSignIn onBack={() => setStarted(false)} /> : <QuickSignIn onBack={() => setStarted(false)} />
   if (started) return <ProfileForm onBack={() => setStarted(false)} />
   return (
     <View style={[s.page, { paddingBottom: bottom + 20 }]}>
       <Awning width={width} height={top + 74} />
       <View style={s.middle} onLayout={(e) => setRoom(e.nativeEvent.layout.height)}>
-        {room > 0 && <TableArt size={Math.min(width - 24, room)} dish="pho" people={[...friends]} seats={5} onEmpty={() => setStarted(true)} />}
+        {room > 0 && <TableArt size={Math.min(width - 24, room)} dish="pho" people={[...friends]} seats={5} onEmpty={() => setStarted(true)} bounce />}
       </View>
       <Stagger style={{ gap: 12 }}>
         <T style={s.name} accessibilityRole="header">Scooch</T>
@@ -53,7 +54,6 @@ function Awning({ width, height }: { width: number; height: number }) {
       {Array.from({ length: n }, (_, i) => (
         <Path key={i} d={`M${i * w} 0h${w}v${height}a${w / 2} ${w / 2} 0 0 1 -${w} 0z`} fill={tint[i % 4]} />
       ))}
-      <Rect x={0} y={height - 5} width={width} height={5} fill={c.ink} opacity={0.12} />
     </Svg>
   )
 }

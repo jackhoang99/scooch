@@ -16,3 +16,10 @@ export const supabase = url && key
 // Keep the sign-in fresh only while the app is open.
 if (supabase && Platform.OS !== 'web')
   AppState.addEventListener('change', (s) => (s === 'active' ? supabase.auth.startAutoRefresh() : supabase.auth.stopAutoRefresh()))
+
+/**
+ * While texting codes isn't set up, people get in without a phone number:
+ * an account kept on this phone. Turn back on before launch, so bans stick
+ * to a number.
+ */
+export const askPhone = false

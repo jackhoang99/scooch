@@ -4,9 +4,10 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { banks } from '../../shared/core'
 import { mascotArt } from '../../src/art'
-import { CircleHalfIcon, EyeIcon, FlagIcon, GlobeIcon, HeartIcon, ProhibitIcon, QrCodeIcon, ShieldCheckIcon, SignOutIcon, TrashIcon, TrophyIcon, BellRingingIcon } from '../../src/icons'
+import { CircleHalfIcon, SpeakerHighIcon, EyeIcon, FlagIcon, GlobeIcon, HeartIcon, ProhibitIcon, QrCodeIcon, ShieldCheckIcon, SignOutIcon, TrashIcon, TrophyIcon, BellRingingIcon } from '../../src/icons'
 import { Passport } from '../../src/Passport'
 import { PersonCard, showUp } from '../../src/PersonCard'
+import { useSounds } from '../../src/sound'
 import { useScheme } from '../../src/scheme'
 import type { Look } from '../../src/scheme'
 import { Strength } from '../../src/Strength'
@@ -23,6 +24,7 @@ export default function You() {
   const [sure, setSure] = useState(false)
   const [preview, setPreview] = useState(false)
   const { look, setLook } = useScheme()
+  const sounds = useSounds()
   if (!me) return null
   const rate = showUp(me)
   const title = milestone(me.meals)
@@ -123,6 +125,19 @@ export default function You() {
               {([['system', 'Tự động', 'Auto'], ['light', 'Sáng', 'Light'], ['dark', 'Tối', 'Dark']] as [Look, string, string][]).map(([l, vi, en]) => (
                 <Pressable key={l} onPress={() => setLook(l)} accessibilityRole="radio" accessibilityState={{ checked: look === l }} accessibilityLabel={l === 'system' ? t('Tự động, theo điện thoại', 'Auto, same as your phone') : t(vi, en)} style={[s.lang, look === l && { backgroundColor: c.ink }]}>
                   <T kind="bold" color={look === l ? c.white : c.ink} style={{ fontSize: 13 }}>{t(vi, en)}</T>
+                </Pressable>
+              ))}
+            </View>
+          }
+        />
+        <Row
+          icon={<SpeakerHighIcon size={20} color={c.ink} weight="bold" />}
+          label={t('Âm thanh', 'Sounds')}
+          right={
+            <View style={s.langs} accessibilityRole="radiogroup">
+              {([[true, 'Bật', 'On'], [false, 'Tắt', 'Off']] as [boolean, string, string][]).map(([v, vi, en]) => (
+                <Pressable key={en} onPress={() => sounds.setSounds(v)} accessibilityRole="radio" accessibilityState={{ checked: sounds.on === v }} accessibilityLabel={t(`Âm thanh ${vi.toLowerCase()}`, `Sounds ${en.toLowerCase()}`)} style={[s.lang, sounds.on === v && { backgroundColor: c.ink }]}>
+                  <T kind="bold" color={sounds.on === v ? c.white : c.ink} style={{ fontSize: 13 }}>{t(vi, en)}</T>
                 </Pressable>
               ))}
             </View>

@@ -1,4 +1,5 @@
 import * as Haptics from 'expo-haptics'
+import { play } from './sound'
 import { router } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { Animated, Modal, StyleSheet, View } from 'react-native'
@@ -31,6 +32,7 @@ export function YoureIn({ mine }: { mine?: TableView[] }) {
     if (!now) return
     setGot(now)
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
+    play('match')
   }, [mine])
 
   useEffect(() => {

@@ -65,7 +65,7 @@ export function PayBack({ table: x }: { table: TableView }) {
           icon={mine ? <CheckIcon size={18} color={c.ink} weight="bold" /> : undefined}
           label={mine ? t('Đã chuyển', 'Paid') : t('Mình chuyển rồi', 'I’ve paid')}
           disabled={busy}
-          onPress={() => go(async () => (await call('paid', { id: x.id, yes: !mine }), buzz()))}
+          onPress={() => go(async () => (await call('paid', { id: x.id, yes: !mine }), mine ? buzz() : buzz('success')))}
         />
       </View>
     </View>

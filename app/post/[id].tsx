@@ -29,7 +29,7 @@ export default function Post() {
       await call('post', { id, photo: path, caption })
     })
     if (ok) {
-      buzz()
+      buzz('success')
       router.replace('/explore')
     }
   }

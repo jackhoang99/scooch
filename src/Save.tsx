@@ -3,6 +3,7 @@ import type { StyleProp, ViewStyle } from 'react-native'
 import { BookmarkSimpleIcon } from './icons'
 import { Pop, Press } from './motion'
 import { useSaved } from './saved'
+import { play } from './sound'
 import { useStore } from './store'
 import { c, sheet } from './theme'
 
@@ -12,7 +13,7 @@ export function Save({ id, style }: { id: string; style?: StyleProp<ViewStyle> }
   const { isSaved, toggle } = useSaved()
   const on = isSaved(id)
   return (
-    <Press onPress={() => toggle(id)} hitSlop={8} depth={0.85} accessibilityRole="button" accessibilityLabel={on ? t('Bỏ lưu bàn', 'Unsave table') : t('Lưu bàn', 'Save table')} accessibilityState={{ selected: on }} style={[s.save, style]}>
+    <Press onPress={() => (on || play('pop'), toggle(id))} hitSlop={8} depth={0.85} accessibilityRole="button" accessibilityLabel={on ? t('Bỏ lưu bàn', 'Unsave table') : t('Lưu bàn', 'Save table')} accessibilityState={{ selected: on }} style={[s.save, style]}>
       <Pop when={on} big={1.45}><BookmarkSimpleIcon size={21} color={c.ink} weight={on ? 'fill' : 'bold'} /></Pop>
     </Press>
   )

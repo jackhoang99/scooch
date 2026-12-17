@@ -10,6 +10,7 @@ import { Loading } from '../../src/motion'
 import { troubleWords, useData, useDo, useStore } from '../../src/store'
 import { c, sheet } from '../../src/theme'
 import { Btn, Pic, Round, Sheet, T } from '../../src/ui'
+import { play } from '../../src/sound'
 import { markRead } from '../../src/unread'
 import { clockTime, day, when } from '../../src/when'
 import { cards, prompts } from '../../src/words'
@@ -26,10 +27,18 @@ export default function Chat() {
   const [why, setWhy] = useState<Message | null>(null)
   // Messages already there when the chat opened sit still; new ones slide up into place.
   const opened = useRef(Date.now()).current
-  const lastAt = x?.chat?.at(-1)?.at
+  const last = x?.chat?.at(-1)
+  const lastAt = last?.at
   useEffect(() => {
     if (lastAt) markRead(id, lastAt)
   }, [id, lastAt])
+  // Someone else just wrote while you're here: two soft notes. Your own messages make their sound when you send.
+  const heard = useRef(opened)
+  useEffect(() => {
+    if (!last || last.at <= heard.current) return
+    heard.current = last.at
+    if (last.from !== me?.id) play('receive')
+  }, [last, me?.id])
   if (problem)
     return (
       <View style={[s.gone, { paddingTop: top }]}>
@@ -53,6 +62,7 @@ export default function Chat() {
     if (!sure && Date.now() < x.at && looksLikeContact(now)) return setCareful(true)
     setCareful(false)
     setText('')
+    play('send')
     if (!(await go(() => call('say', { id, text: now })))) setText(now)
   }
   // Until you've said something, offer openers: a hello, and a reply to each table mate's first prompt.

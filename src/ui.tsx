@@ -1,5 +1,6 @@
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect'
 import * as Haptics from 'expo-haptics'
+import { play } from './sound'
 import { Image } from 'expo-image'
 import { Children, Fragment, useEffect } from 'react'
 import type { ReactNode } from 'react'
@@ -35,7 +36,7 @@ export const Round = ({ label, children, style, ...rest }: Omit<PressableProps, 
 )
 
 export const Chip = ({ label, on, onPress, art, style }: { label: string; on?: boolean; onPress: () => void; art?: number; style?: StyleProp<ViewStyle> }) => (
-  <Press accessibilityRole="button" accessibilityState={{ selected: !!on }} depth={0.92} onPress={() => (void Haptics.selectionAsync().catch(() => {}), onPress())} style={[s.chip, on && s.chipOn, style]}>
+  <Press accessibilityRole="button" accessibilityState={{ selected: !!on }} depth={0.92} onPress={() => (void Haptics.selectionAsync().catch(() => {}), play('tap'), onPress())} style={[s.chip, on && s.chipOn, style]}>
     {art !== undefined && <Pic art={art} size={26} />}
     <T kind="bold" color={on ? c.white : c.ink} style={{ fontSize: 14 }}>{label}</T>
   </Press>
@@ -130,6 +131,7 @@ export function Trouble() {
   const { bottom } = useSafeAreaInsets()
   useEffect(() => {
     if (!trouble) return
+    play('error')
     const id = setTimeout(() => say(null), 5000)
     return () => clearTimeout(id)
   }, [trouble, say])

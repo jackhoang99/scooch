@@ -192,7 +192,7 @@ export default function TableScreen() {
             ) : (
               <View style={s.line}>
                 <Btn tone="plain" label={t('Hẹn bàn sau', 'Next time')} disabled={busy} style={s.half} onPress={() => go(() => call('decide', { id, person: a.person.id, yes: false }))} />
-                <Btn label={free >= (a.plus ? 2 : 1) ? t('Xích vô đi', 'Scooch over') : t('Cho vào hàng chờ', 'Waitlist')} disabled={busy} style={s.half} onPress={() => go(async () => (await call('decide', { id, person: a.person.id, yes: true }), buzz()))} />
+                <Btn label={free >= (a.plus ? 2 : 1) ? t('Xích vô đi', 'Scooch over') : t('Cho vào hàng chờ', 'Waitlist')} disabled={busy} style={s.half} onPress={() => go(async () => (await call('decide', { id, person: a.person.id, yes: true }), buzz('success')))} />
               </View>
             )}
           </View>
@@ -204,7 +204,7 @@ export default function TableScreen() {
             <T color={c.white}>{t('Chốt để cả bàn yên tâm. Không đi được thì nhường ghế sớm cho người trong hàng chờ.', 'Confirm so the table can count on you. Can’t make it? Give up your stool early for the waitlist.')}</T>
             <View style={s.line}>
               <Btn tone="white" label={t('Không đi được', 'Can’t make it')} disabled={busy} style={s.half} onPress={() => setLeaving(true)} />
-              <Btn tone="white" icon={<CheckIcon size={19} color={c.ink} weight="bold" />} label={t('Chốt kèo', 'I’m coming')} disabled={busy} style={s.half} onPress={() => go(async () => (await call('confirm', { id }), buzz()))} />
+              <Btn tone="white" icon={<CheckIcon size={19} color={c.ink} weight="bold" />} label={t('Chốt kèo', 'I’m coming')} disabled={busy} style={s.half} onPress={() => go(async () => (await call('confirm', { id }), buzz('success')))} />
             </View>
           </View>
         )}
@@ -241,7 +241,7 @@ export default function TableScreen() {
         {x.mine === 'host' && x.over && (
           <Btn tone="white" label={t('Mở lại bàn này tuần sau', 'Same table next week')} disabled={busy} onPress={() => go(async () => {
             const r = await call('repeat', { id })
-            buzz()
+            buzz('success')
             router.replace(`/table/${r.id}`)
           })} />
         )}

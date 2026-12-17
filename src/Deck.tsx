@@ -1,4 +1,5 @@
 import * as Haptics from 'expo-haptics'
+import { play } from './sound'
 import { useImperativeHandle, useLayoutEffect, useMemo, useRef } from 'react'
 import type { ReactNode, Ref } from 'react'
 import { Animated, PanResponder, StyleSheet, View } from 'react-native'
@@ -52,6 +53,7 @@ export function Deck<T>({ items, keyOf, render, onSwipe, width, height, yes, no,
     if (!top || busy.current) return
     busy.current = true
     void Haptics.impactAsync(dir === 1 ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light).catch(() => {})
+    play('swipe')
     Animated.timing(pos, { toValue: { x: dir * width * 1.5, y: vy * 120 }, duration: 240, useNativeDriver: false }).start(() => {
       onSwipe(top, dir)
       // If the parent kept the card, it comes back rather than staying off screen.

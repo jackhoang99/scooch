@@ -9,7 +9,6 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.jackhoang99.scooch",
-      "buildNumber": "1",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -22,9 +21,13 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.jackhoang99.scooch",
-      "versionCode": 1,
       "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
         "android.permission.RECORD_AUDIO"
+      ],
+      "permissions": [
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION"
       ]
     },
     "web": {
@@ -86,6 +89,12 @@
         "projectId": "3ea9965f-5ad1-412a-aa51-4dc201d30c97"
       }
     },
-    "owner": "tnhoang"
+    "owner": "tnhoang",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/3ea9965f-5ad1-412a-aa51-4dc201d30c97"
+    }
   }
 }

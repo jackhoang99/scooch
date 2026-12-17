@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
-import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated'
+import Animated, { Easing, cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated'
 import Svg, { Circle, Ellipse, G, Line, Rect } from 'react-native-svg'
 import type { Color, Dish, Person } from '../shared/core'
 import { dishArt, mascotArt } from './art'
@@ -18,10 +18,12 @@ type Props = {
   asking?: Sitter | null
   onEmpty?: () => void
   onPerson?: (id: string) => void
+  /** Keep the mascots hopping on their stools, one after another, for as long as it's on screen. */
+  bounce?: boolean
 }
 
 /** The whole idea in one picture: a steel table from above, and who is on each stool. */
-export function TableArt({ size, dish, people, seats, asking, onEmpty, onPerson }: Props) {
+export function TableArt({ size, dish, people, seats, asking, onEmpty, onPerson, bounce }: Props) {
   const { t } = useStore()
   const mid = size / 2
   const r = size * 0.275
@@ -63,7 +65,7 @@ export function TableArt({ size, dish, people, seats, asking, onEmpty, onPerson 
           </>
         )
         return (
-          <Spot key={i + (who?.id ?? '-')} angle={angle} far={size * 0.4} center={mid} size={mine} delay={i * 45}>
+          <Spot key={i + (who?.id ?? '-')} angle={angle} far={size * 0.4} center={mid} size={mine} delay={i * 45} bounce={bounce ? (who ? 'hop' : 'pulse') : undefined} beat={i}>
             {/* Only a stool that does something is a button, so a table inside a card never nests one button in another. */}
             {tap ? (
               <Pressable style={styles.fill} onPress={tap} accessibilityRole="button" hitSlop={6} accessibilityLabel={label}>{inside}</Pressable>
@@ -78,14 +80,32 @@ export function TableArt({ size, dish, people, seats, asking, onEmpty, onPerson 
 }
 
 /** Stools scoot in towards the table when they appear. */
-function Spot({ angle, far, center, size, delay, children }: { angle: number; far: number; center: number; size: number; delay: number; children: React.ReactNode }) {
+function Spot({ angle, far, center, size, delay, bounce, beat = 0, children }: { angle: number; far: number; center: number; size: number; delay: number; bounce?: 'hop' | 'pulse'; beat?: number; children: React.ReactNode }) {
   const away = useSharedValue(1)
+  const hop = useSharedValue(0)
+  const still = useReducedMotion()
   useEffect(() => {
     away.value = withDelay(delay, withSpring(0, { damping: 11, stiffness: 130 }))
   }, [away, delay])
+  // After they sit down, each one hops in turn, round the table, forever: a quick jump, a soft landing, a pause.
+  useEffect(() => {
+    if (!bounce || still) return
+    const up = { duration: 260, easing: Easing.out(Easing.quad) }
+    const down = { duration: 300, easing: Easing.bounce }
+    hop.value = withDelay(
+      700 + beat * 260,
+      withRepeat(withSequence(withTiming(1, up), withTiming(0, down), withTiming(0, { duration: 1100 })), -1),
+    )
+    return () => cancelAnimation(hop)
+  }, [bounce, still, beat, hop])
   const style = useAnimatedStyle(() => {
     const d = far + away.value * size * 0.9
-    return { opacity: 1 - Math.min(1, Math.max(0, away.value)) * 0.9, transform: [{ translateX: Math.cos(angle) * d }, { translateY: Math.sin(angle) * d }] }
+    const lift = bounce === 'hop' ? -hop.value * size * 0.28 : 0
+    const grow = bounce === 'pulse' ? 1 + hop.value * 0.12 : 1 + hop.value * 0.04
+    return {
+      opacity: 1 - Math.min(1, Math.max(0, away.value)) * 0.9,
+      transform: [{ translateX: Math.cos(angle) * d }, { translateY: Math.sin(angle) * d + lift }, { scale: grow }],
+    }
   })
   return <Animated.View style={[{ position: 'absolute', left: center - size / 2, top: center - size / 2, width: size, height: size }, style]}>{children}</Animated.View>
 }

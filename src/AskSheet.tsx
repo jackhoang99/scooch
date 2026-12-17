@@ -1,4 +1,6 @@
 import * as Haptics from 'expo-haptics'
+import { play } from './sound'
+import type { Sound } from './sound'
 import { useState } from 'react'
 import { View } from 'react-native'
 import type { TableView } from '../shared/core'
@@ -9,7 +11,11 @@ import { useDo, useStore } from './store'
 import { c } from './theme'
 import { Btn, Field, Pic, Sheet, T } from './ui'
 
-export const buzz = () => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {})
+/** A firm tap you feel, and the sound that goes with it. */
+export const buzz = (sound: Sound = 'pop') => {
+  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {})
+  play(sound)
+}
 
 /** Asking for a seat means answering the host's one question. */
 /** onClose hears true when the ask went through. */
@@ -22,7 +28,7 @@ export function AskSheet({ table, onClose }: { table: TableView | null; onClose:
   const friends = (me?.friends ?? []).filter((f) => table && !table.people.some((p) => p.id === f.id))
   const send = async () => {
     if (await go(() => call('ask', { id: table!.id, answer, plus }))) {
-      buzz()
+      buzz('send')
       setAnswer('')
       setPlus(null)
       onClose(true)

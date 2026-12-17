@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native'
+import { useEffect, useState } from 'react'
+import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ArrowLeftIcon } from './icons'
 import { useStore } from './store'
@@ -70,6 +70,36 @@ export function PhoneSignIn({ onBack }: { onBack: () => void }) {
         {wrong && <T kind="bold" color={c.danger} accessibilityLiveRegion="assertive">{wrong}</T>}
       </ScrollView>
     </KeyboardAvoidingView>
+  )
+}
+
+/** No phone number for now: an account kept on this phone, made the moment you start. */
+export function QuickSignIn({ onBack }: { onBack: () => void }) {
+  const { t } = useStore()
+  const { top } = useSafeAreaInsets()
+  const [wrong, setWrong] = useState(false)
+  const [tries, setTries] = useState(0)
+  useEffect(() => {
+    let live = true
+    setWrong(false)
+    supabase!.auth.signInAnonymously().then(({ error }) => live && error && setWrong(true))
+    // Once it works, the app moves on by itself.
+    return () => void (live = false)
+  }, [tries])
+  return (
+    <View style={{ flex: 1, backgroundColor: c.paper, paddingTop: top + 10 }}>
+      <View style={s.top}><Round label={t('Quay lại', 'Back')} onPress={onBack}><ArrowLeftIcon size={22} color={c.ink} weight="bold" /></Round></View>
+      <View style={[s.in, { flex: 1, justifyContent: 'center', alignItems: 'center' }]}>
+        {wrong ? (
+          <>
+            <T kind="title" style={{ textAlign: 'center' }}>{t('Chưa vào được. Kiểm tra mạng rồi thử lại nhé.', 'Couldn’t get you in. Check your connection and try again.')}</T>
+            <Btn label={t('Thử lại', 'Try again')} onPress={() => setTries((n) => n + 1)} />
+          </>
+        ) : (
+          <ActivityIndicator color={c.ink} accessibilityLabel={t('Đang vào', 'Getting you in')} />
+        )}
+      </View>
+    </View>
   )
 }
 
