@@ -2,7 +2,7 @@ import { Children, useEffect, useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { Pressable, Animated as RNAnimated, StyleSheet, View } from 'react-native'
 import type { PressableProps, StyleProp, ViewStyle } from 'react-native'
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withSpring, withTiming, withDelay } from 'react-native-reanimated'
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withSpring, withTiming, withDelay, cancelAnimation } from 'react-native-reanimated'
 import { c } from './theme'
 import { useFrame } from './frame'
 
@@ -89,6 +89,27 @@ export function Pulse({ color, size = 8 }: { color: string; size?: number }) {
       <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color }} />
     </View>
   )
+}
+
+/**
+ * A slow, endless bob and tilt, so the 3D pictures feel alive. Each picture
+ * starts at its own point in the loop (from `seed`), so a screen full of them
+ * never moves in step. A plain repeating animation, cheap on the UI thread.
+ */
+export function Float({ seed = 0, size, children, style }: { seed?: number; size: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const still = useReducedMotion()
+  const v = useSharedValue(0)
+  useEffect(() => {
+    if (still) return
+    const half = 1300 + (seed % 5) * 90
+    const ease = { duration: half, easing: Easing.inOut(Easing.sin) }
+    v.value = withDelay((seed * 211) % half, withRepeat(withSequence(withTiming(1, ease), withTiming(-1, ease)), -1))
+    return () => cancelAnimation(v)
+  }, [still, seed, v])
+  const look = useAnimatedStyle(() => ({
+    transform: [{ translateY: -v.value * size * 0.04 }, { rotate: `${v.value * 3}deg` }],
+  }))
+  return <Animated.View style={[style, look]}>{children}</Animated.View>
 }
 
 /** Each child rises in a beat after the one before. */

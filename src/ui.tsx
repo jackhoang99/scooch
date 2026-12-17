@@ -8,7 +8,7 @@ import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleShee
 import type { PressableProps, StyleProp, TextInputProps, TextProps, TextStyle, ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { CaretRightIcon, XIcon } from './icons'
-import { Press } from './motion'
+import { Float, Press } from './motion'
 import { troubleWords, useStore } from './store'
 import { c, sheet, body, bold, display } from './theme'
 import { useScheme } from './scheme'
@@ -19,9 +19,15 @@ export const T = ({ kind = 'body', color, style, ...rest }: TProps) => {
   return <Text {...rest} style={[s[kind], { color: color ?? c.ink }, style]} />
 }
 
-export const Pic = ({ art, size, style }: { art: number; size: number; style?: object }) => (
-  <Image source={art} style={[{ width: size, height: size }, style]} contentFit="contain" accessible={false} />
-)
+/** A 3D picture (mascot, dish, object). It floats gently all the time unless `still`. */
+export const Pic = ({ art, size, style, still }: { art: number; size: number; style?: object; still?: boolean }) =>
+  still ? (
+    <Image source={art} style={[{ width: size, height: size }, style]} contentFit="contain" accessible={false} />
+  ) : (
+    <Float seed={art} size={size} style={[{ width: size, height: size }, style]}>
+      <Image source={art} style={{ width: size, height: size }} contentFit="contain" accessible={false} />
+    </Float>
+  )
 
 type BtnProps = Omit<PressableProps, 'children' | 'style'> & { label: string; tone?: 'ink' | 'white' | 'plain' | 'danger'; icon?: ReactNode; style?: StyleProp<ViewStyle> }
 export const Btn = ({ label, tone = 'ink', icon, style, disabled, ...rest }: BtnProps) => (

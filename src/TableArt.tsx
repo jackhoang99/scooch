@@ -18,12 +18,12 @@ type Props = {
   asking?: Sitter | null
   onEmpty?: () => void
   onPerson?: (id: string) => void
-  /** Keep the mascots hopping on their stools, one after another, for as long as it's on screen. */
+  /** Mascots hop on their stools in turn, for as long as it's on screen. On by default. */
   bounce?: boolean
 }
 
 /** The whole idea in one picture: a steel table from above, and who is on each stool. */
-export function TableArt({ size, dish, people, seats, asking, onEmpty, onPerson, bounce }: Props) {
+export function TableArt({ size, dish, people, seats, asking, onEmpty, onPerson, bounce = true }: Props) {
   const { t } = useStore()
   const mid = size / 2
   const r = size * 0.275
@@ -61,7 +61,7 @@ export function TableArt({ size, dish, people, seats, asking, onEmpty, onPerson,
         const inside = (
           <>
             <Stool size={mine} color={who?.color} faint={!!waits} />
-            {who && <Pic art={mascotArt[who.mascot]} size={mine * 0.8} style={[styles.sitter, waits && { opacity: 0.55 }]} />}
+            {who && <Pic still art={mascotArt[who.mascot]} size={mine * 0.8} style={[styles.sitter, waits && { opacity: 0.55 }]} />}
           </>
         )
         return (
