@@ -43,7 +43,10 @@
           "image": "./assets/splash.png",
           "imageWidth": 180,
           "backgroundColor": "#EEF3FF",
-          "dark": { "image": "./assets/splash.png", "backgroundColor": "#0B1020" }
+          "dark": {
+            "image": "./assets/splash.png",
+            "backgroundColor": "#0B1020"
+          }
         }
       ],
       "expo-secure-store",
@@ -72,6 +75,17 @@
     "scheme": "scooch",
     "experiments": {
       "typedRoutes": false
-    }
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "3ea9965f-5ad1-412a-aa51-4dc201d30c97"
+      }
+    },
+    "owner": "tnhoang"
   }
 }

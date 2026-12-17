@@ -12,7 +12,9 @@ export type Ring = Spot & { id: string; radius: number; color?: string }
 export type MapProps = { pins: Pin[]; rings?: Ring[]; center: Spot; height: number; showsMe?: boolean; label: string }
 
 // Google's terms want Google data on a Google map. Expo Go on iPhone can only draw Apple's.
-const provider = Platform.OS === 'ios' && Constants.executionEnvironment === 'storeClient' ? undefined : PROVIDER_GOOGLE
+// Google's SDK stops the app on iPhone if it has no key, so iPhone uses Apple Maps until one is set.
+const iosGoogle = Constants.executionEnvironment !== 'storeClient' && !!Constants.expoConfig?.extra?.googleMapsIos
+const provider = Platform.OS === 'ios' && !iosGoogle ? undefined : PROVIDER_GOOGLE
 
 /** How much map to show so every pin fits, with a little room. */
 const region = (center: Spot, all: Spot[]) => {
