@@ -1,4 +1,4 @@
-import Constants from 'expo-constants'
+import { useEffect, useState } from 'react'
 import { Platform, StyleSheet, View } from 'react-native'
 import MapView, { Circle, Marker, PROVIDER_GOOGLE } from 'react-native-maps'
 import type { Spot } from '../shared/places'
@@ -11,10 +11,9 @@ export type Pin = Spot & { id: string; label: string; color?: string; onPress?: 
 export type Ring = Spot & { id: string; radius: number; color?: string }
 export type MapProps = { pins: Pin[]; rings?: Ring[]; center: Spot; height: number; showsMe?: boolean; label: string }
 
-// Google's terms want Google data on a Google map. Expo Go on iPhone can only draw Apple's.
-// Google's SDK stops the app on iPhone if it has no key, so iPhone uses Apple Maps until one is set.
-const iosGoogle = Constants.executionEnvironment !== 'storeClient' && !!Constants.expoConfig?.extra?.googleMapsIos
-const provider = Platform.OS === 'ios' && !iosGoogle ? undefined : PROVIDER_GOOGLE
+// iPhone draws Apple's map: Google's iOS map froze the table page into a white screen
+// (its name-tag pins redraw nonstop). Android keeps Google's.
+const provider = Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined
 
 /** How much map to show so every pin fits, with a little room. */
 const region = (center: Spot, all: Spot[]) => {
@@ -30,9 +29,15 @@ const region = (center: Spot, all: Spot[]) => {
 }
 
 export function Map({ pins, rings = [], center, height, showsMe, label }: MapProps) {
+  // The map is heavy: let the page slide in first, then draw it.
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    const id = setTimeout(() => setReady(true), 350)
+    return () => clearTimeout(id)
+  }, [])
   return (
     <View style={[s.box, { height }]} accessibilityLabel={label}>
-      <MapView
+      {ready && <MapView
         provider={provider}
         style={StyleSheet.absoluteFill}
         initialRegion={region(center, [...pins, ...rings])}
@@ -46,13 +51,13 @@ export function Map({ pins, rings = [], center, height, showsMe, label }: MapPro
           <Circle key={r.id} center={{ latitude: r.lat, longitude: r.lng }} radius={r.radius} fillColor={(r.color ?? c.ink) + '33'} strokeColor={r.color ?? c.ink} strokeWidth={2} />
         ))}
         {pins.map((p) => (
-          <Marker key={p.id} coordinate={{ latitude: p.lat, longitude: p.lng }} onPress={p.onPress} accessibilityLabel={p.label}>
+          <Marker key={p.id} coordinate={{ latitude: p.lat, longitude: p.lng }} onPress={p.onPress} accessibilityLabel={p.label} tracksViewChanges={Platform.OS === 'android'}>
             <View style={[s.pin, { backgroundColor: p.color ?? c.ink }]}>
               <T kind="bold" color={c.white} style={{ fontSize: 13, lineHeight: 17 }} numberOfLines={1}>{p.label}</T>
             </View>
           </Marker>
         ))}
-      </MapView>
+      </MapView>}
     </View>
   )
 }

@@ -77,6 +77,9 @@ const memories: Memory[] = [
   ['che', 'Chè đêm khuya', 'Late-night sweets', ['baoanh', 'vy', 'son'], 'Ba loại chè cho ba người, chia nhau hết', 'Three kinds of chè for three people, and we shared them all'],
 ]
 
+/** The sample people, tables and past meals, also used by scripts/seed.ts to stock a test database. */
+export const sampleData = { people, seeds, memories, samplePrompts, homes, jobs }
+
 export function makeDemo(saved: string | null, lang: Lang, save: (db: string) => void, changed: () => void) {
   let db: Db = emptyDb()
   try {

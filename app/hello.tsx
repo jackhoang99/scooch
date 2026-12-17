@@ -5,6 +5,7 @@ import Svg, { Path } from 'react-native-svg'
 import { PhoneSignIn, QuickSignIn } from '../src/PhoneSignIn'
 import { askPhone } from '../src/supabase'
 import { ProfileForm } from '../src/ProfileForm'
+import { markWelcome } from '../src/welcome'
 import { Stagger } from '../src/motion'
 import { TableArt } from '../src/TableArt'
 import { isDemo, useStore } from '../src/store'
@@ -26,7 +27,7 @@ export default function Hello() {
   const [room, setRoom] = useState(0)
   const [started, setStarted] = useState(false)
   if (started && !signedIn) return askPhone ? <PhoneSignIn onBack={() => setStarted(false)} /> : <QuickSignIn onBack={() => setStarted(false)} />
-  if (started) return <ProfileForm onBack={() => setStarted(false)} />
+  if (started) return <ProfileForm onBack={() => setStarted(false)} onSaved={markWelcome} />
   return (
     <View style={[s.page, { paddingBottom: bottom + 20 }]}>
       <Awning width={width} height={top + 74} />

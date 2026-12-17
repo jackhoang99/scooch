@@ -1,11 +1,11 @@
 import { DelaGothicOne_400Regular } from '@expo-google-fonts/dela-gothic-one'
 import { Lexend_400Regular, Lexend_600SemiBold } from '@expo-google-fonts/lexend'
 import { useFonts } from 'expo-font'
-import { Stack } from 'expo-router'
+import { Stack, router } from 'expo-router'
 import type { ErrorBoundaryProps } from 'expo-router'
 import * as SplashScreen from 'expo-splash-screen'
 import { StatusBar } from 'expo-status-bar'
-import { useCallback } from 'react'
+import { useCallback, useEffect } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { usePush } from '../src/push'
@@ -15,6 +15,7 @@ import { SchemeProvider, useScheme } from '../src/scheme'
 import { StoreProvider, useStore } from '../src/store'
 import { c } from '../src/theme'
 import { Trouble } from '../src/ui'
+import { takeWelcome } from '../src/welcome'
 
 void SplashScreen.preventAutoHideAsync()
 
@@ -56,6 +57,11 @@ function Bar() {
 function Screens() {
   const { me } = useStore()
   usePush()
+  // Right after someone signs up, once: what notifications and the rest are for, then the phone's own questions.
+  const id = me?.id
+  useEffect(() => {
+    if (id && takeWelcome()) setTimeout(() => router.push('/allow'), 400)
+  }, [id])
   return (
     <>
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.paper } }}>
@@ -74,6 +80,7 @@ function Screens() {
         <Stack.Screen name="bank" options={{ presentation: 'modal' }} />
         <Stack.Screen name="post/[id]" options={{ presentation: 'modal' }} />
         <Stack.Screen name="journey" />
+        <Stack.Screen name="allow" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
       </Stack.Protected>
     </Stack>
     {me && <PushAsk />}

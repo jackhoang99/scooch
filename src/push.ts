@@ -55,9 +55,23 @@ export function usePush() {
   }, [])
 }
 
+const ASKED = 'scooch-push-asked'
+
+/** Ask the phone right away (the welcome step after sign-up). True when notifications are on. */
+export const turnOnPush = async (call: ReturnType<typeof useStore>['call'], lang: 'vi' | 'en') => {
+  if (!able()) return false
+  void AsyncStorage.setItem(ASKED, String(Date.now()))
+  try {
+    if ((await Notifications.requestPermissionsAsync()).status !== 'granted') return false
+    await register(call, lang)
+    return true
+  } catch {
+    return false
+  }
+}
+
 export type PushWhy = 'ask' | 'host' | 'follow'
 let listener: ((why: PushWhy) => void) | null = null
-const ASKED = 'scooch-push-asked'
 /** Offer notifications at a moment they matter. Says nothing if they're on, unavailable, or were turned down in the last week. */
 export const offerPush = (why: PushWhy) => {
   if (!able() || !listener) return
