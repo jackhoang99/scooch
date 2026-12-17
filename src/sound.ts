@@ -7,7 +7,9 @@ import { useEffect, useState } from 'react'
  * Sound goes where something good happens, never on plain taps or tabs.
  * A soft pop when you save or send, a bright ding for good news, one big
  * chime when you're in (Scooch's match), a gentle low note when something
- * fails. The files are made by scripts/sounds.py.
+ * fails. The sounds are the SINE kit by Yasuhiro Tsuchiya from SND (snd.dev),
+ * free for commercial use; copyright stays with the designer. Don't ship the
+ * raw files on their own or use one as a trademark sound logo.
  */
 const files = {
   tap: require('../assets/sounds/tap.wav'),
@@ -24,7 +26,9 @@ export type Sound = keyof typeof files
 const KEY = 'scooch-sound'
 let on = true
 let ready = false
-const players: Partial<Record<Sound, AudioPlayer>> = {}
+// Two players per sound: a quick second pop plays on the other one instead of cutting the first off.
+const players: Partial<Record<Sound, AudioPlayer[]>> = {}
+const turn: Partial<Record<Sound, number>> = {}
 const listeners = new Set<(on: boolean) => void>()
 
 /** Load every sound once, quietly, so the first one plays without a delay. */
@@ -35,9 +39,14 @@ const warm = () => {
   void setAudioModeAsync({ playsInSilentMode: false, interruptionMode: 'mixWithOthers' }).catch(() => {})
   for (const name of Object.keys(files) as Sound[]) {
     try {
-      const p = createAudioPlayer(files[name])
-      p.volume = name === 'tap' || name === 'swipe' ? 0.6 : 0.85
-      players[name] = p
+      players[name] = [0, 1].map(() => {
+        const p = createAudioPlayer(files[name])
+        // Rewind the moment it ends, so the next play starts at the top without waiting for a seek.
+        p.addListener('playbackStatusUpdate', (s) => {
+          if (s.didJustFinish) void p.seekTo(0).catch(() => {})
+        })
+        return p
+      })
     } catch {}
   }
 }
@@ -54,11 +63,16 @@ AsyncStorage.getItem(KEY)
 export const play = (name: Sound) => {
   if (!on) return
   warm()
-  const p = players[name]
-  if (!p) return
+  const pair = players[name]
+  if (!pair) return
+  // A player that's free and already at the start plays at once; otherwise take the other one and rewind it first.
+  const ready = pair.find((p) => p.isLoaded && !p.playing && p.currentTime < 0.01)
+  const i = ready ? pair.indexOf(ready) : (turn[name] = ((turn[name] ?? 0) + 1) % pair.length)
+  const p = pair[i]
   try {
-    void p.seekTo(0).catch(() => {})
-    p.play()
+    if (ready) return p.play()
+    p.pause()
+    void p.seekTo(0).then(() => p.play(), () => p.play())
   } catch {}
 }
 

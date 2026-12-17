@@ -20,7 +20,9 @@ Someone picks a dish, a place, a time and something to talk about. You see their
 
 **Come back.** Follow a host you liked to hear when they open their next table. Two people who both say "I'd eat with them again" become food friends. Hosts can repeat a table a week later, and can edit one before it starts: the words, the stools and the language at any time, the time only while nobody else has a seat.
 
-**Browse your way.** Swipe tables as cards, scan them as a list, or see them on a map, filtered to today, this weekend, under 70k, small tables, English, women only or hosts you follow. Search by dish, district, topic or host (accents optional: "pho" finds phở), and tap the bookmark to save a table for later. Saved tables wait in Plans; the list stays on your phone, so hosts never see who saved them. Light or dark follows your phone, or pick one under You → Settings → Appearance.
+**Browse your way.** Swipe tables as cards, scan them as a list, or see them on a map, filtered to today, this weekend, under 70k, small tables, English, women only or hosts you follow. Search by dish, district, topic or host (accents optional: "pho" finds phở), and tap the bookmark to save a table for later. Saved tables wait in Plans; the list stays on your phone, so hosts never see who saved them. Light or dark follows your phone, or pick one under You → Settings → Appearance. Small sounds mark the moments that matter (a chime when you're in, a ding for good news); turn them off under You → Settings → Sounds.
+
+Sounds: SINE kit by Yasuhiro Tsuchiya, from [SND](https://snd.dev).
 
 ![The same app in Vietnamese: a women-only table, the chat and the stickers](docs/vietnamese.webp)
 

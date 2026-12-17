@@ -11,6 +11,7 @@ import { Strength } from './Strength'
 import { useDo, useStore } from './store'
 import { Stool } from './TableArt'
 import { c, sheet } from './theme'
+import { dismissMode, useKeyboardOpen } from './keyboard'
 import { Btn, Chip, Chips, Field, Pic, Round, Sheet, T } from './ui'
 import { dietName, dishName, drinkName, languageName, pairs, promptGroups, prompts, signName, spiceName, talkName } from './words'
 
@@ -29,6 +30,7 @@ export function ProfileForm({ onBack, onSaved }: { onBack: () => void; onSaved?:
   const { me, call, t, say } = useStore()
   const { go, busy } = useDo()
   const { top, bottom } = useSafeAreaInsets()
+  const typing = useKeyboardOpen()
   const [step, setStep] = useState(0)
   const [p, setP] = useState<Draft>(() => (me ? { ...blank, ...me } : blank))
   const [year, setYear] = useState(me ? String(me.birthYear) : '')
@@ -80,7 +82,7 @@ export function ProfileForm({ onBack, onSaved }: { onBack: () => void; onSaved?:
           {Array.from({ length: STEPS }, (_, i) => <View key={i} style={[s.dot, i <= step && { backgroundColor: c.ink }]} />)}
         </View>
       </View>
-      <ScrollView key={step} keyboardShouldPersistTaps="handled" contentContainerStyle={s.in}>
+      <ScrollView key={step} keyboardShouldPersistTaps="handled" keyboardDismissMode={dismissMode} contentContainerStyle={s.in}>
         {step === 0 && (
           <>
             <T kind="big">{t('Bạn là ai trong bàn?', 'Who are you at the table?')}</T>
@@ -235,7 +237,8 @@ export function ProfileForm({ onBack, onSaved }: { onBack: () => void; onSaved?:
           </>
         )}
       </ScrollView>
-      <View style={{ paddingHorizontal: 22, paddingTop: 10, paddingBottom: bottom + 16 }}>
+      {/* Out of the way while you type; it's back as soon as the keyboard goes down. */}
+      <View style={[{ paddingHorizontal: 22, paddingTop: 10, paddingBottom: bottom + 16 }, typing && s.away]}>
         <Btn
           label={step === 4 && !p.picks.length ? t('Bỏ qua', 'Skip') : step < STEPS - 1 ? t('Tiếp', 'Next') : me ? t('Lưu', 'Save') : t('Xem bàn nào còn chỗ', 'See who has room')}
           onPress={next}
@@ -279,6 +282,7 @@ const s = sheet(() => ({
   dots: { flex: 1, flexDirection: 'row', gap: 5, paddingRight: 8 },
   dot: { flex: 1, height: 8, borderRadius: 4, backgroundColor: c.line },
   in: { padding: 22, gap: 22 },
+  away: { position: 'absolute', opacity: 0, pointerEvents: 'none' },
   hero: { alignItems: 'center', justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
   mascot: { width: 54, height: 54, borderRadius: 18, backgroundColor: c.white, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: 'transparent' },

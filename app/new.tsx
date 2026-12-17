@@ -6,6 +6,7 @@ import { dishes, pays, tableLangs } from '../shared/core'
 import type { Dish, Pay, TableLang } from '../shared/core'
 import { areas, cities } from '../shared/places'
 import { buzz } from '../src/AskSheet'
+import { dismissMode, useKeyboardOpen } from '../src/keyboard'
 import { offerPush } from '../src/push'
 import { dishArt } from '../src/art'
 import { ArrowLeftIcon, MinusIcon, PlusIcon } from '../src/icons'
@@ -34,6 +35,7 @@ export default function New() {
   const { t, lang, me, call } = useStore()
   const { go, busy } = useDo()
   const { top, bottom } = useSafeAreaInsets()
+  const typing = useKeyboardOpen()
   const { height } = useFrame()
   const [step, setStep] = useState(0)
   const [dish, setDish] = useState<Dish>('pho')
@@ -92,7 +94,7 @@ export default function New() {
         <Round label={t('Quay lại', 'Back')} onPress={() => (step ? setStep(step - 1) : router.canGoBack() ? router.back() : router.replace('/'))}><ArrowLeftIcon size={22} color={c.ink} weight="bold" /></Round>
         <View style={s.dots} accessibilityLabel={t(`Bước ${step + 1} trên 4`, `Step ${step + 1} of 4`)}>{[0, 1, 2, 3].map((i) => <View key={i} style={[s.dot, i <= step && { backgroundColor: c.ink }]} />)}</View>
       </View>
-      <ScrollView key={step} keyboardShouldPersistTaps="handled" contentContainerStyle={s.in}>
+      <ScrollView key={step} keyboardShouldPersistTaps="handled" keyboardDismissMode={dismissMode} contentContainerStyle={s.in}>
         {step !== 1 && (
           <View style={{ alignItems: 'center' }}>
             <TableArt size={Math.min(270, height * 0.3)} dish={dish} people={[me!]} seats={seats} />
@@ -169,7 +171,7 @@ export default function New() {
           </>
         )}
       </ScrollView>
-      <View style={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: bottom + 16 }}>
+      <View style={[{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: bottom + 16 }, typing && s.away]}>
         <Btn label={step < 3 ? t('Tiếp', 'Next') : t('Mở bàn', 'Open the table')} onPress={next} disabled={!ok || busy} />
       </View>
     </KeyboardAvoidingView>
@@ -177,6 +179,7 @@ export default function New() {
 }
 
 const s = sheet(() => ({
+  away: { position: 'absolute', opacity: 0, pointerEvents: 'none' },
   top: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 18, paddingBottom: 6 },
   dots: { flex: 1, flexDirection: 'row', gap: 6, paddingRight: 8 },
   dot: { flex: 1, height: 8, borderRadius: 4, backgroundColor: '#FFFFFF99' },
