@@ -128,7 +128,7 @@ export function ProfileForm({ onBack, onSaved }: { onBack: () => void; onSaved?:
                 return (
                   <Pressable key={d} onPress={() => set({ foods: flip(p.foods, d) })} accessibilityRole="button" accessibilityState={{ selected: on }} style={[s.dish, on && { backgroundColor: c.ink }]}>
                     <Pic art={dishArt[d]} size={46} />
-                    <T kind="small" color={on ? c.white : c.ink} style={{ textAlign: 'center' }}>{t(...dishName[d])}</T>
+                    <T kind="small" color={on ? c.white : c.ink} style={{ textAlign: 'center', fontSize: 13, letterSpacing: -0.2 }}>{t(...dishName[d])}</T>
                   </Pressable>
                 )
               })}
@@ -288,7 +288,7 @@ const s = sheet(() => ({
   mascot: { width: 54, height: 54, borderRadius: 18, backgroundColor: c.white, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: 'transparent' },
   colors: { flexDirection: 'row', justifyContent: 'center', gap: 12 },
   color: { width: 46, height: 46, borderRadius: 16, borderWidth: 4, borderColor: 'transparent' },
-  dish: { width: 80, minHeight: 92, borderRadius: 20, backgroundColor: c.white, alignItems: 'center', justifyContent: 'center', padding: 6, gap: 2 },
+  dish: { width: 80, minHeight: 92, borderRadius: 20, backgroundColor: c.white, alignItems: 'center', justifyContent: 'center', paddingVertical: 6, paddingHorizontal: 2, gap: 2 },
   mbti: { minWidth: 72, justifyContent: 'center' },
   pair: { flexDirection: 'row', gap: 8 },
   side: { flex: 1, minHeight: 64, borderRadius: 20, backgroundColor: c.white, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 10 },

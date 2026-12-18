@@ -36,7 +36,10 @@ export function PlacePicker({ city, area, dish, picked, onPick, place, setPlace,
   const [query, setQuery] = useState('')
   const [found, setFound] = useState<Found[] | null>(null)
   const [busy, setBusy] = useState(false)
-  const [byHand, setByHand] = useState(false)
+  // Coming back to this step with a typed place shows it, not an empty search.
+  const [byHand, setByHand] = useState(!picked && place !== '')
+  // Google didn't answer. The table can still go ahead with a typed address.
+  const [down, setDown] = useState(false)
 
   // A fresh search to suggest whenever the dish or the neighbourhood changes.
   useEffect(() => {
@@ -47,10 +50,13 @@ export function PlacePicker({ city, area, dish, picked, onPick, place, setPlace,
   const search = async () => {
     if (query.trim().length < 2 || busy) return
     setBusy(true)
+    setDown(false)
     try {
       setFound(await searchPlaces(query.trim(), city, lang))
     } catch (e) {
-      say(troubleOf(e))
+      const p = troubleOf(e)
+      if (p === 'offline') setDown(true)
+      else say(p)
     } finally {
       setBusy(false)
     }
@@ -58,7 +64,8 @@ export function PlacePicker({ city, area, dish, picked, onPick, place, setPlace,
   const pick = (f: Found) => {
     onPick(f)
     setPlace(f.name.slice(0, 60))
-    setAddress(f.address.slice(0, 120))
+    // A few places have almost no address on Google; the district makes it long enough to save.
+    setAddress((f.address.trim().length >= 5 ? f.address : [f.address.trim(), area, city].filter(Boolean).join(', ')).slice(0, 120))
   }
   const middle = areaMiddle[area]
 
@@ -98,6 +105,7 @@ export function PlacePicker({ city, area, dish, picked, onPick, place, setPlace,
       />
       <Btn label={t('Tìm', 'Search')} disabled={!area || query.trim().length < 2 || busy} onPress={search} />
       {busy && <ActivityIndicator color={c.ink} />}
+      {down && <T kind="bold" accessibilityLiveRegion="polite">{t('Google Maps chưa trả lời. Thử lại, hoặc tự nhập tên quán và địa chỉ bên dưới.', 'Google Maps isn’t answering. Try again, or type the name and address in below.')}</T>}
       {found && found.length === 0 && <T color={c.soft}>{t('Không thấy quán nào. Thử tên khác, hoặc tự nhập.', 'Nothing found. Try another name, or type it in.')}</T>}
       {found?.map((f) => (
         <Pressable key={f.placeId} onPress={() => pick(f)} accessibilityRole="button" style={({ pressed }) => [s.row, pressed && { opacity: 0.7 }]}>
@@ -109,7 +117,7 @@ export function PlacePicker({ city, area, dish, picked, onPick, place, setPlace,
         </Pressable>
       ))}
       {found && found.length > 0 && <T kind="small" color={c.soft}>{t('Kết quả và đánh giá từ Google Maps', 'Results and ratings from Google Maps')}</T>}
-      <Btn tone="plain" label={t('Không thấy quán? Tự nhập', 'Not there? Type it in')} onPress={() => setByHand(true)} />
+      <Btn tone={down ? 'white' : 'plain'} label={t('Không thấy quán? Tự nhập', 'Not there? Type it in')} onPress={() => setByHand(true)} />
       <T kind="small" color={c.soft}>{t('Chỉ người bạn cho ngồi mới thấy tên quán và địa chỉ. Người khác chỉ thấy khu và số sao.', 'Only people you let in see the name and address. Others see only the district and the stars.')}</T>
     </View>
   )

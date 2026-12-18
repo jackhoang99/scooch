@@ -13,6 +13,9 @@ import { useData, useStore } from './store'
 let here: Spot | null = null
 const listeners = new Set<() => void>()
 
+/** Whether Scooch may know where this phone is, even if the phone can't work it out right now. */
+export const mayFind = async () => (await Location.getForegroundPermissionsAsync().catch(() => null))?.granted ?? false
+
 export async function findMe(ask: boolean): Promise<Spot | null> {
   try {
     const { granted } = ask ? await Location.requestForegroundPermissionsAsync() : await Location.getForegroundPermissionsAsync()
@@ -51,12 +54,6 @@ export const howFar = (m: number, rough: boolean) => {
 export const distanceTo = (from: Spot | null, x: Pick<TableView, 'where' | 'area'>) => {
   const to = tableSpot(x)
   return from && to ? metres(from, to) : null
-}
-
-/** A spot near the neighbourhood's middle, the same for the same table, so pins don't pile up. */
-export const jitter = (id: string, at: Spot): Spot => {
-  const h = [...id].reduce((n, c) => (n * 33 + c.charCodeAt(0)) >>> 0, 5)
-  return { lat: at.lat + ((h % 100) - 50) / 12_000, lng: at.lng + (((h >> 8) % 100) - 50) / 12_000 }
 }
 
 /**

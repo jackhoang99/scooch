@@ -1,9 +1,10 @@
-import { useEffect } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
-import Animated, { Easing, cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated'
+import { useEffect, useMemo, useRef } from 'react'
+import { Animated, Platform, Pressable, StyleSheet, View } from 'react-native'
+import { useReducedMotion } from 'react-native-reanimated'
 import Svg, { Circle, Ellipse, G, Line, Rect } from 'react-native-svg'
 import type { Color, Dish, Person } from '../shared/core'
 import { dishArt, mascotArt } from './art'
+import { useLoop } from './motion'
 import { useStore } from './store'
 import { c, sheet } from './theme'
 import { Pic } from './ui'
@@ -79,35 +80,44 @@ export function TableArt({ size, dish, people, seats, asking, onEmpty, onPerson,
   )
 }
 
-/** Stools scoot in towards the table when they appear. */
+/** One hop and then a rest, as fractions of the loop: up, down, a small bounce, still. */
+const HOP = 1660
+const at = [0, 0.157, 0.222, 0.277, 0.31, 0.338, 1]
+const height = [0, 1, 0, 0.25, 0, 0, 0]
+
+/** Stools scoot in towards the table when they appear, then each one hops in turn, round the table. */
 function Spot({ angle, far, center, size, delay, bounce, beat = 0, children }: { angle: number; far: number; center: number; size: number; delay: number; bounce?: 'hop' | 'pulse'; beat?: number; children: React.ReactNode }) {
-  const away = useSharedValue(1)
-  const hop = useSharedValue(0)
   const still = useReducedMotion()
+  const away = useRef(new Animated.Value(still ? 0 : 1)).current
+  const { t } = useLoop(HOP, !!bounce)
   useEffect(() => {
-    away.value = withDelay(delay, withSpring(0, { damping: 11, stiffness: 130 }))
-  }, [away, delay])
-  // After they sit down, each one hops in turn, round the table, forever: a quick jump, a soft landing, a pause.
-  useEffect(() => {
-    if (!bounce || still) return
-    const up = { duration: 260, easing: Easing.out(Easing.quad) }
-    const down = { duration: 300, easing: Easing.bounce }
-    hop.value = withDelay(
-      700 + beat * 260,
-      withRepeat(withSequence(withTiming(1, up), withTiming(0, down), withTiming(0, { duration: 1100 })), -1),
-    )
-    return () => cancelAnimation(hop)
-  }, [bounce, still, beat, hop])
-  const style = useAnimatedStyle(() => {
-    const d = far + away.value * size * 0.9
-    const lift = bounce === 'hop' ? -hop.value * size * 0.28 : 0
-    const grow = bounce === 'pulse' ? 1 + hop.value * 0.12 : 1 + hop.value * 0.04
+    if (still) return
+    const a = Animated.spring(away, { toValue: 0, delay, damping: 11, stiffness: 130, mass: 1, useNativeDriver: Platform.OS !== 'web' })
+    a.start()
+    return () => a.stop()
+  }, [away, delay, still])
+  const style = useMemo(() => {
+    // Each stool takes its turn by starting a little later in the same loop.
+    const late = (beat * 260) % HOP / HOP
+    const points = [...new Set([0, 1, ...at.map((x) => (x + late) % 1)])].sort((a, b) => a - b)
+    const jump = points.map((p) => {
+      const x = (((p - late) % 1) + 1) % 1
+      const i = Math.max(1, at.findIndex((v) => v >= x))
+      return height[i - 1] + ((height[i] - height[i - 1]) * (x - at[i - 1])) / (at[i] - at[i - 1])
+    })
+    const hop = (to: (j: number) => number) => t.interpolate({ inputRange: points, outputRange: jump.map(to) })
+    const slide = (n: number) => away.interpolate({ inputRange: [0, 1], outputRange: [0, n * size * 0.9] })
     return {
-      opacity: 1 - Math.min(1, Math.max(0, away.value)) * 0.9,
-      transform: [{ translateX: Math.cos(angle) * d }, { translateY: Math.sin(angle) * d + lift }, { scale: grow }],
+      opacity: away.interpolate({ inputRange: [0, 1], outputRange: [1, 0.1], extrapolate: 'clamp' }),
+      transform: [
+        { translateX: slide(Math.cos(angle)) },
+        { translateY: Animated.add(slide(Math.sin(angle)), hop((j) => (bounce === 'hop' ? -j * size * 0.28 : 0))) },
+        { scale: hop((j) => 1 + j * (bounce === 'pulse' ? 0.12 : 0.04)) },
+      ],
     }
-  })
-  return <Animated.View style={[{ position: 'absolute', left: center - size / 2, top: center - size / 2, width: size, height: size }, style]}>{children}</Animated.View>
+  }, [angle, size, bounce, beat, t, away])
+  // The seat's real place is in its layout, not the animation, so taps always land on it.
+  return <Animated.View style={[{ position: 'absolute', left: center - size / 2 + Math.cos(angle) * far, top: center - size / 2 + Math.sin(angle) * far, width: size, height: size }, style]}>{children}</Animated.View>
 }
 
 /** A plastic stool from above. Without a colour it is free, marked with a plus. */

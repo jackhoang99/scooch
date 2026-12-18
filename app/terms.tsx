@@ -1,8 +1,9 @@
 import { router } from 'expo-router'
-import { Linking, ScrollView, View } from 'react-native'
+import { ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SUPPORT_EMAIL } from '../src/contact'
 import { XIcon } from '../src/icons'
+import { openLink } from '../src/open'
 import { useStore } from '../src/store'
 import { c } from '../src/theme'
 import { Btn, Round, T } from '../src/ui'
@@ -48,7 +49,7 @@ export default function Terms() {
       <View style={{ gap: 10 }}>
         <T kind="title">{t('Cần giúp?', 'Need help?')}</T>
         <T color={c.soft}>{t('Báo cáo trong app được xem trong vòng 24 giờ. Việc khác, hoặc muốn xoá tài khoản mà không vào được app, cứ email:', 'Reports in the app are reviewed within 24 hours. For anything else, or to delete an account you can’t open, email:')}</T>
-        <Btn tone="white" label={SUPPORT_EMAIL} onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}`)} />
+        <Btn tone="white" label={SUPPORT_EMAIL} onPress={() => openLink(`mailto:${SUPPORT_EMAIL}`)} />
       </View>
     </ScrollView>
   )

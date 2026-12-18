@@ -1,15 +1,18 @@
+import * as Clipboard from 'expo-clipboard'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { looksLikeContact } from '../../shared/core'
 import type { Message, Person } from '../../shared/core'
 import { extra, mascotArt } from '../../src/art'
-import { ArrowLeftIcon, PaperPlaneRightIcon } from '../../src/icons'
+import { buzz } from '../../src/AskSheet'
+import { ArrowLeftIcon, CopyIcon, FlagIcon, PaperPlaneRightIcon } from '../../src/icons'
+import { dismissMode, useKeyboardOpen } from '../../src/keyboard'
 import { Appear, Loading } from '../../src/motion'
 import { troubleWords, useData, useDo, useStore } from '../../src/store'
 import { c, sheet } from '../../src/theme'
-import { Btn, Pic, Round, Sheet, T } from '../../src/ui'
+import { Btn, Input, Pic, Round, Sheet, T } from '../../src/ui'
 import { play } from '../../src/sound'
 import { markRead } from '../../src/unread'
 import { clockTime, day, when } from '../../src/when'
@@ -22,8 +25,11 @@ export default function Chat() {
   const { top, bottom } = useSafeAreaInsets()
   const { data: x, problem } = useData('table', { id })
   const [text, setText] = useState('')
+  const typing = useKeyboardOpen()
   const [careful, setCareful] = useState(false)
-  const [why, setWhy] = useState<Message | null>(null)
+  // The message being looked at: what you can do with it first, or straight to reporting it.
+  const [held, setHeld] = useState<{ m: Message; reporting: boolean } | null>(null)
+  const why = held?.m
   // Messages already there when the chat opened sit still; new ones slide up into place.
   const opened = useRef(Date.now()).current
   const last = x?.chat?.at(-1)
@@ -62,7 +68,7 @@ export default function Chat() {
     setCareful(false)
     setText('')
     play('send')
-    if (!(await go(() => call('say', { id, text: now })))) setText(now)
+    if (!(await go(() => call('say', { id, text: now })))) setText((later) => later || now)
   }
   // Until you've said something, offer openers: a hello, and a reply to each table mate's first prompt.
   const quiet = !x.chat.some((m) => m.from === me?.id && m.kind === 'text')
@@ -75,8 +81,8 @@ export default function Chat() {
     }),
   ]
   const reportIt = async (m: Message) => {
-    if (await go(() => call('report', { id, person: m.from, why: `Chat: ${m.text}` }))) {
-      setWhy(null)
+    if (await go(() => call('report', { id, person: m.from, why: `Chat: ${m.text}`.slice(0, 500) }))) {
+      setHeld(null)
       router.replace('/plans')
     }
   }
@@ -98,13 +104,15 @@ export default function Chat() {
         inverted={x.chat.length > 0}
         data={rows(x.chat).reverse()}
         keyExtractor={(r) => r.key}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={dismissMode}
         contentContainerStyle={{ padding: 16, gap: 4, flexGrow: 1 }}
         renderItem={({ item: r }) =>
           r.day !== undefined ? (
             <View style={s.day}><T kind="small" color={c.soft}>{day(r.day, lang)}</T></View>
           ) : (
             <Appear skip={r.m!.at <= opened}>
-              <Bubble message={r.m!} from={x.people.find((p) => p.id === r.m!.from)} mine={r.m!.from === me?.id} first={r.first!} last={r.last!} onWorry={() => setWhy(r.m!)} />
+              <Bubble message={r.m!} from={x.people.find((p) => p.id === r.m!.from)} mine={r.m!.from === me?.id} first={r.first!} last={r.last!} onWorry={() => setHeld({ m: r.m!, reporting: true })} onHold={() => (buzz(), setHeld({ m: r.m!, reporting: false }))} />
             </Appear>
           )
         }
@@ -125,9 +133,9 @@ export default function Chat() {
           ))}
         </ScrollView>
       )}
-      <View style={[s.input, { paddingBottom: bottom + 10 }]}>
+      <View style={[s.input, { paddingBottom: typing ? 10 : bottom + 10 }]}>
         <Round label={t('Bốc một câu hỏi', 'Draw a question')} onPress={draw} disabled={busy} style={{ backgroundColor: c.paper }}><Pic art={extra.dice} size={32} /></Round>
-        <TextInput value={text} onChangeText={setText} onSubmitEditing={() => send()} submitBehavior="submit" returnKeyType="send" maxLength={500} placeholder={t('Nhắn cả bàn', 'Message the table')} placeholderTextColor="#6B7396" accessibilityLabel={t('Nhắn cả bàn', 'Message the table')} style={s.field} />
+        <Input value={text} onChangeText={setText} onSubmitEditing={() => send()} submitBehavior="submit" returnKeyType="send" maxLength={500} placeholder={t('Nhắn cả bàn', 'Message the table')} placeholderTextColor="#6B7396" accessibilityLabel={t('Nhắn cả bàn', 'Message the table')} style={s.field} />
         <Round label={t('Gửi', 'Send')} onPress={() => send()} disabled={busy || !text.trim()} style={{ backgroundColor: c.ink, opacity: text.trim() ? 1 : 0.35 }}><PaperPlaneRightIcon size={21} color={c.white} weight="fill" /></Round>
       </View>
       <Sheet open={careful} onClose={() => setCareful(false)}>
@@ -137,12 +145,28 @@ export default function Chat() {
         <Btn label={t('Sửa lại', 'Edit my message')} onPress={() => setCareful(false)} />
         <Btn tone="plain" label={t('Vẫn gửi', 'Send anyway')} onPress={() => send(true)} />
       </Sheet>
-      <Sheet open={!!why} onClose={() => setWhy(null)}>
-        <T kind="title">{t('Tin này làm bạn khó chịu?', 'Does this bother you?')}</T>
-        <T color={c.soft}>{why?.text}</T>
-        <T>{t('Báo cáo sẽ chặn hai người với nhau và đưa bạn ra khỏi bàn này.', 'Reporting blocks you from each other and takes you off this table.')}</T>
-        <Btn tone="danger" label={t('Báo cáo và chặn', 'Report and block')} disabled={busy} onPress={() => why && reportIt(why)} />
-        <Btn tone="white" label={t('Không sao', 'It’s fine')} onPress={() => setWhy(null)} />
+      {/* One sheet for both steps: iPhones drop a second sheet that opens as the first one closes. */}
+      <Sheet open={!!held} onClose={() => setHeld(null)}>
+        {why && !held.reporting && (
+          <>
+            <T kind="bold">{why.from === me?.id ? t('Tin của bạn', 'Your message') : (x.people.find((p) => p.id === why.from)?.name ?? t('Đã rời bàn', 'Left the table'))}</T>
+            <T color={c.soft} numberOfLines={6}>{why.text}</T>
+            <Btn icon={<CopyIcon size={19} color={c.white} weight="bold" />} label={t('Chép tin nhắn', 'Copy message')} onPress={() => (void Clipboard.setStringAsync(why.text), setHeld(null))} />
+            {/* Reports only reach people still at the table. */}
+            {why.from !== me?.id && x.people.some((p) => p.id === why.from) && (
+              <Btn tone="plain" icon={<FlagIcon size={19} color={c.ink} weight="bold" />} label={t('Báo cáo tin này', 'Report this message')} onPress={() => setHeld({ m: why, reporting: true })} />
+            )}
+          </>
+        )}
+        {why && held.reporting && (
+          <>
+            <T kind="title">{t('Tin này làm bạn khó chịu?', 'Does this bother you?')}</T>
+            <T color={c.soft}>{why.text}</T>
+            <T>{t('Báo cáo sẽ chặn hai người với nhau và đưa bạn ra khỏi bàn này.', 'Reporting blocks you from each other and takes you off this table.')}</T>
+            <Btn tone="danger" label={t('Báo cáo và chặn', 'Report and block')} disabled={busy} onPress={() => reportIt(why)} />
+            <Btn tone="white" label={t('Không sao', 'It’s fine')} onPress={() => setHeld(null)} />
+          </>
+        )}
       </Sheet>
     </KeyboardAvoidingView>
   )
@@ -163,7 +187,7 @@ const rows = (chat: Message[]): Row[] => {
   return out
 }
 
-function Bubble({ message: m, from, mine, first, last, onWorry }: { message: Message; from?: Person; mine: boolean; first: boolean; last: boolean; onWorry: () => void }) {
+function Bubble({ message: m, from, mine, first, last, onWorry, onHold }: { message: Message; from?: Person; mine: boolean; first: boolean; last: boolean; onWorry: () => void; onHold: () => void }) {
   const { t } = useStore()
   if (m.kind === 'late')
     return (
@@ -182,14 +206,20 @@ function Bubble({ message: m, from, mine, first, last, onWorry }: { message: Mes
   return (
     <View style={[s.said, mine && { flexDirection: 'row-reverse' }, first && { marginTop: 8 }]}>
       {!mine && (last ? <View style={[s.face, { backgroundColor: c.stool[from?.color ?? 'blue'] }]}>{from && <Pic art={mascotArt[from.mascot]} size={30} />}</View> : <View style={s.faceGap} />)}
-      <View style={[s.bubble, mine && s.mineBubble, !last && (mine ? { borderBottomRightRadius: 20 } : { borderBottomLeftRadius: 20 })]}>
+      <Pressable
+        onLongPress={onHold}
+        // One thing to a screen reader, unless it holds a link of its own.
+        accessible={!(m.flag === 'contact' && !mine)}
+        accessibilityHint={t('Nhấn giữ để chép hoặc báo cáo', 'Touch and hold to copy or report')}
+        style={({ pressed }) => [s.bubble, mine && s.mineBubble, !last && (mine ? { borderBottomRightRadius: 20 } : { borderBottomLeftRadius: 20 }), pressed && { opacity: 0.8 }]}
+      >
         {!mine && first && <T kind="bold" style={{ fontSize: 13, lineHeight: 18 }}>{from?.name ?? t('Đã rời bàn', 'Left the table')}</T>}
         <T color={mine ? c.white : c.ink}>{m.text}</T>
         {last && <T kind="small" color={mine ? `${c.white}AA` : c.soft} style={{ fontSize: 11.5, lineHeight: 15, alignSelf: 'flex-end' }}>{clockTime(m.at)}</T>}
         {m.flag === 'contact' && !mine && (
           <T kind="small" style={s.worry} onPress={onWorry} accessibilityRole="button">{t('Tin này làm bạn khó chịu?', 'Does this bother you?')}</T>
         )}
-      </View>
+      </Pressable>
     </View>
   )
 }

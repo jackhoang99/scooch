@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ArrowLeftIcon } from '../src/icons'
 import { troubleWords, useData, useDo, useStore } from '../src/store'
 import { c, sheet } from '../src/theme'
-import { Btn, Round, T } from '../src/ui'
+import { Brow, Btn, Round, T } from '../src/ui'
 import { when } from '../src/when'
 
 /** For moderators: every report nobody has dealt with, oldest first. */
@@ -15,6 +15,7 @@ export default function Reports() {
   const { data, problem } = useData('reports', undefined)
   const back = () => (router.canGoBack() ? router.back() : router.replace('/you'))
   return (
+    <View style={{ flex: 1 }}>
     <ScrollView contentContainerStyle={{ padding: 18, paddingTop: top + 10, paddingBottom: bottom + 24, gap: 16 }}>
       <Round label={t('Quay lại', 'Back')} onPress={back}><ArrowLeftIcon size={22} color={c.ink} weight="bold" /></Round>
       <T kind="big">{t('Báo cáo', 'Reports')}</T>
@@ -40,6 +41,8 @@ export default function Reports() {
         </View>
       ))}
     </ScrollView>
+    <Brow />
+    </View>
   )
 }
 

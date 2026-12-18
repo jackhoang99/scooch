@@ -12,7 +12,7 @@ Someone picks a dish, a place, a time and something to talk about. You see their
 
 ![Answering a question, waiting, and getting the seat](docs/ask.webp)
 
-**Or host.** The table builds itself as you choose the dish, the topic and how many stools. People ask, and you say "Scooch over" or "Next time".
+**Or host.** The table builds itself as you choose the dish, the topic and how many stools. People ask, and you say "Scooch over" or "Next time". Close the form halfway and it waits on your phone for a week.
 
 ![Choosing a dish, setting a topic and letting someone in](docs/host.webp)
 
@@ -20,7 +20,7 @@ Someone picks a dish, a place, a time and something to talk about. You see their
 
 **Come back.** Follow a host you liked to hear when they open their next table. Two people who both say "I'd eat with them again" become food friends. Hosts can repeat a table a week later, and can edit one before it starts: the words, the stools and the language at any time, the time only while nobody else has a seat.
 
-**Browse your way.** Swipe tables as cards, scan them as a list, or see them on a map, filtered to today, this weekend, under 70k, small tables, English, women only or hosts you follow. Search by dish, district, topic or host (accents optional: "pho" finds phở), and tap the bookmark to save a table for later. Saved tables wait in Plans; the list stays on your phone, so hosts never see who saved them. Light or dark follows your phone, or pick one under You → Settings → Appearance. Small sounds mark the moments that matter (a chime when you're in, a ding for good news); turn them off under You → Settings → Sounds.
+**Browse your way.** Swipe tables as cards, scan them as a list, or see them on a map that counts the tables in each district, filtered to today, this weekend, the food you like, under 70k, small tables, English, women only or hosts you follow. Search by dish, district, topic or host (accents optional: "pho" finds phở), and tap the bookmark to save a table for later. Saved tables wait in Plans; the list stays on your phone, so hosts never see who saved them. Light or dark follows your phone, or pick one under You → Settings → Appearance. Small sounds mark the moments that matter (a chime when you're in, a ding for good news); turn them off under You → Settings → Sounds.
 
 Sounds: SINE kit by Yasuhiro Tsuchiya, from [SND](https://snd.dev).
 
@@ -33,6 +33,7 @@ Sounds: SINE kit by Yasuhiro Tsuchiya, from [SND](https://snd.dev).
 - There are no private messages, only the table's chat.
 - "Tell a friend" shares where you are and when you should be done.
 - Reporting someone blocks you both at once and takes you off any table you shared.
+- Touch and hold any chat message to copy it or report it.
 - It's for adults, and not turning up shows on your profile. Hosts with three or more meals, no no-shows and no late cancels get a "Reliable host" badge.
 - After a meal, "Something felt off?" sends a private report that only Scooch reads. It blocks you both, and you aren't asked to give that person a sticker.
 

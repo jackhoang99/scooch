@@ -51,7 +51,13 @@ const google = async (url: string, fields: string, body?: unknown) => {
     headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': KEY, 'X-Goog-FieldMask': fields },
     body: body ? JSON.stringify(body) : undefined,
   })
-  if (!r.ok) throw new Error(`google ${r.status}`)
+  if (!r.ok) {
+    // Only the status and Google's own reason, never the key or what was searched.
+    const e = (await r.json().catch(() => null))?.error
+    const why = e?.details?.find((d: { reason?: string }) => d.reason)?.reason
+    console.error(`google ${r.status} ${e?.status ?? ''} ${why ?? ''}`)
+    throw new Error(`google ${r.status}`)
+  }
   return r.json()
 }
 

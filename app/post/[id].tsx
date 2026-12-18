@@ -1,14 +1,15 @@
 import { Image } from 'expo-image'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native'
+import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { buzz } from '../../src/AskSheet'
 import { CameraIcon, ImagesIcon, XIcon } from '../../src/icons'
 import { pickPhoto, uploadPhoto } from '../../src/photos'
 import { useData, useDo, useStore } from '../../src/store'
 import { c, sheet } from '../../src/theme'
-import { Btn, Field, Round, T } from '../../src/ui'
+import { Loading } from '../../src/motion'
+import { Btn, Field, Round, Stuck, T } from '../../src/ui'
 import { useFrame } from '../../src/frame'
 
 /** One photo of the meal, from someone who was there. Table mates can take it down. */
@@ -18,11 +19,17 @@ export default function Post() {
   const { go, busy } = useDo()
   const { top, bottom } = useSafeAreaInsets()
   const { width } = useFrame()
-  const { data: x } = useData('table', { id })
+  const { data: x, problem } = useData('table', { id })
   const [photo, setPhoto] = useState<string | null>(null)
   const [caption, setCaption] = useState('')
   const close = () => (router.canGoBack() ? router.back() : router.replace('/explore'))
-  const pick = async (from: 'camera' | 'library') => setPhoto((await pickPhoto(from).catch(() => null)) ?? photo)
+  const pick = async (from: 'camera' | 'library') => {
+    try {
+      setPhoto((await pickPhoto(from, t)) ?? photo)
+    } catch {
+      Alert.alert(from === 'camera' ? t('Không mở được máy ảnh', 'The camera didn’t open') : t('Không mở được ảnh đó', 'That photo didn’t open'), t('Thử ảnh khác hoặc cách khác nhé.', 'Try another photo, or the other button.'))
+    }
+  }
   const post = async () => {
     const ok = await go(async () => {
       const path = await uploadPhoto(photo!, me!.id)
@@ -33,7 +40,7 @@ export default function Post() {
       router.replace('/explore')
     }
   }
-  if (!x) return null
+  if (!x) return problem ? <Stuck problem={problem} /> : <Loading top={top} />
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.ground[x.dish] }}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: top + 10, paddingHorizontal: 20, paddingBottom: bottom + 24, gap: 18 }}>

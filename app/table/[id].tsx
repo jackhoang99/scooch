@@ -2,7 +2,7 @@ import * as ExpoLinking from 'expo-linking'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { Linking, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native'
+import { Pressable, ScrollView, Share, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SHARE_FROM, STORY_POST } from '../../shared/core'
 import { areaMiddle } from '../../shared/places'
@@ -18,6 +18,7 @@ import { Map } from '../../src/Map'
 import { offerPush } from '../../src/push'
 import { Loading, Pop, Rise } from '../../src/motion'
 import type { Pin } from '../../src/Map'
+import { openLink } from '../../src/open'
 import { PayBack } from '../../src/PayBack'
 import { stars } from '../../src/PlacePicker'
 import { PersonCard, PersonGlance, reliable } from '../../src/PersonCard'
@@ -25,7 +26,7 @@ import { troubleWords, useData, useDo, useStore } from '../../src/store'
 import { Save } from '../../src/Save'
 import { TableArt } from '../../src/TableArt'
 import { c, sheet } from '../../src/theme'
-import { Btn, Chip, Chips, Field, Pic, Round, Sheet, T } from '../../src/ui'
+import { Brow, Btn, Chip, Chips, Field, Pic, Round, Sheet, T } from '../../src/ui'
 import { clockTime, gen, money, when } from '../../src/when'
 import { dietName, dishName, payName, tableLangName } from '../../src/words'
 import { useFrame } from '../../src/frame'
@@ -93,7 +94,7 @@ export default function TableScreen() {
       }),
   ]
   const directions = () =>
-    Linking.openURL(
+    openLink(
       rating?.url ??
         (x.where?.lat != null
           ? `https://www.google.com/maps/search/?api=1&query=${x.where.lat},${x.where.lng}${x.where.placeId ? `&query_place_id=${x.where.placeId}` : ''}`
@@ -232,8 +233,8 @@ export default function TableScreen() {
             <T kind="bold">{t('An toàn là trên hết', 'Safety first')}</T>
             <T color={c.soft}>{t('Thấy không ổn thì cứ về. Gặp chuyện khẩn cấp:', 'If something feels off, just leave. In an emergency:')}</T>
             <View style={s.line}>
-              <Btn tone="white" style={[s.half, s.edge]} label={t('113 Công an', '113 Police')} onPress={() => Linking.openURL('tel:113')} />
-              <Btn tone="white" style={[s.half, s.edge]} label={t('115 Cấp cứu', '115 Ambulance')} onPress={() => Linking.openURL('tel:115')} />
+              <Btn tone="white" style={[s.half, s.edge]} label={t('113 Công an', '113 Police')} onPress={() => openLink('tel:113')} />
+              <Btn tone="white" style={[s.half, s.edge]} label={t('115 Cấp cứu', '115 Ambulance')} onPress={() => openLink('tel:115')} />
             </View>
             <Btn tone="white" style={s.edge} icon={<ShareNetworkIcon size={19} color={c.ink} weight="bold" />} label={t('Gửi bàn này cho người thân', 'Send this table to someone you trust')} onPress={tell} />
           </View>
@@ -283,7 +284,7 @@ export default function TableScreen() {
           <View style={s.tiles}>
             {x.where?.address ? <Tile icon={<NavigationArrowIcon size={22} color={c.ink} weight="fill" />} label={t('Chỉ đường', 'Directions')} onPress={directions} /> : null}
             {inside && !started && (
-              <Tile icon={<CalendarPlusIcon size={22} color={c.ink} weight="bold" />} label={t('Thêm lịch', 'Calendar')} onPress={() => void Linking.openURL(calendarLink(x, t(`Bàn ăn trên Scooch với ${x.people.map((p) => p.name).join(', ')}`, `A Scooch table with ${x.people.map((p) => p.name).join(', ')}`)))} />
+              <Tile icon={<CalendarPlusIcon size={22} color={c.ink} weight="bold" />} label={t('Thêm lịch', 'Calendar')} onPress={() => openLink(calendarLink(x, t(`Bàn ăn trên Scooch với ${x.people.map((p) => p.name).join(', ')}`, `A Scooch table with ${x.people.map((p) => p.name).join(', ')}`)))} />
             )}
             <Tile icon={<ShareNetworkIcon size={22} color={c.ink} weight="bold" />} label={t('Rủ bạn', 'Invite')} onPress={invite} />
             {x.where ? <Tile icon={<MapPinIcon size={22} color={c.ink} weight="bold" />} label={t('Báo người thân', 'Tell someone')} onPress={tell} /> : null}
@@ -300,6 +301,7 @@ export default function TableScreen() {
         )}
         {inside && !started && <Btn tone="plain" label={x.mine === 'host' ? t('Huỷ bàn này', 'Call it off') : t('Nhường ghế lại', 'Give up my seat')} onPress={() => setLeaving(true)} />}
       </ScrollView>
+      <Brow color={c.ground[x.dish]} />
 
       <View style={[s.bottom, { paddingBottom: bottom + 14, backgroundColor: c.ground[x.dish] }]}>
         {x.toThank.length > 0 ? (

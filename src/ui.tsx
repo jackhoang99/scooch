@@ -1,13 +1,16 @@
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect'
 import * as Haptics from 'expo-haptics'
 import { play } from './sound'
+import { useUp } from './up'
 import { Image } from 'expo-image'
-import { Children, Fragment, useEffect } from 'react'
-import type { ReactNode } from 'react'
+import { Children, Fragment, useEffect, useRef } from 'react'
+import type { ComponentRef, ReactNode } from 'react'
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import type { PressableProps, StyleProp, TextInputProps, TextProps, TextStyle, ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { CaretRightIcon, XIcon } from './icons'
+import { extra } from './art'
+import { useKeyboardOpen } from './keyboard'
 import { Float, Press } from './motion'
 import { troubleWords, useStore } from './store'
 import { c, sheet, body, bold, display } from './theme'
@@ -16,7 +19,8 @@ import { useScheme } from './scheme'
 type TProps = TextProps & { kind?: 'body' | 'bold' | 'title' | 'big' | 'small'; color?: string; style?: StyleProp<TextStyle> }
 export const T = ({ kind = 'body', color, style, ...rest }: TProps) => {
   useScheme()
-  return <Text {...rest} style={[s[kind], { color: color ?? c.ink }, style]} />
+  // Text grows with the phone's own text size, up to what the screens have room for. Headings start out big already.
+  return <Text maxFontSizeMultiplier={kind === 'big' || kind === 'title' ? 1.15 : 1.35} {...rest} style={[s[kind], { color: color ?? c.ink }, style]} />
 }
 
 /** A 3D picture (mascot, dish, object). It floats gently all the time unless `still`. */
@@ -33,7 +37,7 @@ type BtnProps = Omit<PressableProps, 'children' | 'style'> & { label: string; to
 export const Btn = ({ label, tone = 'ink', icon, style, disabled, ...rest }: BtnProps) => (
   <Press accessibilityRole="button" disabled={disabled} {...rest} style={[s.btn, tones[tone], disabled && s.off, style]}>
     {icon}
-    <T kind="bold" color={tone === 'ink' ? c.white : tone === 'danger' ? c.danger : c.ink}>{label}</T>
+    <T kind="bold" color={tone === 'ink' ? c.white : tone === 'danger' ? c.danger : c.ink} style={{ textAlign: 'center', flexShrink: 1 }}>{label}</T>
   </Press>
 )
 
@@ -49,10 +53,51 @@ export const Chip = ({ label, on, onPress, art, style }: { label: string; on?: b
 )
 export const Chips = ({ children }: { children: ReactNode }) => <View style={s.chips}>{children}</View>
 
+/**
+ * A text box that never writes your own typing back to you. Doing that after
+ * every letter, the usual way, makes the cursor jump and scrambles words when
+ * someone types faster than the app redraws. It only touches the box when the
+ * text changes from outside: cleared after sending, or filled by a suggestion.
+ */
+export function Input({ value = '', onChangeText, ...rest }: Omit<TextInputProps, 'defaultValue'>) {
+  const box = useRef<ComponentRef<typeof TextInput>>(null)
+  const start = useRef(value).current
+  // What was typed but hasn't come back round as `value` yet.
+  const typed = useRef<string[]>([])
+  const touched = useRef(false)
+  useEffect(() => {
+    const i = typed.current.lastIndexOf(value)
+    if (i >= 0) typed.current = typed.current.slice(i + 1)
+    else if (value !== start || touched.current) {
+      typed.current = []
+      box.current?.setNativeProps({ text: value })
+    }
+    touched.current = true
+  }, [value, start])
+  if (Platform.OS === 'web') return <TextInput value={value} onChangeText={onChangeText} {...rest} />
+  return (
+    <TextInput
+      ref={box}
+      defaultValue={start}
+      maxFontSizeMultiplier={1.35}
+      onChangeText={(x) => {
+        typed.current.push(x)
+        onChangeText?.(x)
+      }}
+      {...rest}
+    />
+  )
+}
+
 export const Field = ({ label, note, style, ...rest }: TextInputProps & { label: string; note?: string }) => (
   <View style={{ gap: 6 }}>
     <T kind="bold">{label}</T>
-    <TextInput accessibilityLabel={label} placeholderTextColor={c.soft} {...rest} style={[s.field, style]} />
+    {/* Number boxes drop anything that isn't a digit, so those do get written back. */}
+    {rest.keyboardType ? (
+      <TextInput accessibilityLabel={label} placeholderTextColor={c.soft} {...rest} style={[s.field, style]} />
+    ) : (
+      <Input accessibilityLabel={label} placeholderTextColor={c.soft} {...rest} style={[s.field, style]} />
+    )}
     {note && <T kind="small" color={c.soft}>{note}</T>}
   </View>
 )
@@ -73,6 +118,7 @@ export const Glass = ({ style, children, tint }: { style?: StyleProp<ViewStyle>;
 export function Sheet({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
   const { bottom } = useSafeAreaInsets()
   const { t } = useStore()
+  useUp(open)
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.sheetWrap}>
@@ -118,7 +164,7 @@ export const Row = ({ icon, label, value, onPress, danger, tint = c.paper, right
   const inside = (
     <>
       <View style={[s.rowIcon, { backgroundColor: danger ? c.dangerFill : tint }]}>{icon}</View>
-      <T kind="bold" color={danger ? c.danger : c.ink} style={{ flex: 1 }} numberOfLines={1}>{label}</T>
+      <T kind="bold" color={danger ? c.danger : c.ink} style={{ flex: 1 }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{label}</T>
       {value ? <T color={c.soft} numberOfLines={1} style={{ maxWidth: '45%' }}>{value}</T> : null}
       {right}
       {onPress && !right && <CaretRightIcon size={18} color={c.soft} weight="bold" />}
@@ -131,19 +177,38 @@ export const Row = ({ icon, label, value, onPress, danger, tint = c.paper, right
   )
 }
 
+/** When there's nothing to show and no connection: what happened, and a way to try again. */
+export function Stuck({ problem }: { problem: keyof typeof troubleWords }) {
+  const { t, refresh } = useStore()
+  return (
+    <View style={s.stuck}>
+      <Pic art={extra.sleep} size={96} />
+      <T kind="title" style={{ textAlign: 'center' }}>{t(...troubleWords[problem])}</T>
+      <Btn label={t('Thử lại', 'Try again')} onPress={refresh} />
+    </View>
+  )
+}
+
+/** Keeps the clock and battery readable when a page scrolls up behind them. */
+export function Brow({ color = c.paper }: { color?: string }) {
+  const { top } = useSafeAreaInsets()
+  return <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: top, backgroundColor: color, opacity: 0.94 }} />
+}
+
 /** One place for whatever just went wrong. It clears itself. */
 export function Trouble() {
   const { trouble, say, t } = useStore()
-  const { bottom } = useSafeAreaInsets()
+  const { top, bottom } = useSafeAreaInsets()
+  // The keyboard would cover it at the bottom, so it moves up top while you type.
+  const typing = useKeyboardOpen()
   useEffect(() => {
     if (!trouble) return
-    play('error')
     const id = setTimeout(() => say(null), 5000)
     return () => clearTimeout(id)
   }, [trouble, say])
   if (!trouble) return null
   return (
-    <Pressable onPress={() => say(null)} style={[s.trouble, { bottom: bottom + 88 }]} accessibilityLiveRegion="assertive" role="alert">
+    <Pressable onPress={() => say(null)} style={[s.trouble, typing ? { top: top + 8 } : { bottom: bottom + 88 }]} accessibilityLiveRegion="assertive" role="alert">
       <T kind="bold" color="#FFFFFF">{t(...troubleWords[trouble])}</T>
     </Pressable>
   )
@@ -178,6 +243,7 @@ const s = sheet(() => ({
   divider: { height: 1.5, backgroundColor: c.paper, marginLeft: 64 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingHorizontal: 14, paddingVertical: 10 },
   rowIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  stuck: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18, padding: 28, backgroundColor: c.paper },
   trouble: { position: 'absolute', left: 16, right: 16, backgroundColor: '#C01F12', borderRadius: 16, padding: 14, zIndex: 50 },
 }))
 const tones = sheet(() => ({ ink: { backgroundColor: c.ink }, white: { backgroundColor: c.white }, plain: { backgroundColor: 'transparent' }, danger: { backgroundColor: c.dangerFill } }))

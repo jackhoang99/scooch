@@ -11,6 +11,10 @@ import { supabase } from './supabase'
 import { problemText } from './words'
 import type { Lang, Two } from './words'
 import { useScheme } from './scheme'
+import { Awake } from './awake'
+import { play } from './sound'
+import { dropDraft } from './drafts'
+import { renewing, savedSignIn } from './supabase'
 
 export const isDemo = !supabase
 export type Trouble = Problem | 'offline' | 'location'
@@ -27,12 +31,53 @@ type Store = {
   /** null until a profile exists. */
   me: Me | null
   call: Call
-  version: number
   trouble: Trouble | null
   say: (p: Trouble | null) => void
   /** Load everything again, for pull to refresh. */
   refresh: () => void
+  /** The phone couldn't reach the server and has nothing saved to show. */
+  lost: boolean
 }
+
+/**
+ * Goes up whenever something may have changed, and tells every screen to load
+ * again. Kept outside React, so news that turns out to change nothing on a
+ * screen doesn't draw that screen again.
+ */
+let version = 0
+const watchers = new Set<() => void>()
+/** Loads going on right now, so screens asking for the same thing share one request. */
+const loads = new Map<string, Promise<{ data: unknown; text: string }>>()
+/** The last good answer to each question, so a screen that asks again has something to show at once. Emptied on signing out. */
+const kept = new Map<string, { data: unknown; text: string }>()
+const changed = () => {
+  version++
+  loads.clear()
+  watchers.forEach((f) => f())
+}
+/** News from the server often comes in bursts; load once for all of it. */
+let soon: ReturnType<typeof setTimeout> | undefined
+const nudged = () => {
+  soon ??= setTimeout(() => {
+    soon = undefined
+    changed()
+  }, 400)
+}
+const load = (call: AnyCall, action: Action, key: string | undefined) => {
+  const id = `${action}|${key}`
+  const going = loads.get(id)
+  if (going) return going
+  const p = call(action, key === undefined ? undefined : JSON.parse(key)).then((data) => ({ data, text: JSON.stringify(data) ?? '' }))
+  loads.set(id, p)
+  const done = () => void (loads.get(id) === p && loads.delete(id))
+  p.then((answer) => {
+    if (loads.get(id) === p) kept.set(id, answer)
+    done()
+  }, done)
+  return p
+}
+const ME = 'scooch-me'
+
 const Ctx = createContext<Store>(null!)
 export const useStore = () => {
   // Every screen reads the store, so every screen draws again when light and dark switch.
@@ -53,47 +98,69 @@ const online: AnyCall = async (action, args) => {
 }
 
 /** The database nudges each person on their own channel, and everyone when tables change. */
-const listen = (id: string, changed: () => void): RealtimeChannel[] => {
+const listen = (id: string): RealtimeChannel[] => {
   void supabase!.realtime.setAuth()
+  // Anything sent while the connection was down is gone, so load again each time it comes back.
+  const back = () => {
+    let first = true
+    return (status: string) => {
+      if (status !== 'SUBSCRIBED') return
+      if (!first) nudged()
+      first = false
+    }
+  }
   return [
-    supabase!.channel(`user:${id}`, { config: { private: true } }).on('broadcast', { event: 'changed' }, changed).subscribe(),
-    supabase!.channel('tables').on('broadcast', { event: 'changed' }, changed).subscribe(),
+    supabase!.channel(`user:${id}`, { config: { private: true } }).on('broadcast', { event: 'changed' }, nudged).subscribe(back()),
+    supabase!.channel('tables').on('broadcast', { event: 'changed' }, nudged).subscribe(back()),
   ]
 }
 
 export const troubleOf = (e: unknown): Trouble => {
   if (e instanceof Nope) return e.problem
   if (e instanceof Error && (e.message === 'offline' || e.message === 'location')) return e.message
-  throw e
+  // Something we didn't expect. Say so rather than leave a button that does nothing.
+  console.warn(e)
+  return 'offline'
 }
 
 export function StoreProvider({ children, onReady }: { children: ReactNode; onReady: () => void }) {
   const [lang, setLangState] = useState<Lang>('vi')
   const [me, setMe] = useState<Me | null | undefined>(undefined)
-  const [version, setVersion] = useState(0)
-  const [trouble, say] = useState<Trouble | null>(null)
+  const [lost, setLost] = useState(false)
+  // Coming back to the app draws everything again, since "in 2 hours" may have moved on.
+  const [visit, setVisit] = useState(0)
+  const [trouble, setTrouble] = useState<Trouble | null>(null)
+  const say = useCallback((p: Trouble | null) => {
+    if (p) play('error')
+    setTrouble(p)
+  }, [])
   const [user, setUser] = useState<string | null | undefined>(isDemo ? 'me' : undefined)
   const backend = useRef<AnyCall>(null)
-  const changed = useCallback(() => setVersion((v) => v + 1), [])
 
   const start = useCallback(async (l: Lang) => {
     const key = 'scooch-demo'
     return isDemo ? (makeDemo(await AsyncStorage.getItem(key), l, (db) => void AsyncStorage.setItem(key, db), changed) as AnyCall) : online
-  }, [changed])
+  }, [])
 
   // Follow the phone sign-in, and listen for changes while signed in.
   useEffect(() => {
     if (isDemo) return
     let channels: RealtimeChannel[] = []
     let current: string | null | undefined
-    const { data } = supabase!.auth.onAuthStateChange((_, session) => {
-      const id = session?.user.id ?? null
+    const { data } = supabase!.auth.onAuthStateChange(async (event, session) => {
+      // Opening the app offline can't renew an old sign-in. That isn't signing out, so go by the saved one.
+      let id = session?.user.id ?? null
+      if (!id && event === 'INITIAL_SESSION') {
+        id = await savedSignIn()
+        // Someone signed in or out while we were looking.
+        if (current !== undefined) return
+      }
       if (id === current) return
       current = id
       channels.forEach((c) => void supabase!.removeChannel(c))
       // Wait a moment, since the client must not be called from inside this callback.
       setTimeout(() => {
-        if (current === id) channels = id ? listen(id, changed) : []
+        if (current === id) channels = id ? listen(id) : []
       }, 0)
       setUser(id)
       changed()
@@ -102,7 +169,7 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
       data.subscription.unsubscribe()
       channels.forEach((c) => void supabase!.removeChannel(c))
     }
-  }, [changed])
+  }, [])
 
   useEffect(() => {
     void (async () => {
@@ -112,34 +179,73 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
       backend.current = await start(l)
       changed()
     })()
-    const sub = AppState.addEventListener('change', (s) => s === 'active' && changed())
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && (setVisit((v) => v + 1), changed()))
     return () => sub.remove()
-  }, [start, changed])
+  }, [start])
 
   useEffect(() => {
-    if (!backend.current || user === undefined) return
-    if (!user) return setMe(null)
-    backend.current('me').then(
-      (m) => setMe(m as Me),
-      (e) => {
-        const p = troubleOf(e)
-        if (p === 'sign-in') setMe(null)
-        else {
-          say(p)
-          setMe((m) => m ?? null)
-        }
-      },
-    )
-  }, [version, user])
+    let on = true
+    let again: ReturnType<typeof setTimeout> | undefined
+    let last = ''
+    let told = false
+    const look = () => {
+      clearTimeout(again)
+      if (!backend.current || user === undefined) return
+      if (!user) {
+        last = ''
+        kept.clear()
+        setLost(false)
+        if (!isDemo) void AsyncStorage.removeItem(ME)
+        dropDraft()
+        return setMe(null)
+      }
+      const at = version
+      load(backend.current, 'me', undefined).then(
+        ({ data, text }) => {
+          if (!on || at < version) return
+          setLost(false)
+          told = false
+          if (text === last) return
+          last = text
+          setMe(data as Me | null)
+          // Kept on the phone, so opening the app without a connection doesn't look like signing up again.
+          if (!isDemo) void AsyncStorage.setItem(ME, JSON.stringify({ user, me: data }))
+        },
+        async (e) => {
+          if (!on || at < version) return
+          const p = troubleOf(e)
+          const saved = isDemo ? null : await AsyncStorage.getItem(ME).catch(() => null)
+          if (!on || at < version) return
+          const stored = saved ? (JSON.parse(saved) as { user: string; me: Me | null }) : null
+          // Refused: signed out or deleted, unless the sign-in is only waiting for a connection to renew itself.
+          const waiting = p === 'sign-in' && !isDemo && (await renewing())
+          if (!on || at < version) return
+          if (p === 'sign-in' && !waiting) return setMe(null)
+          setMe((m) => (m !== undefined ? m : ((stored?.user === user ? stored.me : null) ?? undefined)))
+          if (!told) say('offline')
+          told = true
+          setLost(true)
+          again = setTimeout(look, 5000)
+        },
+      )
+    }
+    look()
+    watchers.add(look)
+    return () => {
+      on = false
+      clearTimeout(again)
+      watchers.delete(look)
+    }
+  }, [user, say])
 
-  const ready = me !== undefined
+  const ready = me !== undefined || lost
   useEffect(() => {
     if (ready) onReady()
   }, [ready, onReady])
 
   const store = useMemo<Store>(
     () => ({
-      lang, me: me ?? null, version, trouble, say, refresh: changed,
+      lang, me: me ?? null, trouble, say, refresh: changed, lost: lost && me === undefined,
       signedIn: !!user,
       signOut: async () => void (await supabase?.auth.signOut()),
       setLang: (l) => {
@@ -155,28 +261,58 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
         return out
       }) as Call,
     }),
-    [lang, me, version, trouble, start, changed, user],
+    [lang, me, trouble, say, start, user, lost, visit], // eslint-disable-line react-hooks/exhaustive-deps
   )
   return <Ctx.Provider value={store}>{ready ? children : null}</Ctx.Provider>
 }
 
-/** Load something, and load it again whenever anything changes. */
+/**
+ * Load something, and load it again whenever anything changes. A screen nobody
+ * is looking at waits until it's back in view. Losing the connection keeps
+ * what's already on screen; `problem` is only set when there's nothing to show.
+ */
 export function useData<K extends 'tables' | 'table' | 'reports' | 'stories'>(action: K, args: Args<K>) {
-  const { call, version } = useStore()
-  const [data, setData] = useState<Result<K>>()
-  const [problem, setProblem] = useState<Trouble>()
+  const { call } = useStore()
+  const awake = useContext(Awake)
   const key = JSON.stringify(args)
+  const [data, setData] = useState(() => kept.get(`${action}|${key}`)?.data as Result<K> | undefined)
+  const [problem, setProblem] = useState<Trouble>()
   const latest = useRef(call)
   latest.current = call
+  // Which version and which question the data on screen answers.
+  const got = useRef({ key: data === undefined ? '' : `${action}|${key}`, at: -1, text: kept.get(`${action}|${key}`)?.text ?? '' })
   useEffect(() => {
     let on = true
-    ;(latest.current as AnyCall)(action, JSON.parse(key)).then(
-      (d) => on && (setData(d as Result<K>), setProblem(undefined)),
-      (e) => on && setProblem(troubleOf(e)),
-    )
-    return () => void (on = false)
-  }, [action, key, version])
-  return { data, problem }
+    let again: ReturnType<typeof setTimeout> | undefined
+    const id = `${action}|${key}`
+    const look = () => {
+      clearTimeout(again)
+      const at = version
+      load(latest.current as AnyCall, action, key).then(
+        ({ data: d, text }) => {
+          // A slow old answer never replaces a newer one.
+          if (!on || (got.current.key === id && at < got.current.at)) return
+          if (got.current.key !== id || got.current.text !== text) setData(d as Result<K>)
+          got.current = { key: id, at, text }
+          setProblem(undefined)
+        },
+        (e) => {
+          if (!on) return
+          const p = troubleOf(e)
+          setProblem(p)
+          if (p === 'offline') again = setTimeout(look, 5000)
+        },
+      )
+    }
+    if (got.current.key !== id || (awake && got.current.at !== version)) look()
+    if (awake) watchers.add(look)
+    return () => {
+      on = false
+      clearTimeout(again)
+      watchers.delete(look)
+    }
+  }, [action, key, awake])
+  return { data, problem: data !== undefined && problem === 'offline' ? undefined : problem }
 }
 
 /** Run something once at a time, and show what went wrong if it does. */

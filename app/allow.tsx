@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { findMe } from '../src/here'
+import { findMe, mayFind } from '../src/here'
 import { BellRingingIcon, CameraIcon, CheckIcon, NavigationArrowIcon } from '../src/icons'
 import { Rise } from '../src/motion'
 import { turnOnPush } from '../src/push'
@@ -43,7 +43,8 @@ export default function Allow() {
 
   const ask: Record<Kind, () => Promise<boolean>> = {
     push: () => turnOnPush(call, lang),
-    place: async () => !!(await findMe(true)),
+    // Allowed counts as on, even if the phone can't get a position indoors.
+    place: async () => !!(await findMe(true)) || (await mayFind()),
     photo: async () => {
       const cam = await ImagePicker.requestCameraPermissionsAsync()
       const lib = await ImagePicker.requestMediaLibraryPermissionsAsync()

@@ -21,7 +21,7 @@ export function Map(props: MapProps) {
 
 function Drawn({ pins, rings = [], center, height, label, showsMe }: MapProps) {
   const box = useRef<HTMLElement | null>(null)
-  const key = JSON.stringify([pins.map((p) => [p.id, p.lat, p.lng, p.label]), rings, center])
+  const key = JSON.stringify([pins.map((p) => [p.id, p.lat, p.lng, p.label, p.count]), rings, center])
   const press = useRef(pins)
   press.current = pins
   useEffect(() => {
@@ -36,7 +36,8 @@ function Drawn({ pins, rings = [], center, height, label, showsMe }: MapProps) {
     }
     for (const p of pins) {
       const pill = document.createElement('div')
-      pill.textContent = p.label
+      pill.textContent = String(p.count ?? p.label)
+      pill.setAttribute('aria-label', p.label)
       Object.assign(pill.style, {
         background: p.color ?? c.ink, color: c.white, font: '600 13px Lexend_600SemiBold, sans-serif', padding: '4px 9px', borderRadius: '12px',
         border: `2px solid ${c.white}`, whiteSpace: 'nowrap', transform: 'translate(-50%, -50%)', display: 'inline-block', cursor: p.onPress ? 'pointer' : 'default',

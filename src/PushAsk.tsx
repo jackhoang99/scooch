@@ -1,6 +1,8 @@
 import { extra } from './art'
 import { usePushOffer } from './push'
 import { useStore } from './store'
+import { useClear } from './up'
+import { useEffect, useState } from 'react'
 import { c } from './theme'
 import { Btn, Pic, Sheet, T } from './ui'
 
@@ -8,13 +10,20 @@ import { Btn, Pic, Sheet, T } from './ui'
 export function PushAsk() {
   const { t } = useStore()
   const { why, yes, later } = usePushOffer()
+  // The sheet that led here is often still sliding away, and iPhones drop a second one. Wait for it.
+  const clear = useClear()
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    if (!why) setReady(false)
+    else if (clear) setReady(true)
+  }, [why, clear])
   const head = {
     ask: t('Biết ngay khi chủ bàn trả lời?', 'Hear the moment the host answers?'),
     host: t('Biết ngay khi có người xin ghế?', 'Hear when someone asks for a stool?'),
     follow: t('Biết khi họ mở bàn mới?', 'Hear when they open a new table?'),
   }
   return (
-    <Sheet open={!!why} onClose={later}>
+    <Sheet open={!!why && ready} onClose={later}>
       <Pic art={extra.bell} size={72} />
       <T kind="title">{why ? head[why] : ''}</T>
       <T color={c.soft}>

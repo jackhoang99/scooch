@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
-import { Animated, Pressable, StyleSheet, View } from 'react-native'
+import { Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { stickers } from '../../shared/core'
 import { buzz } from '../../src/AskSheet'
@@ -10,7 +10,7 @@ import { Confetti, Loading } from '../../src/motion'
 import { useData, useDo, useStore } from '../../src/store'
 import { Stool } from '../../src/TableArt'
 import { c, sheet } from '../../src/theme'
-import { Btn, Chip, Chips, Field, Pic, Round, Sheet, T } from '../../src/ui'
+import { Btn, Chip, Chips, Field, Pic, Round, Sheet, Stuck, T } from '../../src/ui'
 import { stickerName } from '../../src/words'
 
 /** No stars. One sticker per person, or a quiet note that they never came. */
@@ -22,7 +22,7 @@ export default function Thanks() {
   const [why, setWhy] = useState('')
   const { go, busy } = useDo()
   const { top, bottom } = useSafeAreaInsets()
-  const { data: x } = useData('table', { id })
+  const { data: x, problem } = useData('table', { id })
   const close = () => (router.canGoBack() ? router.back() : router.replace('/plans'))
   // The sticker just given, stamped onto the person for a moment before the next one comes up.
   const [stamped, setStamped] = useState<(typeof stickers)[number] | null>(null)
@@ -35,7 +35,7 @@ export default function Thanks() {
     stamp.setValue(0)
     Animated.spring(stamp, { toValue: 1, friction: 4, tension: 120, useNativeDriver: true }).start()
   }, [stamped, stamp])
-  if (!x) return <Loading top={top} />
+  if (!x) return problem ? <Stuck problem={problem} /> : <Loading top={top} />
   const p = x.people.find((y) => y.id === x.toThank[0])
   const want = p ? (again[p.id] ?? me?.again.includes(p.id) ?? false) : false
   const done = total.current - x.toThank.length
@@ -46,9 +46,13 @@ export default function Thanks() {
         buzz()
         await new Promise((r) => setTimeout(r, 700))
       }
-      if (sticker !== 'absent' && want !== !!me?.again.includes(p!.id)) await call('again', { person: p!.id, yes: want })
-      await call('thank', { id, person: p!.id, sticker })
-      setStamped(null)
+      try {
+        if (sticker !== 'absent' && want !== !!me?.again.includes(p!.id)) await call('again', { person: p!.id, yes: want })
+        await call('thank', { id, person: p!.id, sticker })
+      } finally {
+        // Comes off whether or not it saved, so a sticker that didn't go through never looks given.
+        setStamped(null)
+      }
     })
   return (
     <View style={[s.page, { backgroundColor: c.ground[x.dish], paddingTop: top + 12, paddingBottom: bottom + 18 }]}>
@@ -61,7 +65,7 @@ export default function Thanks() {
         )}
       </View>
       {p ? (
-        <>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingBottom: 12 }}>
           <View style={s.who}>
             <Stool size={150} color={p.color} />
             <Pic art={mascotArt[p.mascot]} size={118} style={{ position: 'absolute', top: 12 }} />
@@ -102,7 +106,7 @@ export default function Thanks() {
               if (await go(() => call('report', { id, person: p.id, why: `After the meal: ${why}` }))) (setOff(false), setWhy(''))
             }} />
           </Sheet>
-        </>
+        </ScrollView>
       ) : (
         <View style={s.done}>
           <Pic art={extra.party} size={120} />

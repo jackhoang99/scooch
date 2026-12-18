@@ -1,5 +1,5 @@
 import { router } from 'expo-router'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { dishes, pays, tableLangs } from '../shared/core'
@@ -8,6 +8,9 @@ import { areas, cities } from '../shared/places'
 import { buzz } from '../src/AskSheet'
 import { dismissMode, useKeyboardOpen } from '../src/keyboard'
 import { offerPush } from '../src/push'
+import { revive } from '../src/draft'
+import type { Draft } from '../src/draft'
+import { dropDraft, keepDraft, savedDraft } from '../src/drafts'
 import { dishArt } from '../src/art'
 import { ArrowLeftIcon, MinusIcon, PlusIcon } from '../src/icons'
 import { useData, useDo, useStore } from '../src/store'
@@ -30,30 +33,47 @@ const questions: Two[] = [
   ['Món tủ của bạn là gì?', 'What’s your signature dish?'], ['Dạo này bạn mê cái gì?', 'What are you into lately?'], ['Kể mình nghe một điều bất ngờ về bạn', 'Tell me something surprising about you'],
 ]
 
-/** Hosting builds a real table as you go: dish, then place, then stools. */
+/** Starting over draws the whole form afresh. */
 export default function New() {
+  const [round, setRound] = useState(0)
+  return <Form key={round} onRestart={() => (dropDraft(), setRound(round + 1))} />
+}
+
+/** Hosting builds a real table as you go: dish, then place, then stools. */
+function Form({ onRestart }: { onRestart: () => void }) {
   const { t, lang, me, call } = useStore()
   const { go, busy } = useDo()
   const { top, bottom } = useSafeAreaInsets()
   const typing = useKeyboardOpen()
   const { height } = useFrame()
-  const [step, setStep] = useState(0)
-  const [dish, setDish] = useState<Dish>('pho')
-  const [city, setCity] = useState(me!.city)
-  const [area, setArea] = useState('')
-  const [place, setPlace] = useState('')
-  const [address, setAddress] = useState('')
-  const [google, setGoogle] = useState<Found | null>(null)
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => new Date(Date.now() + i * DAY).setHours(0, 0, 0, 0)), [])
-  const [date, setDate] = useState(days[0])
-  const [hour, setHour] = useState<number | null>(null)
-  const [title, setTitle] = useState('')
-  const [seats, setSeats] = useState(4)
-  const [womenOnly, setWomenOnly] = useState(false)
-  const [pay, setPay] = useState<Pay>('each')
-  const [amount, setAmount] = useState('60')
-  const [question, setQuestion] = useState('')
-  const [talk, setTalk] = useState<TableLang>(me!.languages.includes('vi') ? 'vi' : 'en')
+  // Closed the form halfway last time? Carry on from there.
+  const [old] = useState(() => revive(savedDraft(), me!.id, days, Date.now()))
+  const [step, setStep] = useState(old?.step ?? 0)
+  const [dish, setDish] = useState<Dish>(old?.dish ?? 'pho')
+  const [city, setCity] = useState(old?.city ?? me!.city)
+  const [area, setArea] = useState(old?.area ?? '')
+  const [place, setPlace] = useState(old?.place ?? '')
+  const [address, setAddress] = useState(old?.address ?? '')
+  const [google, setGoogle] = useState<Found | null>(null)
+  const [date, setDate] = useState(old?.date ?? days[0])
+  const [hour, setHour] = useState<number | null>(old?.hour ?? null)
+  const [title, setTitle] = useState(old?.title ?? '')
+  const [seats, setSeats] = useState(old?.seats ?? 4)
+  const [womenOnly, setWomenOnly] = useState(me!.gender === 'woman' && !!old?.womenOnly)
+  const [pay, setPay] = useState<Pay>(old?.pay ?? 'each')
+  const [amount, setAmount] = useState(old?.amount ?? '60')
+  const [question, setQuestion] = useState(old?.question ?? '')
+  const [talk, setTalk] = useState<TableLang>(old?.talk ?? (me!.languages.includes('vi') ? 'vi' : 'en'))
+  // Kept as you go. A place from Google is left out, since its details aren't ours to store: it gets picked again.
+  const draft = JSON.stringify({
+    step, dish, city, area, place: google ? '' : place, address: google ? '' : address, date, hour, title, seats, womenOnly, pay, amount, question, talk,
+  } satisfies Draft)
+  const first = useRef(draft)
+  const opened = useRef(false)
+  useEffect(() => {
+    if (draft !== first.current && !opened.current) keepDraft(me!.id, JSON.parse(draft) as Draft)
+  }, [draft, me!.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const { data: here } = useData('tables', { city })
   const closed = here?.cityOpen === false
   // Scooch nights: Wednesday and Saturday dinners, Sunday lunch. Everyone looks there first.
@@ -83,6 +103,8 @@ export default function New() {
       id = (await call('host', { dish, title, city, area, place, address, at, seats, pay, amount: pay === 'treat' ? 0 : Math.round(thousand) * 1000, womenOnly, question, lang: talk, ...where })).id
     })
     if (!done) return
+    opened.current = true
+    dropDraft()
     buzz('success')
     router.replace(`/table/${id}`)
     offerPush('host')
@@ -97,7 +119,13 @@ export default function New() {
       <ScrollView key={step} keyboardShouldPersistTaps="handled" keyboardDismissMode={dismissMode} contentContainerStyle={s.in}>
         {step !== 1 && (
           <View style={{ alignItems: 'center' }}>
-            <TableArt size={Math.min(270, height * 0.3)} dish={dish} people={[me!]} seats={seats} />
+            <TableArt size={step === 3 ? Math.min(170, height * 0.19) : Math.min(270, height * 0.3)} dish={dish} people={[me!]} seats={seats} />
+          </View>
+        )}
+        {old && step === old.step && (
+          <View style={s.resume}>
+            <T style={{ flex: 1 }}>{t('Tiếp tục bàn bạn đang mở dở.', 'Picking up where you left off.')}</T>
+            <Btn tone="plain" label={t('Làm lại từ đầu', 'Start over')} disabled={busy} onPress={onRestart} style={{ minHeight: 44 }} />
           </View>
         )}
         <T kind="big">{heads[step]}</T>
@@ -107,7 +135,7 @@ export default function New() {
             {dishes.map((d) => (
               <Pressable key={d} onPress={() => setDish(d)} accessibilityRole="button" accessibilityState={{ selected: d === dish }} style={[s.dish, d === dish && { backgroundColor: c.ink }]}>
                 <Pic art={dishArt[d]} size={46} />
-                <T kind="small" color={d === dish ? c.white : c.ink} style={{ textAlign: 'center' }}>{t(...dishName[d])}</T>
+                <T kind="small" color={d === dish ? c.white : c.ink} style={{ textAlign: 'center', fontSize: 13, letterSpacing: -0.2 }}>{t(...dishName[d])}</T>
               </Pressable>
             ))}
           </View>
@@ -185,8 +213,9 @@ const s = sheet(() => ({
   dot: { flex: 1, height: 8, borderRadius: 4, backgroundColor: '#FFFFFF99' },
   in: { padding: 20, gap: 20 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
-  dish: { width: 80, minHeight: 92, borderRadius: 20, backgroundColor: c.white, alignItems: 'center', justifyContent: 'center', padding: 6, gap: 2 },
+  dish: { width: 80, minHeight: 92, borderRadius: 20, backgroundColor: c.white, alignItems: 'center', justifyContent: 'center', paddingVertical: 6, paddingHorizontal: 2, gap: 2 },
   bleed: { marginHorizontal: -20, flexGrow: 0 },
   strip: { paddingHorizontal: 20, gap: 8 },
+  resume: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.frost, borderRadius: 18, paddingLeft: 14, paddingVertical: 4 },
   count: { flexDirection: 'row', alignItems: 'center', gap: 10 },
 }))

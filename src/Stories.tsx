@@ -102,21 +102,22 @@ export function StoryViewer({ groups, start, urls, seen, onSeen, onClose, onMenu
   const group = open ? groups[at[0]] : undefined
   const x = group?.stories[at[1]]
 
-  const next = useCallback(() => {
-    setAt(([g, i]) => {
-      if (groups[g] && i + 1 < groups[g].stories.length) return [g, i + 1]
-      if (g + 1 < groups.length) return [g + 1, 0]
-      onClose()
-      return [g, i]
-    })
-  }, [groups, onClose])
+  const next = () => {
+    const [g, i] = at
+    if (groups[g] && i + 1 < groups[g].stories.length) setAt([g, i + 1])
+    else if (g + 1 < groups.length) setAt([g + 1, 0])
+    else onClose()
+  }
+  // The timer outlives a redraw, so it reaches the current `next` through this.
+  const onward = useRef(next)
+  onward.current = next
   const back = () => setAt(([g, i]) => (i > 0 ? [g, i - 1] : g > 0 ? [g - 1, groups[g - 1].stories.length - 1] : [g, 0]))
 
   const run = useCallback(
     (from: number) => {
-      Animated.timing(progress, { toValue: 1, duration: SHOW * (1 - from), easing: Easing.linear, useNativeDriver: false }).start(({ finished }) => finished && next())
+      Animated.timing(progress, { toValue: 1, duration: SHOW * (1 - from), easing: Easing.linear, useNativeDriver: false }).start(({ finished }) => finished && onward.current())
     },
-    [progress, next],
+    [progress],
   )
   useEffect(() => {
     if (!x) return
@@ -149,11 +150,11 @@ export function StoryViewer({ groups, start, urls, seen, onSeen, onClose, onMenu
       {group && x && (
         <View style={[s.screen, { paddingTop: top + 8, paddingBottom: bottom + 10 }]}>
           <View style={{ width: w, flex: 1, alignSelf: 'center' }}>
-            <Pressable onPressIn={pressIn} onPressOut={(e) => pressOut(e.nativeEvent.locationX)} style={s.stage} accessibilityLabel={x.caption || x.table.title}>
+            <Pressable onPressIn={pressIn} onPressOut={(e) => pressOut(e.nativeEvent.pageX)} style={s.stage} accessibilityLabel={x.caption || x.table.title}>
               {dish ? (
                 <View style={[StyleSheet.absoluteFill, s.center, { backgroundColor: c.ground[dish] }]}><Pic art={dishArt[dish]} size={w * 0.6} /></View>
               ) : (
-                <Image source={urls[x.photo] ? { uri: urls[x.photo] } : undefined} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} />
+                <Image source={urls[x.photo] ? { uri: urls[x.photo], cacheKey: x.photo } : undefined} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} />
               )}
               <View style={s.shadeTop} pointerEvents="none" />
               <View style={s.bars} pointerEvents="none">

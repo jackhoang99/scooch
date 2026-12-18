@@ -6,7 +6,7 @@ import { c, sheet } from './theme'
 import { T } from './ui'
 
 /** Something on the map: a place, a rough neighbourhood, or a person on their way. */
-export type Pin = Spot & { id: string; label: string; color?: string; onPress?: () => void }
+export type Pin = Spot & { id: string; label: string; /** Drawn as a number in a circle; the label is then only read out. */ count?: number; color?: string; onPress?: () => void }
 /** A circle saying "somewhere around here", for places that stay hidden. */
 export type Ring = Spot & { id: string; radius: number; color?: string }
 export type MapProps = { pins: Pin[]; rings?: Ring[]; center: Spot; height: number; showsMe?: boolean; label: string }
@@ -19,13 +19,20 @@ const provider = Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined
 const region = (center: Spot, all: Spot[]) => {
   const lats = [center.lat, ...all.map((p) => p.lat)]
   const lngs = [center.lng, ...all.map((p) => p.lng)]
-  const span = (xs: number[]) => Math.max(0.012, (Math.max(...xs) - Math.min(...xs)) * 1.6)
+  const span = (xs: number[]) => Math.max(0.012, (Math.max(...xs) - Math.min(...xs)) * 1.35)
   return {
     latitude: (Math.max(...lats) + Math.min(...lats)) / 2,
     longitude: (Math.max(...lngs) + Math.min(...lngs)) / 2,
     latitudeDelta: span(lats),
     longitudeDelta: span(lngs),
   }
+}
+
+/** The north-east and south-west corners around a ring, so the whole circle fits on the map. */
+const edges = (r: Ring): Spot[] => {
+  const lat = r.radius / 111_000
+  const lng = lat / Math.cos((r.lat * Math.PI) / 180)
+  return [{ lat: r.lat + lat, lng: r.lng + lng }, { lat: r.lat - lat, lng: r.lng - lng }]
 }
 
 export function Map({ pins, rings = [], center, height, showsMe, label }: MapProps) {
@@ -40,7 +47,7 @@ export function Map({ pins, rings = [], center, height, showsMe, label }: MapPro
       {ready && <MapView
         provider={provider}
         style={StyleSheet.absoluteFill}
-        initialRegion={region(center, [...pins, ...rings])}
+        initialRegion={region(center, [...pins, ...rings.flatMap(edges)])}
         showsUserLocation={showsMe}
         showsPointsOfInterests={false}
         toolbarEnabled={false}
@@ -50,10 +57,11 @@ export function Map({ pins, rings = [], center, height, showsMe, label }: MapPro
         {rings.map((r) => (
           <Circle key={r.id} center={{ latitude: r.lat, longitude: r.lng }} radius={r.radius} fillColor={(r.color ?? c.ink) + '33'} strokeColor={r.color ?? c.ink} strokeWidth={2} />
         ))}
+        {/* On iPhone a pin is drawn once, so a changed label needs a new pin. */}
         {pins.map((p) => (
-          <Marker key={p.id} coordinate={{ latitude: p.lat, longitude: p.lng }} onPress={p.onPress} accessibilityLabel={p.label} tracksViewChanges={Platform.OS === 'android'}>
-            <View style={[s.pin, { backgroundColor: p.color ?? c.ink }]}>
-              <T kind="bold" color={c.white} style={{ fontSize: 13, lineHeight: 17 }} numberOfLines={1}>{p.label}</T>
+          <Marker key={Platform.OS === 'ios' ? `${p.id}|${p.count ?? p.label}` : p.id} coordinate={{ latitude: p.lat, longitude: p.lng }} onPress={p.onPress} accessibilityLabel={p.label} tracksViewChanges={Platform.OS === 'android'}>
+            <View style={[s.pin, p.count !== undefined && s.count, { backgroundColor: p.color ?? c.ink }]}>
+              <T kind="bold" color={c.white} maxFontSizeMultiplier={1.1} style={{ fontSize: 13, lineHeight: 17 }} numberOfLines={1}>{p.count ?? p.label}</T>
             </View>
           </Marker>
         ))}
@@ -64,5 +72,6 @@ export function Map({ pins, rings = [], center, height, showsMe, label }: MapPro
 
 const s = sheet(() => ({
   box: { borderRadius: 22, overflow: 'hidden', backgroundColor: c.bone },
-  pin: { borderRadius: 12, paddingHorizontal: 9, paddingVertical: 4, maxWidth: 170, borderWidth: 2, borderColor: c.white },
+  pin: { borderRadius: 12, paddingHorizontal: 9, paddingVertical: 4, maxWidth: 220, borderWidth: 2, borderColor: c.white },
+  count: { minWidth: 34, height: 34, borderRadius: 17, paddingHorizontal: 6, paddingVertical: 0, alignItems: 'center', justifyContent: 'center' },
 }))

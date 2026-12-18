@@ -10,19 +10,23 @@ import { useData, useStore } from '../../src/store'
 import { c, sheet } from '../../src/theme'
 import { Glass, T } from '../../src/ui'
 import { useSharing } from '../../src/here'
-import { YoureIn } from '../../src/YoureIn'
+import { Awake } from '../../src/awake'
+import { Stage } from '../../src/stage'
 import { useReadMarks } from '../../src/unread'
 
 export default function TabsLayout() {
   // Keeps sending where you are to tables you share it with, whichever screen is open.
   useSharing()
   return (
-    <Tabs screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: c.paper } }} tabBar={(p) => <Bar {...p} />}>
-      <Tabs.Screen name="index" />
-      <Tabs.Screen name="explore" />
-      <Tabs.Screen name="plans" />
-      <Tabs.Screen name="you" />
-    </Tabs>
+    // The bar and location sharing keep up even while another page covers the tabs.
+    <Awake.Provider value>
+      <Tabs screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: c.paper } }} screenLayout={({ children, route }) => <Stage name={route.name}>{children}</Stage>} tabBar={(p) => <Bar {...p} />}>
+        <Tabs.Screen name="index" />
+        <Tabs.Screen name="explore" />
+        <Tabs.Screen name="plans" />
+        <Tabs.Screen name="you" />
+      </Tabs>
+    </Awake.Provider>
   )
 }
 
@@ -53,14 +57,12 @@ function Bar({ state }: Parameters<NonNullable<ComponentProps<typeof Tabs>['tabB
     return (
       <Pressable key={name} onPress={go} onLayout={name === 'index' ? (e) => setTabW(e.nativeEvent.layout.width) : undefined} accessibilityRole="tab" accessibilityState={{ selected: on }} style={s.tab}>
         <Pop when={on} big={1.2}><Icon size={25} color={on ? c.ink : c.soft} weight={on ? 'fill' : 'bold'} /></Pop>
-        <T kind="bold" color={on ? c.ink : c.soft} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontSize: lang === 'vi' ? 11 : 12, lineHeight: 16, letterSpacing: lang === 'vi' ? -0.2 : 0 }}>{t(vi, en)}</T>
+        <T kind="bold" color={on ? c.ink : c.soft} maxFontSizeMultiplier={1.05} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontSize: lang === 'vi' ? 11 : 12, lineHeight: 16, letterSpacing: lang === 'vi' ? -0.2 : 0 }}>{t(vi, en)}</T>
         {name === 'plans' && todo > 0 && <Pop when={todo} big={1.5} style={s.badge}><T kind="bold" color="#FFFFFF" style={{ fontSize: 11, lineHeight: 18 }}>{todo}</T></Pop>}
       </Pressable>
     )
   }
   return (
-    <>
-    <YoureIn mine={data?.mine} />
     <View style={[s.dock, { paddingBottom: Math.max(bottom - 6, 10) }]}>
       <Glass style={s.bar}>
         <View style={s.tabs}>
@@ -71,11 +73,10 @@ function Bar({ state }: Parameters<NonNullable<ComponentProps<typeof Tabs>['tabB
         </View>
         <Press onPress={() => (void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}), router.push('/new'))} accessibilityRole="button" depth={0.9} style={s.host}>
           <PlusIcon size={19} color={c.white} weight="bold" />
-          <T kind="bold" color={c.white} style={{ fontSize: 15 }}>{t('Mở bàn', 'Host')}</T>
+          <T kind="bold" color={c.white} maxFontSizeMultiplier={1.05} style={{ fontSize: 15 }}>{t('Mở bàn', 'Host')}</T>
         </Press>
       </Glass>
     </View>
-    </>
   )
 }
 

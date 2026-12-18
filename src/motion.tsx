@@ -1,8 +1,9 @@
-import { Children, useEffect, useMemo, useRef } from 'react'
+import { Children, useContext, useEffect, useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
-import { Pressable, Animated as RNAnimated, StyleSheet, View } from 'react-native'
+import { Platform, Pressable, Animated as RNAnimated, Easing as RNEasing, StyleSheet, View } from 'react-native'
 import type { PressableProps, StyleProp, ViewStyle } from 'react-native'
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withSpring, withTiming, withDelay, cancelAnimation } from 'react-native-reanimated'
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring, withTiming, withDelay } from 'react-native-reanimated'
+import { Awake } from './awake'
 import { c } from './theme'
 import { useFrame } from './frame'
 
@@ -75,41 +76,57 @@ export function Pop({ when, children, style, big = 1.35 }: { when: unknown; chil
   return <Animated.View style={[style, look]}>{children}</Animated.View>
 }
 
+/**
+ * A clock that runs 0 to 1 over and over. The phone's own animation system
+ * drives it, so it costs almost nothing and keeps going while the app is busy.
+ * It rests while its screen is hidden.
+ */
+export function useLoop(duration: number, on = true) {
+  const still = useReducedMotion()
+  const awake = useContext(Awake)
+  const t = useRef(new RNAnimated.Value(0)).current
+  const run = on && awake && !still
+  useEffect(() => {
+    if (!run) return
+    t.setValue(0)
+    const loop = RNAnimated.loop(RNAnimated.timing(t, { toValue: 1, duration, easing: RNEasing.linear, useNativeDriver: Platform.OS !== 'web' }))
+    loop.start()
+    return () => loop.stop()
+  }, [run, duration, t])
+  return { t, still }
+}
+
 /** A dot with a ring that keeps spreading out from it: something is happening right now. */
 export function Pulse({ color, size = 8 }: { color: string; size?: number }) {
-  const still = useReducedMotion()
-  const t = useSharedValue(0)
-  useEffect(() => {
-    if (!still) t.value = withRepeat(withTiming(1, { duration: 1600, easing: Easing.out(Easing.quad) }), -1)
-  }, [still, t])
-  const ring = useAnimatedStyle(() => ({ opacity: 0.55 * (1 - t.value), transform: [{ scale: 1 + t.value * 1.8 }] }))
+  const { t, still } = useLoop(1600)
+  const ring = { opacity: t.interpolate({ inputRange: [0, 1], outputRange: [0.55, 0] }), transform: [{ scale: t.interpolate({ inputRange: [0, 0.3, 0.6, 1], outputRange: [1, 1.92, 2.51, 2.8] }) }] }
   return (
     <View style={{ width: size, height: size }}>
-      {!still && <Animated.View style={[{ position: 'absolute', width: size, height: size, borderRadius: size / 2, backgroundColor: color }, ring]} />}
+      {!still && <RNAnimated.View style={[{ position: 'absolute', width: size, height: size, borderRadius: size / 2, backgroundColor: color }, ring]} />}
       <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color }} />
     </View>
   )
 }
 
+const beats = Array.from({ length: 17 }, (_, i) => i / 16)
+
 /**
  * A slow, endless bob and tilt, so the 3D pictures feel alive. Each picture
  * starts at its own point in the loop (from `seed`), so a screen full of them
- * never moves in step. A plain repeating animation, cheap on the UI thread.
+ * never moves in step.
  */
 export function Float({ seed = 0, size, children, style }: { seed?: number; size: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  const still = useReducedMotion()
-  const v = useSharedValue(0)
-  useEffect(() => {
-    if (still) return
-    const half = 1300 + (seed % 5) * 90
-    const ease = { duration: half, easing: Easing.inOut(Easing.sin) }
-    v.value = withDelay((seed * 211) % half, withRepeat(withSequence(withTiming(1, ease), withTiming(-1, ease)), -1))
-    return () => cancelAnimation(v)
-  }, [still, seed, v])
-  const look = useAnimatedStyle(() => ({
-    transform: [{ translateY: -v.value * size * 0.04 }, { rotate: `${v.value * 3}deg` }],
-  }))
-  return <Animated.View style={[style, look]}>{children}</Animated.View>
+  const { t, still } = useLoop(2600 + (seed % 5) * 180)
+  const look = useMemo(() => {
+    const wave = beats.map((b) => Math.sin(2 * Math.PI * (b + (seed * 0.23) % 1)))
+    return {
+      transform: [
+        { translateY: t.interpolate({ inputRange: beats, outputRange: wave.map((w) => -w * size * 0.04) }) },
+        { rotate: t.interpolate({ inputRange: beats, outputRange: wave.map((w) => `${w * 3}deg`) }) },
+      ],
+    }
+  }, [t, seed, size])
+  return <RNAnimated.View style={[style, !still && look]}>{children}</RNAnimated.View>
 }
 
 /** Each child rises in a beat after the one before. */

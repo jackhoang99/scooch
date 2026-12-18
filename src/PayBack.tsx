@@ -53,8 +53,9 @@ export function PayBack({ table: x }: { table: TableView }) {
           ? t(`${money(amount)}, quét bằng app ngân hàng nào cũng được.`, `${money(amount)}. Scan with any banking app.`)
           : t('Nhập phần của bạn khi quét: tổng hoá đơn chia cho cả bàn.', 'Enter your share when you scan: the bill divided by the table.')}
       </T>
-      <View style={{ alignItems: 'center', padding: 14, backgroundColor: c.white, borderRadius: 20, borderWidth: 2, borderColor: c.line }}>
-        <QRCode value={code} size={196} color={c.ink} backgroundColor={c.white} />
+      <View style={{ alignItems: 'center', padding: 14, backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 2, borderColor: c.line }}>
+        {/* Always dark on white: many banking apps can't read it the other way round. */}
+        <QRCode value={code} size={196} color="#101A3A" backgroundColor="#FFFFFF" />
       </View>
       <T kind="bold" style={{ textAlign: 'center' }}>{`${banks[to.bank][0]} · ${to.account}\n${to.holder}`}</T>
       <View style={{ flexDirection: 'row', gap: 10 }}>

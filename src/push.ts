@@ -4,7 +4,7 @@ import * as Device from 'expo-device'
 import * as Notifications from 'expo-notifications'
 import { router } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { Platform } from 'react-native'
+import { AppState, Linking, Platform } from 'react-native'
 import { isDemo, useStore } from './store'
 
 Notifications.setNotificationHandler({
@@ -68,6 +68,28 @@ export const turnOnPush = async (call: ReturnType<typeof useStore>['call'], lang
   } catch {
     return false
   }
+}
+
+/** Whether notifications are on, for Settings, checked again after a trip to the phone's own settings. Null where push can't work. */
+export function usePushSetting() {
+  const { call, lang } = useStore()
+  const [on, setOn] = useState<boolean | null>(null)
+  useEffect(() => {
+    if (!able()) return
+    const look = () => void Notifications.getPermissionsAsync().then((p) => setOn(p.status === 'granted')).catch(() => {})
+    look()
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && look())
+    return () => sub.remove()
+  }, [])
+  // The phone asks only once. After that, its settings are the only place to change it.
+  const change = async () => {
+    const { status, canAskAgain } = await Notifications.getPermissionsAsync()
+    if (status === 'granted' || !canAskAgain) return void (await Linking.openSettings())
+    await turnOnPush(call, lang)
+    // What the phone says, even if signing up for them has to wait for a connection.
+    setOn((await Notifications.getPermissionsAsync()).status === 'granted')
+  }
+  return { on, change: () => void change().catch(() => {}) }
 }
 
 export type PushWhy = 'ask' | 'host' | 'follow'

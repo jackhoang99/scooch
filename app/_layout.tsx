@@ -14,7 +14,9 @@ import { FRAME, framed } from '../src/frame'
 import { SchemeProvider, useScheme } from '../src/scheme'
 import { StoreProvider, useStore } from '../src/store'
 import { c } from '../src/theme'
-import { Trouble } from '../src/ui'
+import { Stage } from '../src/stage'
+import { Stuck, Trouble } from '../src/ui'
+import { YoureIn } from '../src/YoureIn'
 import { takeWelcome } from '../src/welcome'
 
 void SplashScreen.preventAutoHideAsync()
@@ -55,16 +57,19 @@ function Bar() {
 }
 
 function Screens() {
-  const { me } = useStore()
+  const { me, lost } = useStore()
+  const { scheme } = useScheme()
   usePush()
   // Right after someone signs up, once: what notifications and the rest are for, then the phone's own questions.
   const id = me?.id
   useEffect(() => {
     if (id && takeWelcome()) setTimeout(() => router.push('/allow'), 400)
   }, [id])
+  // Signed in, but no connection and nothing saved: not the same as someone new.
+  if (lost) return <Stuck problem="offline" />
   return (
     <>
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.paper } }}>
+    <Stack screenOptions={{ headerShown: false, statusBarStyle: scheme === 'dark' ? 'light' : 'dark', contentStyle: { backgroundColor: c.paper } }} screenLayout={({ children, route }) => <Stage name={route.name}>{children}</Stage>}>
       <Stack.Protected guard={!me}>
         <Stack.Screen name="hello" />
       </Stack.Protected>
@@ -84,6 +89,7 @@ function Screens() {
       </Stack.Protected>
     </Stack>
     {me && <PushAsk />}
+    {me && <YoureIn />}
     </>
   )
 }

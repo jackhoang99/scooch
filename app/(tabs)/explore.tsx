@@ -10,7 +10,8 @@ import { CameraIcon } from '../../src/icons'
 import { usePhotoUrls } from '../../src/photos'
 import { useData, useDo, usePull, useStore } from '../../src/store'
 import { c, sheet } from '../../src/theme'
-import { Btn, Chip, Chips, Field, Pic, Sheet, T } from '../../src/ui'
+import { Bone } from '../../src/motion'
+import { Brow, Btn, Chip, Chips, Field, Pic, Sheet, Stuck, T } from '../../src/ui'
 import { ago, when } from '../../src/when'
 import { reactionEmoji } from '../../src/words'
 import { StoryRow, StoryViewer, groupStories, useSeen } from '../../src/Stories'
@@ -21,7 +22,7 @@ import { useFrame } from '../../src/frame'
 export default function Explore() {
   const { me, t, lang } = useStore()
   const { top } = useSafeAreaInsets()
-  const { data } = useData('stories', { city: me!.city })
+  const { data, problem } = useData('stories', { city: me!.city })
   const urls = usePhotoUrls(data?.map((x) => x.photo) ?? [])
   const [menu, setMenu] = useState<StoryView | null>(null)
   const [posting, setPosting] = useState(false)
@@ -42,6 +43,9 @@ export default function Explore() {
       <FlatList
         data={data ?? []}
         keyExtractor={(x) => x.id}
+        initialNumToRender={2}
+        maxToRenderPerBatch={3}
+        windowSize={5}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={c.ink} progressViewOffset={top} />}
         contentContainerStyle={{ paddingTop: top + 12, paddingHorizontal: 12, paddingBottom: 24, gap: 16, flexGrow: 1 }}
         ListHeaderComponent={
@@ -64,7 +68,7 @@ export default function Explore() {
         }
         renderItem={({ item }) => <Story story={item} url={urls[item.photo]} onMenu={() => setMenu(item)} />}
         ListEmptyComponent={
-          <View style={s.empty}>
+          !data ? (problem ? <Stuck problem={problem} /> : <View style={{ gap: 16 }}><Bone style={{ height: 420 }} /><Bone style={{ height: 420 }} /></View>) : <View style={s.empty}>
             <Pic art={extra.party} size={96} />
             <T kind="title" style={{ textAlign: 'center' }}>{t('Chưa có ảnh nào tuần này', 'No photos this week yet')}</T>
             <T color={c.soft} style={{ textAlign: 'center' }}>{t('Ăn xong một bàn, bạn sẽ đăng được ảnh ở đây.', 'After a meal, you can post a photo of it here.')}</T>
@@ -72,6 +76,7 @@ export default function Explore() {
           </View>
         }
       />
+      <Brow />
       <StoryViewer
         key={watching ?? 'shut'}
         groups={watching === null ? live : groups.map((g) => ({ ...g, stories: g.stories.map((x) => data?.find((y) => y.id === x.id) ?? x) }))}
@@ -86,7 +91,11 @@ export default function Explore() {
       <Sheet open={posting} onClose={() => setPosting(false)}>
         <T kind="title">{postable.length ? t('Ảnh của bữa nào?', 'Which meal?') : t('Ảnh là của những bữa ăn chung', 'Photos come from shared meals')}</T>
         {postable.length ? (
-          postable.map((x) => <Btn key={x.id} tone="white" label={`${x.title} · ${when(x.at, lang)}`} onPress={() => (setPosting(false), router.push(`/post/${x.id}`))} />)
+          postable.map((x) => <Btn key={x.id} tone="white" label={`${x.title} · ${when(x.at, lang)}`} onPress={() => {
+            setPosting(false)
+            // Let this sheet slide away first: iPhones won't open a page over one that's closing.
+            setTimeout(() => router.push(`/post/${x.id}`), 400)
+          }} />)
         ) : (
           <>
             <T color={c.soft}>{t('Ở đây chỉ có ảnh thật từ những bàn đã ăn, nên ai cũng biết người đăng đã ngồi đó. Từ lúc bắt đầu tới một ngày sau bữa ăn, bạn đăng được một ảnh.', 'Everything here is a real photo from a table that happened, so everyone knows the poster was there. You can post one, from the start of a meal until a day after.')}</T>
@@ -130,7 +139,7 @@ function Story({ story: x, url, onMenu }: { story: StoryView; url?: string; onMe
         {dish ? (
           <View style={[s.photo, { width: w, height: w * 1.1, backgroundColor: c.ground[dish] }]}><Pic art={dishArt[dish]} size={w * 0.55} /></View>
         ) : (
-          <Image source={url ? { uri: url } : undefined} style={[s.photo, { width: w, height: w * 1.25, backgroundColor: c.line }]} contentFit="cover" transition={150} />
+          <Image source={url ? { uri: url, cacheKey: x.photo } : undefined} style={[s.photo, { width: w, height: w * 1.25, backgroundColor: c.line }]} contentFit="cover" transition={150} />
         )}
       </Pressable>
       <View style={s.reacts}>

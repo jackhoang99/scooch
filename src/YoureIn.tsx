@@ -5,10 +5,11 @@ import { useEffect, useRef, useState } from 'react'
 import { Animated, Modal, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { TableView } from '../shared/core'
+import { useClear } from './up'
 import { extra, mascotArt } from './art'
 import { XIcon } from './icons'
 import { Confetti } from './motion'
-import { useStore } from './store'
+import { useData, useStore } from './store'
 import { TableArt } from './TableArt'
 import { c, sheet } from './theme'
 import { Btn, Pic, Round, T } from './ui'
@@ -16,12 +17,17 @@ import { when } from './when'
 import { useFrame } from './frame'
 
 /** Notices the moment a waiting stool becomes yours, wherever you are in the app, and makes a moment of it. */
-export function YoureIn({ mine }: { mine?: TableView[] }) {
+export function YoureIn() {
   const { t, lang, me } = useStore()
+  const { data } = useData('tables', { city: me?.city ?? 'Sài Gòn' })
+  const mine = data?.mine
+  // iPhones won't show this over an open sheet, so it waits until there's room.
+  const clear = useClear()
   const { top, bottom } = useSafeAreaInsets()
   const { width, height } = useFrame()
   const waiting = useRef<string[]>([])
-  const [got, setGot] = useState<TableView | null>(null)
+  const [won, setGot] = useState<TableView | null>(null)
+  const got = clear ? won : null
   const pop = useRef(new Animated.Value(0)).current
   const bob = useRef(new Animated.Value(0)).current
 
@@ -31,12 +37,12 @@ export function YoureIn({ mine }: { mine?: TableView[] }) {
     waiting.current = mine.filter((x) => x.mine === 'waiting').map((x) => x.id)
     if (!now) return
     setGot(now)
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
-    play('match')
   }, [mine])
 
   useEffect(() => {
     if (!got) return
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {})
+    play('match')
     pop.setValue(0)
     Animated.spring(pop, { toValue: 1, friction: 5, tension: 70, useNativeDriver: true }).start()
     const loop = Animated.loop(

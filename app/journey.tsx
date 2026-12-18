@@ -11,7 +11,7 @@ import { Map } from '../src/Map'
 import { Passport } from '../src/Passport'
 import { useStore } from '../src/store'
 import { c, sheet } from '../src/theme'
-import { Btn, Pic, Round, Sheet, T } from '../src/ui'
+import { Brow, Btn, Pic, Round, Sheet, T } from '../src/ui'
 import { day } from '../src/when'
 import { dishName, plural } from '../src/words'
 
@@ -138,6 +138,7 @@ export default function Journey() {
         <Passport passport={me.passport} />
         {h.length > 0 && <Btn label={t('Khoe hành trình', 'Share my journey')} onPress={share} />}
       </ScrollView>
+      <Brow />
 
       <Sheet open={!!open} onClose={() => setOpen(null)}>
         {open && (open.secret && open.level === 0 ? (

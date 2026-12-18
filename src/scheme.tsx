@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { createContext, useContext, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { useColorScheme } from 'react-native'
+import { Appearance, Platform, useColorScheme } from 'react-native'
 import { applyScheme } from './theme'
 import type { Scheme } from './theme'
 
@@ -27,6 +27,10 @@ export function SchemeProvider({ children }: { children: ReactNode }) {
       .finally(() => setReady(true))
   }, [])
   const scheme: Scheme = look === 'system' ? (phone === 'dark' ? 'dark' : 'light') : look
+  // The phone's own pieces (the glass tab bar, the clock, the keyboard, the map) follow the choice too.
+  useEffect(() => {
+    if (ready && Platform.OS !== 'web') Appearance.setColorScheme(look === 'system' ? 'unspecified' : look)
+  }, [look, ready])
   // Set before any child draws, so the very first frame already has the right colours.
   applyScheme(scheme)
   const setLook = (l: Look) => {

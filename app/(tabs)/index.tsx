@@ -1,14 +1,14 @@
 import { router } from 'expo-router'
-import { useRef, useState } from 'react'
-import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native'
+import { useDeferredValue, useEffect, useRef, useState } from 'react'
+import { FlatList, Keyboard, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import type { TableView } from '../../shared/core'
+import type { Me, TableView } from '../../shared/core'
 import { areaMiddle, cityMiddle, cities } from '../../shared/places'
 import { AskSheet } from '../../src/AskSheet'
 import { extra, mascotArt } from '../../src/art'
 import { Deck } from '../../src/Deck'
 import type { DeckHandle } from '../../src/Deck'
-import { distanceTo, findMe, howFar, jitter, useHere } from '../../src/here'
+import { distanceTo, findMe, howFar, useHere } from '../../src/here'
 import { ArrowCounterClockwiseIcon, CardsIcon, CaretDownIcon, MagnifyingGlassIcon, InfoIcon, ListBulletsIcon, MapPinIcon, MapTrifoldIcon, PlusIcon, XIcon } from '../../src/icons'
 import { Map } from '../../src/Map'
 import { Appear, Bone, Pulse, Rise } from '../../src/motion'
@@ -16,9 +16,9 @@ import { useData, usePull, useStore } from '../../src/store'
 import { TableArt } from '../../src/TableArt'
 import { Save } from '../../src/Save'
 import { useSaved } from '../../src/saved'
-import { matches } from '../../src/search'
+import { byArea, matches } from '../../src/search'
 import { c, sheet, body } from '../../src/theme'
-import { Btn, Chip, Chips, Glass, Pic, Round, Sheet, T } from '../../src/ui'
+import { Btn, Chip, Chips, Glass, Input, Pic, Round, Sheet, Stuck, T } from '../../src/ui'
 import { gen, money, when } from '../../src/when'
 import { dishName, payName, plural } from '../../src/words'
 import { useFrame } from '../../src/frame'
@@ -27,6 +27,7 @@ import { useFrame } from '../../src/frame'
 const ACTIONS = 92
 const filters = {
   following: ['Đang theo dõi', 'Following', (x: TableView) => x.followed || x.friends.length > 0],
+  likes: ['Món mình thích', 'Food I like', (x: TableView, me: Me) => me.foods.includes(x.dish)],
   today: ['Hôm nay', 'Today', (x: TableView) => new Date(x.at).toDateString() === new Date().toDateString()],
   weekend: ['Cuối tuần', 'This weekend', (x: TableView) => {
     // The coming Saturday and Sunday, or today and tomorrow when it already is the weekend.
@@ -47,10 +48,14 @@ export default function Discover() {
   const { top } = useSafeAreaInsets()
   const { width } = useFrame()
   const [city, setCity] = useState(me!.city)
+  // Moving to another city in your profile moves this screen too.
+  useEffect(() => setCity(me!.city), [me!.city]) // eslint-disable-line react-hooks/exhaustive-deps
   const [picking, setPicking] = useState(false)
   const [on, setOn] = useState<Filter[]>([])
   const [asking, setAsking] = useState<string | null>(null)
   const [height, setHeight] = useState(0)
+  // The district whose tables are listed, after tapping its pin.
+  const [district, setDistrict] = useState<string | null>(null)
   const [near, setNear] = useState(false)
   const [mode, setMode] = useState<'cards' | 'list' | 'map'>('cards')
   const mapped = mode === 'map'
@@ -59,16 +64,19 @@ export default function Discover() {
   const [seen, setSeen] = useState<string[]>([])
   const deck = useRef<DeckHandle>(null)
   const here = useHere()
-  const { data } = useData('tables', { city })
+  const { data, problem } = useData('tables', { city })
   const { isSaved } = useSaved()
   const [searching, setSearching] = useState(false)
   const [query, setQuery] = useState('')
   const [savedOnly, setSavedOnly] = useState(false)
+  // The list follows a beat behind, so typing stays quick however many tables there are.
+  const looking = useDeferredValue(query)
   const narrowed = on.length > 0 || savedOnly || query.trim() !== ''
   const clear = () => (setOn([]), setSavedOnly(false), setQuery(''), setSearching(false))
-  const filtered = data?.open.filter((x) => on.every((f) => filters[f][2](x)) && (!savedOnly || isSaved(x.id)) && matches(x, query))
+  const filtered = data?.open.filter((x) => on.every((f) => filters[f][2](x, me!)) && (!savedOnly || isSaved(x.id)) && matches(x, looking))
   // Nearest first, by neighbourhood: the real place stays hidden until you have a seat.
   const shown = near && here && filtered ? [...filtered].sort((a, b) => (distanceTo(here, a) ?? Infinity) - (distanceTo(here, b) ?? Infinity)) : filtered
+  const inDistrict = district ? (shown ?? []).filter((x) => x.area === district) : []
   const nearMe = async () => {
     if (near) return setNear(false)
     if (await findMe(true)) setNear(true)
@@ -101,7 +109,7 @@ export default function Discover() {
         <Pressable onPress={() => setPicking(true)} accessibilityRole="button" accessibilityLabel={t(`Thành phố: ${city}. Đổi`, `City: ${city}. Change`)} style={s.city}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
             <MapPinIcon size={20} color={c.ink} weight="fill" />
-            <T kind="title" style={{ fontSize: 22, lineHeight: 31 }}>{city}</T>
+            <T kind="title" numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1} style={{ fontSize: 22, lineHeight: 31, flexShrink: 1 }}>{city}</T>
             <CaretDownIcon size={16} color={c.ink} weight="bold" />
           </View>
           {data && data.cityOpen && data.tonight.tables > 0 && (
@@ -127,7 +135,7 @@ export default function Discover() {
       {searching && (
         <Appear rise={-8} style={s.find}>
           <MagnifyingGlassIcon size={18} color={c.soft} weight="bold" />
-          <TextInput
+          <Input
             autoFocus
             value={query}
             onChangeText={setQuery}
@@ -144,15 +152,16 @@ export default function Discover() {
           )}
         </Appear>
       )}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={s.bar}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={s.bar} keyboardShouldPersistTaps="handled">
         <Chip label={t('Gần tôi', 'Near me')} on={near && !!here} onPress={nearMe} />
         {(savedOnly || data?.open.some((x) => isSaved(x.id))) && <Chip label={t('Đã lưu', 'Saved')} on={savedOnly} onPress={() => setSavedOnly(!savedOnly)} />}
         {(Object.keys(filters) as Filter[])
-          .filter((f) => (f !== 'women' || me!.gender === 'woman') && (f !== 'following' || me!.following.length > 0 || me!.friends.length > 0))
+          .filter((f) => (f !== 'women' || me!.gender === 'woman') && (f !== 'following' || me!.following.length > 0 || me!.friends.length > 0) && (f !== 'likes' || me!.foods.length > 0))
           .map((f) => <Chip key={f} label={t(filters[f][0], filters[f][1])} on={on.includes(f)} onPress={() => setOn(on.includes(f) ? on.filter((x) => x !== f) : [...on, f])} />)}
       </ScrollView>
       <View style={{ flex: 1 }} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
-        {!data && height > 0 && <Bone style={{ height: card, marginHorizontal: 12, borderRadius: 34 }} />}
+        {!data && problem && <Stuck problem={problem} />}
+        {!data && !problem && height > 0 && <Bone style={{ height: card, marginHorizontal: 12, borderRadius: 34 }} />}
         {data && !data.cityOpen && (
           <View style={s.empty}>
             <Pic art={extra.bell} size={96} />
@@ -169,20 +178,26 @@ export default function Discover() {
               showsMe={!!here}
               label={t(`Bản đồ các bàn ở ${city}`, `Map of tables in ${city}`)}
               rings={[...new Set(shown.map((x) => x.area))].filter((a) => areaMiddle[a]).map((a) => ({ id: a, ...areaMiddle[a], radius: 700 }))}
-              pins={shown.map((x) => ({
-                id: x.id,
-                ...jitter(x.id, areaMiddle[x.area] ?? cityMiddle[city]),
-                label: `${t(...dishName[x.dish]).split(',')[0]} · ${when(x.at, lang)}`,
-                onPress: () => router.push(`/table/${x.id}`),
+              // One pin per district with how many tables are there, so busy districts stay readable.
+              pins={byArea(shown).map(({ area, list }) => ({
+                id: area,
+                ...(areaMiddle[area] ?? cityMiddle[city]),
+                count: list.length,
+                label: `${area}: ${t(`${list.length} bàn`, plural(list.length, 'table'))}`,
+                onPress: () => (list.length === 1 ? router.push(`/table/${list[0].id}`) : setDistrict(area)),
               }))}
             />
-            <T kind="small" color={c.soft} style={{ textAlign: 'center' }}>{t('Ghim nằm trong khu, không phải chỗ thật. Có ghế rồi mới thấy quán.', 'Pins show the district, not the place. You see the place once you have a seat.')}</T>
+            <T kind="small" color={c.soft} style={{ textAlign: 'center' }}>{t('Chạm vào số để xem các bàn trong khu đó.', 'Tap a number to see that district’s tables.')}</T>
           </Appear>
         )}
         {height > 0 && shown && data?.cityOpen && mode === 'list' && (
           <FlatList
             data={shown}
             keyExtractor={(x) => x.id}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            initialNumToRender={5}
+            windowSize={5}
             contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 16, gap: 10, flexGrow: 1 }}
             refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={c.ink} />}
             renderItem={({ item, index }) => <Rise i={index}><Line table={item} far={distanceTo(here, item)} /></Rise>}
@@ -242,6 +257,11 @@ export default function Discover() {
         )}
       </View>
       <AskSheet table={shown?.find((x) => x.id === asking) ?? null} onClose={closeAsk} />
+      <Sheet open={inDistrict.length > 0} onClose={() => setDistrict(null)}>
+        <T kind="title">{t(`${inDistrict.length} bàn ở ${district}`, `${plural(inDistrict.length, 'table')} in ${district}`)}</T>
+        {/* The sheet slides away before the table opens: iPhones won't do both at once. */}
+        {inDistrict.map((x) => <Line key={x.id} table={x} far={null} onOpen={() => (setDistrict(null), setTimeout(() => router.push(`/table/${x.id}`), 400))} />)}
+      </Sheet>
       <Sheet open={picking} onClose={() => setPicking(false)}>
         <T kind="title">{t('Ăn ở đâu hôm nay?', 'Where are you eating?')}</T>
         <Chips>{cities.map((c) => <Chip key={c} label={c} on={c === city} onPress={() => (setCity(c), setPicking(false))} />)}</Chips>
@@ -329,13 +349,13 @@ function Act({ label, size, tint, disabled, onPress, children }: { label: string
   )
 }
 /** One table per row, to compare at a glance: when, what, how much and how many stools are left. */
-function Line({ table: x, far }: { table: TableView; far: number | null }) {
+function Line({ table: x, far, onOpen }: { table: TableView; far: number | null; onOpen?: () => void }) {
   const { t, lang } = useStore()
   const free = x.seats - x.people.length
   return (
     // Like the cards: the row opens the table from behind, so the save button isn't a button inside a button.
     <View style={[s.line, { backgroundColor: c.ground[x.dish] }]}>
-      <Pressable onPress={() => router.push(`/table/${x.id}`)} accessibilityRole="button" accessibilityLabel={`${x.title}. ${when(x.at, lang)}. ${x.area}`} style={({ pressed }) => [StyleSheet.absoluteFill, { borderRadius: 24 }, pressed && { backgroundColor: '#FFFFFF33' }]} />
+      <Pressable onPress={onOpen ?? (() => (Keyboard.dismiss(), router.push(`/table/${x.id}`)))} accessibilityRole="button" accessibilityLabel={`${x.title}. ${when(x.at, lang)}. ${x.area}`} style={({ pressed }) => [StyleSheet.absoluteFill, { borderRadius: 24 }, pressed && { backgroundColor: '#FFFFFF33' }]} />
       <View pointerEvents="none"><TableArt size={92} dish={x.dish} people={x.people} seats={x.seats} /></View>
       <View pointerEvents="none" style={{ flex: 1, gap: 3 }}>
         <T kind="bold" style={{ fontSize: 13.5, lineHeight: 18 }}>{[when(x.at, lang), x.area, far !== null ? howFar(far, true) : null].filter(Boolean).join(' · ')}</T>
@@ -353,7 +373,7 @@ function Line({ table: x, far }: { table: TableView; far: number | null }) {
   )
 }
 const Mini = ({ text }: { text: string }) => <View style={s.mini}><T kind="bold" style={{ fontSize: 12.5, lineHeight: 17 }}>{text}</T></View>
-const Tag = ({ text }: { text: string }) => <View style={s.tag}><T kind="bold" color={c.white} style={{ fontSize: 14, lineHeight: 20 }}>{text}</T></View>
+const Tag = ({ text }: { text: string }) => <View style={s.tag}><T kind="bold" color={c.white} maxFontSizeMultiplier={1.15} style={{ fontSize: 14, lineHeight: 20 }}>{text}</T></View>
 
 const s = sheet(() => ({
   head: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingBottom: 8 },

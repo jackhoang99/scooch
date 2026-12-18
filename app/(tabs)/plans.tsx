@@ -10,16 +10,16 @@ import { useReadMarks } from '../../src/unread'
 import { Loading, Rise } from '../../src/motion'
 import { TableArt } from '../../src/TableArt'
 import { c, sheet } from '../../src/theme'
-import { Btn, Label, Pic, T } from '../../src/ui'
+import { Brow, Btn, Label, Pic, Stuck, T } from '../../src/ui'
 import { when } from '../../src/when'
 
 export default function Plans() {
   const { t, me } = useStore()
   const { top } = useSafeAreaInsets()
-  const { data } = useData('tables', { city: me!.city })
+  const { data, problem } = useData('tables', { city: me!.city })
   const { pulling, pull } = usePull()
   const { isSaved } = useSaved()
-  if (!data) return <Loading top={top} />
+  if (!data) return problem ? <Stuck problem={problem} /> : <Loading top={top} />
   // Saved tables you haven't asked at yet, still taking people.
   const saved = data.open.filter((x) => x.mine === 'none' && isSaved(x.id) && x.at > Date.now())
   const ahead = data.mine.filter((x) => !x.over)
@@ -32,6 +32,7 @@ export default function Plans() {
     [t('Đã ăn', 'Eaten'), data.mine.filter((x) => x.over).reverse()],
   ] as const
   return (
+    <View style={{ flex: 1 }}>
     <ScrollView contentContainerStyle={{ padding: 18, paddingTop: top + 12, gap: 14, flexGrow: 1 }} refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={c.ink} />}>
       <T kind="big">{t('Kèo của bạn', 'Your plans')}</T>
       {going[0] && <Rise><NextUp table={going[0]} /></Rise>}
@@ -65,6 +66,8 @@ export default function Plans() {
         </View>
       )}
     </ScrollView>
+    <Brow />
+    </View>
   )
 }
 
@@ -82,8 +85,10 @@ function NextUp({ table: x }: { table: TableView }) {
   const sure = !!me && (x.mine === 'host' || x.confirmed.includes(me.id))
   const { unread } = useReadMarks()
   const fresh = unread(x, me?.id)
+  // Someone waiting for an answer comes first: that's what the red number on the tab is about.
+  const asks = x.asks.length
   return (
-    <Pressable onPress={() => router.push(x.chat ? `/chat/${x.id}` : `/table/${x.id}`)} accessibilityRole="button" style={({ pressed }) => [s.next, { backgroundColor: c.ground[x.dish] }, pressed && { transform: [{ scale: 0.98 }] }]}>
+    <Pressable onPress={() => router.push(x.chat && !asks ? `/chat/${x.id}` : `/table/${x.id}`)} accessibilityRole="button" style={({ pressed }) => [s.next, { backgroundColor: c.ground[x.dish] }, pressed && { transform: [{ scale: 0.98 }] }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <View style={s.chip}><T kind="bold" color={c.white} style={{ fontSize: 13, lineHeight: 18 }}>{t('Kèo kế tiếp', 'Next up')}</T></View>
         {!sure && <View style={[s.chip, { backgroundColor: c.white }]}><T kind="bold" style={{ fontSize: 13, lineHeight: 18 }}>{t('Chưa chốt kèo', 'Not confirmed yet')}</T></View>}
@@ -98,8 +103,8 @@ function NextUp({ table: x }: { table: TableView }) {
         <TableArt size={128} dish={x.dish} people={x.people} seats={x.seats} />
       </View>
       <View style={s.go}>
-        <T kind="bold" color={c.white}>{x.chat ? (fresh ? t('Có tin nhắn mới', 'New messages') : t('Vào nhóm chat', 'Open the chat')) : t('Xem bàn', 'See the table')}</T>
-        {fresh && <View style={s.dot} />}
+        <T kind="bold" color={c.white}>{asks ? t(`${asks} người xin ngồi ké`, asks === 1 ? '1 person wants a seat' : `${asks} people want a seat`) : x.chat ? (fresh ? t('Có tin nhắn mới', 'New messages') : t('Vào nhóm chat', 'Open the chat')) : t('Xem bàn', 'See the table')}</T>
+        {(fresh || asks > 0) && <View style={s.dot} />}
       </View>
     </Pressable>
   )

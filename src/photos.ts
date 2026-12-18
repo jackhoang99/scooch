@@ -1,13 +1,20 @@
 import * as ImageManipulator from 'expo-image-manipulator'
 import { SaveFormat } from 'expo-image-manipulator'
 import * as ImagePicker from 'expo-image-picker'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { Alert, Linking } from 'react-native'
 import { supabase } from './supabase'
 
 /** Take or choose one photo, made small enough to load fast on a phone network. */
-export async function pickPhoto(from: 'camera' | 'library') {
-  const ask = from === 'camera' ? ImagePicker.requestCameraPermissionsAsync : ImagePicker.requestMediaLibraryPermissionsAsync
-  if (!(await ask()).granted) return null
+export async function pickPhoto(from: 'camera' | 'library', t: (vi: string, en: string) => string) {
+  // Choosing from the library needs no permission: the phone's own picker hands over just the one photo.
+  if (from === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
+    Alert.alert(t('Scooch chưa được dùng máy ảnh', 'Scooch can’t use the camera'), t('Bật trong Cài đặt, hoặc chọn ảnh từ thư viện.', 'Turn it on in Settings, or pick a photo from your library.'), [
+      { text: t('Để sau', 'Not now'), style: 'cancel' },
+      { text: t('Mở Cài đặt', 'Open Settings'), onPress: () => void Linking.openSettings().catch(() => {}) },
+    ])
+    return null
+  }
   const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], allowsEditing: true, aspect: [4, 5], quality: 1 }
   const got = await (from === 'camera' ? ImagePicker.launchCameraAsync(options) : ImagePicker.launchImageLibraryAsync(options))
   if (got.canceled || !got.assets[0]) return null
@@ -29,14 +36,19 @@ export async function uploadPhoto(uri: string, person: string) {
 /** Short-lived links to photos this person may see. */
 export function usePhotoUrls(paths: string[]) {
   const [urls, setUrls] = useState<Record<string, string>>({})
+  // When each link was made. They work for an hour, so only missing or old ones are asked for again.
+  const made = useRef<Record<string, number>>({})
   const key = paths.join('|')
   useEffect(() => {
     const need = key ? key.split('|').filter((p) => !p.startsWith('dish:')) : []
     if (!supabase) return setUrls(Object.fromEntries(need.map((p) => [p, p])))
-    if (!need.length) return
+    const due = need.filter((p) => !(Date.now() - (made.current[p] ?? 0) < 50 * 60_000))
+    if (!due.length) return
     let on = true
-    void supabase.storage.from('stories').createSignedUrls(need, 3600).then(({ data }) => {
-      if (on && data) setUrls((old) => ({ ...old, ...Object.fromEntries(data.flatMap((d) => (d.signedUrl && d.path ? [[d.path, d.signedUrl]] : []))) }))
+    void supabase.storage.from('stories').createSignedUrls(due, 3600).then(({ data }) => {
+      if (!on || !data) return
+      for (const d of data) if (d.signedUrl && d.path) made.current[d.path] = Date.now()
+      setUrls((old) => ({ ...old, ...Object.fromEntries(data.flatMap((d) => (d.signedUrl && d.path ? [[d.path, d.signedUrl]] : []))) }))
     })
     return () => void (on = false)
   }, [key])

@@ -7,13 +7,14 @@ import { mascotArt } from '../../src/art'
 import { CircleHalfIcon, SpeakerHighIcon, EyeIcon, FlagIcon, GlobeIcon, HeartIcon, ProhibitIcon, QrCodeIcon, ShieldCheckIcon, SignOutIcon, TrashIcon, TrophyIcon, BellRingingIcon } from '../../src/icons'
 import { Passport } from '../../src/Passport'
 import { PersonCard, showUp } from '../../src/PersonCard'
+import { usePushSetting } from '../../src/push'
 import { useSounds } from '../../src/sound'
 import { useScheme } from '../../src/scheme'
 import type { Look } from '../../src/scheme'
 import { Strength } from '../../src/Strength'
 import { isDemo, useDo, useStore } from '../../src/store'
 import { c, sheet } from '../../src/theme'
-import { Btn, Group, Label, Pic, Row, Sheet, T } from '../../src/ui'
+import { Brow, Btn, Group, Label, Pic, Row, Sheet, T } from '../../src/ui'
 import { day, gen } from '../../src/when'
 import { milestone, plural } from '../../src/words'
 
@@ -25,6 +26,7 @@ export default function You() {
   const [preview, setPreview] = useState(false)
   const { look, setLook } = useScheme()
   const sounds = useSounds()
+  const push = usePushSetting()
   if (!me) return null
   const rate = showUp(me)
   const title = milestone(me.meals)
@@ -37,6 +39,7 @@ export default function You() {
     <View style={[s.mini, { backgroundColor: c.stool[p.color] }]}><Pic art={mascotArt[p.mascot]} size={30} /></View>
   )
   return (
+    <View style={{ flex: 1 }}>
     <ScrollView contentContainerStyle={{ padding: 16, paddingTop: top + 16, paddingBottom: 32, gap: 22 }}>
       {me.standing !== 'ok' && (
         <View style={s.warn}>
@@ -143,6 +146,7 @@ export default function You() {
             </View>
           }
         />
+        {push.on !== null && <Row icon={<BellRingingIcon size={20} color={c.ink} weight="bold" />} label={t('Thông báo', 'Notifications')} value={push.on ? t('Bật', 'On') : t('Tắt', 'Off')} onPress={push.change} />}
         <Row icon={<ShieldCheckIcon size={20} color={c.ink} weight="bold" />} label={t('Quy tắc, riêng tư và trợ giúp', 'Rules, privacy and help')} onPress={() => router.push('/terms')} />
         {me.admin && <Row icon={<FlagIcon size={20} color={c.ink} weight="bold" />} label={t('Báo cáo cần xem', 'Reports to review')} onPress={() => router.push('/reports')} />}
       </Group>
@@ -170,6 +174,8 @@ export default function You() {
         <Btn tone="white" label={t('Giữ lại', 'Keep it')} onPress={() => setSure(false)} />
       </Sheet>
     </ScrollView>
+    <Brow />
+    </View>
   )
 }
 
