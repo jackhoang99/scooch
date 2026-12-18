@@ -2,8 +2,8 @@ import { router } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { dishes, pays, tableLangs } from '../shared/core'
-import type { Dish, Pay, TableLang } from '../shared/core'
+import { dishes, pays, tableLangs, vibes } from '../shared/core'
+import type { Dish, Pay, TableLang, Vibe } from '../shared/core'
 import { areas, cities } from '../shared/places'
 import { buzz } from '../src/AskSheet'
 import { dismissMode, useKeepInView, useKeyboardOpen } from '../src/keyboard'
@@ -21,7 +21,8 @@ import { Tint } from '../src/motion'
 import { c, sheet } from '../src/theme'
 import { Btn, Chip, Chips, Field, Pic, Round, T } from '../src/ui'
 import { clockTime, day, money } from '../src/when'
-import { dishName, payName, payNote, tableLangName } from '../src/words'
+import { dishName, payName, payNote, tableLangName, vibeName, vibeNote } from '../src/words'
+import { vibeLook } from '../src/vibes'
 import type { Two } from '../src/words'
 import { useFrame } from '../src/frame'
 
@@ -67,9 +68,10 @@ function Form({ onRestart }: { onRestart: () => void }) {
   const [amount, setAmount] = useState(old?.amount ?? '60')
   const [question, setQuestion] = useState(old?.question ?? '')
   const [talk, setTalk] = useState<TableLang>(old?.talk ?? (me!.languages.includes('vi') ? 'vi' : 'en'))
+  const [vibe, setVibe] = useState<Vibe | null>(old?.vibe ?? null)
   // Kept as you go. A place from Google is left out, since its details aren't ours to store: it gets picked again.
   const draft = JSON.stringify({
-    step, dish, city, area, place: google ? '' : place, address: google ? '' : address, date, hour, title, seats, womenOnly, pay, amount, question, talk,
+    step, dish, city, area, place: google ? '' : place, address: google ? '' : address, date, hour, title, seats, womenOnly, pay, amount, question, talk, vibe,
   } satisfies Draft)
   const first = useRef(draft)
   const opened = useRef(false)
@@ -102,7 +104,7 @@ function Form({ onRestart }: { onRestart: () => void }) {
     const done = await go(async () => {
       // Only a Google place the host didn't rename keeps its id and coordinates.
       const where = google && google.name.slice(0, 60) === place ? { placeId: google.placeId, lat: google.lat, lng: google.lng } : {}
-      id = (await call('host', { dish, title, city, area, place, address, at, seats, pay, amount: pay === 'treat' ? 0 : Math.round(thousand) * 1000, womenOnly, question, lang: talk, ...where })).id
+      id = (await call('host', { dish, title, city, area, place, address, at, seats, pay, amount: pay === 'treat' ? 0 : Math.round(thousand) * 1000, womenOnly, question, lang: talk, vibe, ...where })).id
     })
     if (!done) return
     opened.current = true
@@ -186,6 +188,11 @@ function Form({ onRestart }: { onRestart: () => void }) {
             <View style={{ gap: 8 }}>
               <T kind="bold">{t('Bàn nói tiếng gì?', 'What will the table speak?')}</T>
               <Chips>{tableLangs.map((l) => <Chip key={l} label={t(...tableLangName[l])} on={l === talk} onPress={() => setTalk(l)} />)}</Chips>
+            </View>
+            <View style={{ gap: 8 }}>
+              <T kind="bold">{t('Không khí của bàn', 'The table’s vibe')}</T>
+              <Chips>{vibes.map((v) => <Chip key={v} label={`${vibeLook[v].emoji} ${t(...vibeName[v])}`} on={v === vibe} onPress={() => setVibe(v === vibe ? null : v)} style={v === vibe ? { backgroundColor: vibeLook[v].color } : undefined} />)}</Chips>
+              <T kind="small" color={c.soft}>{vibe ? t(...vibeNote[vibe]) : t('Không bắt buộc. Giúp mọi người biết bàn có hợp với mình không.', 'Optional. Helps people know if the table is for them.')}</T>
             </View>
             {me!.gender === 'woman' && <Chips><Chip label={t('Chỉ dành cho nữ', 'Women only')} on={womenOnly} onPress={() => setWomenOnly(!womenOnly)} /></Chips>}
           </>

@@ -1,4 +1,4 @@
-import type { Diet, Dish, Language, Pay, Problem, Reaction, Sign, Sticker, TableLang } from '../shared/core'
+import type { CancelReason, Diet, Dish, GuestNote, HostNote, Language, Pay, Problem, Reaction, Sign, Sticker, TableLang, Vibe } from '../shared/core'
 
 export type Lang = 'vi' | 'en'
 /** Both languages sit side by side in the code, so neither gets forgotten. */
@@ -34,12 +34,16 @@ export const problemText: Record<Problem | 'offline' | 'location', Two> = {
   gone: ['Bàn này không còn nữa.', 'This table is no longer here.'],
   full: ['Bàn vừa kín chỗ mất rồi.', 'The table just filled up.'],
   past: ['Giờ này đã qua hoặc sát quá. Chọn giờ muộn hơn nhé.', 'That time has passed or is too soon. Pick a later one.'],
-  clash: ['Trùng giờ với một bữa khác đã hẹn.', 'That clashes with another meal already planned.'],
+  clash: ['Hai bữa phải cách nhau ít nhất 4 tiếng.', 'Meals need to be at least 4 hours apart from your other plans.'],
+  'day-full': ['Mỗi ngày tối đa 2 bữa thôi. Chọn ngày khác nhé.', 'Two meals a day is the limit. Pick another day.'],
+  taken: ['Đã có người dùng cái này rồi. Chọn cái khác nhé.', 'Someone already has that. Pick another one.'],
+  'wrong-code': ['Mã chưa đúng. Xem lại email nhé.', 'That code isn’t right. Check the email again.'],
+  'code-expired': ['Mã đã hết hạn. Gửi mã mới nhé.', 'That code ran out. Send a new one.'],
   'not-yours': ['Chỉ người trong bàn mới làm được việc này.', 'Only people at the table can do that.'],
   'too-fast': ['Từ từ thôi, thử lại sau vài giây.', 'Easy there. Try again in a few seconds.'],
   'too-many': ['Mỗi người mở tối đa 5 bàn cùng lúc.', 'You can have up to 5 tables open at once.'],
   banned: ['Tài khoản này đã bị khoá vì vi phạm quy tắc của Scooch.', 'This account was closed for breaking Scooch’s rules.'],
-  paused: ['Bạn đang tạm nghỉ vì bùng kèo. Hết hạn thì xin ghế lại được nhé.', 'You’re on a break for missed meals. You can ask for seats again when it ends.'],
+  paused: ['Bạn đang tạm nghỉ vì huỷ sát giờ hoặc bùng kèo. Hết hạn thì xin ghế lại được nhé.', 'You’re on a short break after a late cancel or a missed meal. You can join tables again when it ends.'],
   'agree-first': ['Đồng ý với quy tắc của Scooch trước nhé.', 'Agree to Scooch’s rules first.'],
   'not-open': ['Scooch chưa mở ở thành phố này. Sắp rồi!', 'Scooch isn’t open in this city yet. Soon!'],
   offline: ['Chưa kết nối được. Kiểm tra mạng rồi thử lại.', 'Can’t connect. Check your internet and try again.'],
@@ -128,3 +132,30 @@ export const milestone = (meals: number) => [...milestones].reverse().find(([n])
 
 /** "1 meal", "3 meals": English needs the s, Vietnamese doesn't. */
 export const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`
+
+/** A table's vibe: its name and what to expect. */
+export const vibeName: Record<Vibe, Two> = {
+  chill: ['Thư giãn', 'Chill'], deep: ['Tâm sự', 'Deep talk'], romantic: ['Lãng mạn', 'Romantic'],
+  lively: ['Sôi động', 'Lively'], quiet: ['Nhẹ nhàng', 'Quiet'], foodie: ['Mê ăn', 'Foodie'],
+}
+export const vibeNote: Record<Vibe, Two> = {
+  chill: ['Không áp lực, ăn rồi nói chuyện linh tinh', 'No pressure, good food and easy chat'],
+  deep: ['Câu hỏi thật, chuyện thật, nghe nhiều hơn nói', 'Real questions, real stories, more listening'],
+  romantic: ['Cho người độc thân muốn gặp ai đó đặc biệt', 'For singles hoping to meet someone special'],
+  lively: ['Đông vui, cười nhiều, có khi lai rai', 'Loud, fun, lots of laughing, maybe a round'],
+  quiet: ['Chỗ yên tĩnh, ít người, hợp người hướng nội', 'A calm spot, fewer people, introvert friendly'],
+  foodie: ['Đến vì món ăn, gọi thử nhiều món', 'Here for the food: order lots and share'],
+}
+/** Private feedback notes after a meal. The first few are kind; the rest help someone get better. */
+export const noteName: Record<HostNote | GuestNote, Two> = {
+  welcoming: ['Đón tiếp chu đáo', 'Made us welcome'], 'great-place': ['Chọn quán ngon', 'Great place'], 'kept-it-going': ['Giữ chuyện vui', 'Kept it going'],
+  'well-organised': ['Sắp xếp gọn', 'Well organised'], 'started-late': ['Bắt đầu trễ', 'Started late'], 'hard-to-find': ['Khó tìm chỗ', 'Hard to find'], 'too-loud': ['Quán ồn quá', 'Too loud to talk'],
+  friendly: ['Thân thiện', 'Friendly'], 'good-listener': ['Biết lắng nghe', 'Good listener'], fun: ['Vui tính', 'Fun'], 'on-time': ['Đúng giờ', 'On time'],
+  'came-late': ['Đến trễ', 'Came late'], 'on-phone': ['Hay xem điện thoại', 'On their phone'], 'talked-over': ['Hay nói chen', 'Talked over others'],
+}
+/** Notes that are about getting better, shown softly. */
+export const softNotes = new Set<string>(['started-late', 'hard-to-find', 'too-loud', 'came-late', 'on-phone', 'talked-over'])
+export const reasonName: Record<CancelReason, Two> = {
+  sick: ['Mình bị ốm', 'I’m unwell'], emergency: ['Có việc gấp', 'Something urgent came up'], 'place-closed': ['Quán đóng cửa', 'The place is closed'],
+  'too-few': ['Chưa đủ người', 'Not enough people'], 'plans-changed': ['Kế hoạch thay đổi', 'My plans changed'], other: ['Lý do khác', 'Something else'],
+}

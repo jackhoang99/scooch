@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Scooch</title></head>
+<!-- The sign-in code Supabase Auth sends. Kept plain on purpose, like Google's and Slack's code emails:
+     no images, no colours, no animation, so Gmail files it in the main inbox, not Promotions.
+     The full Scooch design is for the welcome email (supabase/functions/email/mail.ts). -->
+<body style="margin:0;padding:24px 16px;background:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#101A3A">
+<div style="max-width:480px;margin:0 auto">
+  <p style="font-size:20px;font-weight:800;margin:0 0 24px">Scooch</p>
+  <p style="font-size:16px;line-height:24px;margin:0 0 8px">Mã đăng nhập Scooch của bạn là:</p>
+  <p style="font-size:32px;font-weight:700;letter-spacing:6px;margin:0 0 16px;font-family:'SF Mono',Menlo,Consolas,monospace">{{ .Token }}</p>
+  <p style="font-size:15px;line-height:22px;margin:0 0 20px;color:#51597A">Mã hết hạn sau 1 giờ. Đừng đưa mã này cho ai. Nếu bạn không yêu cầu, cứ bỏ qua thư này.</p>
+  <p style="font-size:15px;line-height:22px;margin:0 0 20px;color:#51597A">Your Scooch sign-in code is {{ .Token }}. It runs out in 1 hour. Never share it. If you didn’t ask for it, just ignore this email.</p>
+  <p style="font-size:13px;line-height:20px;margin:0;color:#8A90A8">Đội Scooch · joinscooch.com</p>
+</div>
+</body></html>

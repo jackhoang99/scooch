@@ -7,16 +7,18 @@ import Animated from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { TableView } from '../../shared/core'
 import { extra } from '../../src/art'
-import { useData, usePull, useStore } from '../../src/store'
+import { useData, useDo, usePull, useStore } from '../../src/store'
 import { useSaved } from '../../src/saved'
 import { useReadMarks } from '../../src/unread'
-import { Loading, Rise } from '../../src/motion'
+import { Loading, Pulse, Rise } from '../../src/motion'
+import { backToLive, useLive } from '../../src/liveMode'
 import { TableArt } from '../../src/TableArt'
 import { Head, useScrolled } from '../../src/Head'
 import { useTop } from '../../src/top'
 import { c, sheet } from '../../src/theme'
 import { Btn, Label, Pic, Stuck, T } from '../../src/ui'
 import { when } from '../../src/when'
+import { reasonName } from '../../src/words'
 
 export default function Plans() {
   const { t, me } = useStore()
@@ -30,11 +32,12 @@ export default function Plans() {
   // Saved tables you haven't asked at yet, still taking people.
   const saved = data.open.filter((x) => x.mine === 'none' && isSaved(x.id) && x.at > Date.now())
   const ahead = data.mine.filter((x) => !x.over)
-  const going = ahead.filter((x) => x.mine !== 'waiting' && x.mine !== 'standby').sort((a, b) => a.at - b.at)
+  const going = ahead.filter((x) => x.mine !== 'waiting' && x.mine !== 'standby' && x.mine !== 'expired').sort((a, b) => a.at - b.at)
   const groups = [
     [t('Sau đó', 'After that'), going.slice(1)],
     [t('Đang chờ chủ bàn', 'Waiting for the host'), ahead.filter((x) => x.mine === 'waiting')],
     [t('Trong hàng chờ', 'On the waitlist'), ahead.filter((x) => x.mine === 'standby')],
+    [t('Yêu cầu đã hết hạn', 'Requests that ran out'), ahead.filter((x) => x.mine === 'expired')],
     [t('Đã lưu', 'Saved'), saved],
     [t('Đã ăn', 'Eaten'), data.mine.filter((x) => x.over).reverse()],
   ] as const
@@ -42,6 +45,7 @@ export default function Plans() {
     <View style={{ flex: 1 }}>
     <Animated.ScrollView ref={list} onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={{ padding: 18, paddingTop: top + 12, gap: 14, flexGrow: 1 }} refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={c.ink} />}>
       <T kind="big">{t('Kèo của bạn', 'Your plans')}</T>
+      {(me?.notices?.length ?? 0) > 0 && <Rise><CalledOff /></Rise>}
       {going[0] && <Rise><NextUp table={going[0]} /></Rise>}
       {!going[0] && (data.mine.length > 0 || saved.length > 0) && (
         <Rise style={s.nothing}>
@@ -81,6 +85,9 @@ export default function Plans() {
 /** The next meal, big, counting down: half the fun is looking forward to it. */
 function NextUp({ table: x }: { table: TableView }) {
   const { t, lang, me } = useStore()
+  // This meal is happening now: the button takes you back to the live table.
+  const { table: live } = useLive()
+  const isLive = live?.id === x.id
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 30_000)
@@ -112,8 +119,9 @@ function NextUp({ table: x }: { table: TableView }) {
         <TableArt size={128} dish={x.dish} people={x.people} seats={x.seats} />
       </View>
       </Pressable>
-      <Pressable onPress={() => router.push(x.chat && !asks ? `/chat/${x.id}` : `/table/${x.id}`)} accessibilityRole="button" style={({ pressed }) => [s.go, pressed && { opacity: 0.85 }]}>
-        <T kind="bold" color={c.white}>{asks ? t(`${asks} người xin ngồi ké`, asks === 1 ? '1 person wants a seat' : `${asks} people want a seat`) : x.chat ? (fresh ? t('Có tin nhắn mới', 'New messages') : t('Vào nhóm chat', 'Open the chat')) : t('Xem bàn', 'See the table')}</T>
+      <Pressable onPress={() => (isLive ? (backToLive(), router.navigate('/')) : router.push(x.chat && !asks ? `/chat/${x.id}` : `/table/${x.id}`))} accessibilityRole="button" style={({ pressed }) => [s.go, pressed && { opacity: 0.85 }]}>
+        {isLive && <Pulse color="#E8412F" size={7} />}
+        <T kind="bold" color={c.white}>{isLive ? t('Vào bàn đang diễn ra', 'Go to your live table') : asks ? t(`${asks} người xin ngồi ké`, asks === 1 ? '1 person wants a seat' : `${asks} people want a seat`) : x.chat ? (fresh ? t('Có tin nhắn mới', 'New messages') : t('Vào nhóm chat', 'Open the chat')) : t('Xem bàn', 'See the table')}</T>
         {(fresh || asks > 0) && <View style={s.dot} />}
       </Pressable>
     </View>
@@ -147,7 +155,31 @@ function Row({ table: x }: { table: TableView }) {
   )
 }
 
+/** Tables a host called off under you, with their reason, until you've read them. */
+function CalledOff() {
+  const { t, me, call, lang } = useStore()
+  const { go, busy } = useDo()
+  return (
+    <View style={s.off}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Pic art={extra.sleep} size={48} />
+        <T kind="title" style={{ flex: 1, fontSize: 18, lineHeight: 25 }}>{t('Có bàn bị huỷ', 'A table was called off')}</T>
+      </View>
+      {me!.notices.map((n) => (
+        <View key={n.id} style={{ gap: 2 }}>
+          <T kind="bold">{n.title} · {when(n.at, lang)}</T>
+          <T color={c.soft}>{t(`${n.host}: ${reasonName[n.reason][0].toLowerCase()}`, `${n.host}: ${reasonName[n.reason][1].toLowerCase()}`)}{n.note ? ` · “${n.note}”` : ''}</T>
+        </View>
+      ))}
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Btn label={t('Tìm bàn khác', 'Find another table')} style={{ flex: 1, minHeight: 46 }} onPress={() => (void go(() => call('seen')), router.navigate('/'))} />
+        <Btn tone="white" label={t('Đã hiểu', 'Got it')} disabled={busy} style={{ minHeight: 46 }} onPress={() => go(() => call('seen'))} />
+      </View>
+    </View>
+  )
+}
 const s = sheet(() => ({
+  off: { backgroundColor: c.white, borderRadius: 26, padding: 16, gap: 10, borderWidth: 2, borderColor: '#F3C9C2' },
   next: { borderRadius: 30, padding: 18, gap: 10 },
   chip: { backgroundColor: c.ink, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4 },
   go: { backgroundColor: c.ink, borderRadius: 16, minHeight: 48, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 },

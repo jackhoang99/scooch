@@ -14,6 +14,7 @@ import { useStore } from '../src/store'
 import { Head, useScrolled } from '../src/Head'
 import { c, sheet } from '../src/theme'
 import { Btn, Pic, Round, Sheet, T } from '../src/ui'
+import { DistrictBadge, DistrictBadges, districtStory, districtTiers } from '../src/DistrictBadges'
 import { day } from '../src/when'
 import { dishName, plural } from '../src/words'
 
@@ -26,6 +27,7 @@ export default function Journey() {
   const { top, bottom } = useSafeAreaInsets()
   const { y, onScroll } = useScrolled()
   const [open, setOpen] = useState<Badge | null>(null)
+  const [district, setDistrict] = useState<string | null>(null)
   const all = useMemo(
     () => (me ? badges({ city: me.city, passport: me.passport, stickers: me.stickers, friends: me.friends.length, absent: me.absent, lateCancels: me.lateCancels }) : []),
     [me],
@@ -117,6 +119,15 @@ export default function Journey() {
 
         <View style={s.card}>
           <View style={[s.line, { justifyContent: 'space-between' }]}>
+            <T kind="title" style={{ fontSize: 20, lineHeight: 30 }}>{t('Khu của bạn', 'Your districts')}</T>
+            <T kind="bold" color={c.soft}>{`${Object.keys(districtTiers(h)).length}/${(areas[me.city] as readonly string[]).length}`}</T>
+          </View>
+          <T kind="small" color={c.soft}>{t('Mỗi khu một huy hiệu riêng. Ăn 1, 3, 5 bữa ở đó để lên đồng, bạc, vàng.', 'Each district has its own badge. Eat there 1, 3 and 5 times for bronze, silver and gold.')}</T>
+          <DistrictBadges city={me.city} history={h} onOpen={setDistrict} />
+        </View>
+
+        <View style={s.card}>
+          <View style={[s.line, { justifyContent: 'space-between' }]}>
             <T kind="title" style={{ fontSize: 20, lineHeight: 30 }}>{t('Huy hiệu', 'Badges')}</T>
             <T kind="bold" color={c.soft}>{`${earned}/${all.length}`}</T>
           </View>
@@ -143,6 +154,19 @@ export default function Journey() {
       </Animated.ScrollView>
       <Head y={y} title={t('Hành trình của bạn', 'Your journey')} from={110} />
 
+      <Sheet open={!!district} onClose={() => setDistrict(null)}>
+        {district && (() => {
+          const d = districtStory(district, h, t)
+          return (
+            <View style={{ alignItems: 'center', gap: 10 }}>
+              <DistrictBadge area={district} tier={districtTiers(h)[district]?.tier ?? 0} size={130} />
+              <T kind="title" style={{ textAlign: 'center' }}>{d.title}</T>
+              {d.landmark ? <T kind="bold" color={c.soft}>{d.landmark}</T> : null}
+              <T style={{ textAlign: 'center' }}>{d.line}</T>
+            </View>
+          )
+        })()}
+      </Sheet>
       <Sheet open={!!open} onClose={() => setOpen(null)}>
         {open && (open.secret && open.level === 0 ? (
           <>

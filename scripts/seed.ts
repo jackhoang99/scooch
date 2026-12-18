@@ -7,6 +7,8 @@
  *   node --env-file=.env scripts/seed.ts           add the test people and tables
  *   node --env-file=.env scripts/seed.ts --remove  take every one of them out again (do this before launch)
  *   node --env-file=.env scripts/seed.ts --dry     try it all, then roll back and leave nothing behind
+ *   node --env-file=.env scripts/seed.ts --posts   add more Explore posts (hashtags, @mentions, likes, replies) by the test people already there
+ *                                                  (add --dry to try it and roll back)
  *
  * (Not npm scripts: package.json scripts count towards the app's native fingerprint.)
  *
@@ -75,6 +77,69 @@ const moreMemories: typeof memories = [
   ['xien', 'Xiên que vỉa hè', 'Street skewers', ['dat', 'tam', 'yen'], 'Ngồi ghế nhựa, ăn xiên, kể chuyện đi phượt', 'Plastic stools, skewers and road-trip stories'],
   ['chay', 'Lần đầu ăn chay', 'First time vegetarian', ['yen', 'tam', 'quynh'], 'Không ngờ đồ chay ngon vậy', 'Didn’t expect vegetarian food to be this good'],
 ]
+
+/** Extra Explore posts: [dish, table title, district, people (host first), caption, replies as [who, text]]. */
+type MorePost = [dish: string, title: string, area: string, who: string[], caption: string, replies: [string, string][]]
+const morePosts: MorePost[] = [
+  ['pho', 'Phở bò 6 giờ sáng', 'Bến Thành', ['huy', 'linh', 'khoa'], 'Dậy sớm vì tô phở này là đáng 🥹 nước dùng ngọt thanh #phởbò #ănsáng #saigon', [['linh', 'Lần sau rủ mình nữa nha @huy'], ['khoa', 'Quán này đỉnh thật']]],
+  ['banhmi', 'Bánh mì và tập nói tiếng Anh', 'Tân Định', ['son', 'ngan', 'tu'], 'Vừa ăn bánh mì vừa luyện speaking, @ngan nói hay xỉu #bánhmì #englishclub', [['ngan', 'Hehe cảm ơn @son 🫶'], ['tu', 'Tuần sau mình mang thêm bạn nhé']]],
+  ['oc', 'Ốc đêm Chợ Lớn', 'Chợ Lớn', ['duy', 'maichi', 'tam', 'kiet'], 'Ốc hương xào bơ tỏi là chân ái. Cả bàn gọi thêm 3 dĩa #ốc #ănđêm #chợlớn', [['maichi', 'Ốc len xào dừa mới là số 1!'], ['kiet', 'Đi lại liền'], ['tam', '@duy chỉ quán chuẩn ghê']]],
+  ['caphe', 'Cà phê làm việc', 'Thảo Điền', ['thao', 'quynh'], 'Hai đứa ngồi làm việc 3 tiếng, nói chuyện được 5 phút 😂 #càphê #cowork #thảođiền', [['quynh', 'Năng suất nhất tuần luôn']]],
+  ['lau', 'Lẩu nấm chay', 'Phú Nhuận', ['yen', 'lan', 'tam'], 'Lẩu nấm thanh mà ngọt, ai bảo đồ chay nhạt đâu #lẩu #chay #phúnhuận', [['lan', 'Nước chấm tương là bí quyết'], ['tam', 'Tháng sau làm thêm bàn nha @yen']]],
+  ['comtam', 'Cơm tấm trưa thứ hai', 'Bình Thạnh', ['minh', 'vy', 'phuc'], 'Thứ hai đỡ buồn nhờ sườn nướng than #cơmtấm #ăntrưa #saigon', [['vy', 'Sườn to bằng mặt 😭']]],
+  ['trasua', 'Trà sữa và board game', 'Phú Mỹ Hưng', ['an', 'trang', 'kiet', 'nhi'], 'Chơi Ma Sói tới 11 giờ đêm, @trang là sói mà cả bàn không ai đoán ra #trasữa #boardgame', [['trang', 'Diễn sâu mà 😎'], ['nhi', 'Lần sau phải lật mặt bạn'], ['kiet', 'Tuần này chơi tiếp không?']]],
+  ['banhxeo', 'Bánh xèo miền Trung', 'Gò Vấp', ['son', 'maichi', 'hoa'], 'Bánh xèo giòn rụm, cuốn với rau rừng y như ở quê #bánhxèo #miềntrung', [['hoa', 'Nhớ nhà ghê'], ['maichi', '@son quê Quảng Ngãi mà làm tour ẩm thực luôn đi']]],
+  ['nuong', 'Đồ nướng và nhạc indie', 'Bình Thạnh', ['long', 'dat', 'khoa'], 'Nướng, nghe Vũ, kể chuyện tình cũ. Combo hoàn hảo #đồnướng #indie #saigon', [['dat', 'Playlist của @long chuẩn quá'], ['khoa', 'Gửi playlist đi bạn ơi']]],
+  ['che', 'Chè và chuyện crush', 'Tân Định', ['baoanh', 'vy', 'quynh'], 'Ba ly chè, ba câu chuyện crush, không ai có kết có hậu 🥲 #chè #tâmsự', [['vy', 'Có hậu mà, chỉ là chưa tới thôi'], ['quynh', 'Kể tiếp phần 2 đi @baoanh']]],
+  ['haisan', 'Hải sản cuối tuần', 'Thủ Đức', ['phuc', 'long', 'an', 'hoa'], 'Ghẹ rang me với tôm nướng muối ớt, no tới tối luôn #hảisản #cuốituần', [['an', 'Đáng từng đồng'], ['long', 'Lần sau thêm sò điệp nha']]],
+  ['xien', 'Xiên que vỉa hè', 'Bình Thạnh', ['dat', 'tam', 'yen'], 'Ghế nhựa, xiên que, gió đêm. Sài Gòn là đây #xiênque #vỉahè #ănđêm', [['yen', 'Xiên phô mai là nhất']]],
+  ['bundau', 'Bún đậu và chuyện nghỉ việc', 'Tân Định', ['linh', 'huy', 'ngan'], 'Bàn này có 2 người vừa nghỉ việc và 1 người sắp nghỉ 😅 #búnđậu #đổinghề', [['huy', 'Mình là người sắp nghỉ 🙋'], ['ngan', 'Cố lên @huy!']]],
+  ['chay', 'Ăn chay lần đầu', 'Bến Thành', ['ngan', 'khoa', 'lan'], 'Lần đầu ăn chay mà thấy nhẹ bụng ghê, sẽ quay lại #chay #lầnđầu', [['khoa', 'Món nấm kho tiêu ngon nhất']]],
+  ['pho', 'Phở khuya cho cú đêm', 'Bến Thành', ['dat', 'trang'], '1 giờ sáng, tô phở nóng và một người lạ nói chuyện hợp ghê #phởbò #ănđêm', [['trang', 'Cú đêm gặp cú đêm 🦉']]],
+  ['banhmi', 'Chạy bộ rồi bánh mì', 'Thảo Điền', ['nhi', 'hoa', 'an'], 'Chạy 5km xong ăn 2 ổ bánh mì, coi như hoà 😂 #bánhmì #chạybộ #thảođiền', [['hoa', 'Hoà là thắng rồi'], ['an', '@nhi mai chạy tiếp không?']]],
+]
+
+/** Adds the extra posts above, by the test people already in the database. */
+async function morePostsOnly() {
+  const { rows } = await db.query(`select p.id, p.username from public.profiles p join auth.users u on u.id = p.id where u.${TAG}`)
+  for (const r of rows) ids[r.username] = r.id
+  if (!rows.length) throw new Error('No test people yet. Run the seed without --posts first.')
+  await db.query('begin')
+  let posts = 0
+  let replies = 0
+  for (const [i, [dish, title, area, who, caption, said]] of morePosts.entries()) {
+    if (who.some((w) => !ids[w])) { problems.push(`post ${i}: someone isn't there`); continue }
+    const spot = demoPlace(demoPlaceId(dish as never, area, 200 + i), dish as never, area, 'vi')
+    // Hosted far ahead and a day apart (so nobody is busy or over two a day), filled, then moved back in time.
+    const made = await as(who[0], 'host', {
+      dish, title, city: 'Sài Gòn', area, place: spot.name, address: spot.address, at: Date.now() + (8 + i) * 24 * HOUR,
+      seats: Math.max(2, who.length), pay: 'split', amount: 80_000, womenOnly: false, question: 'Hôm nay bạn thế nào?', lang: 'vi',
+    })
+    if (!made?.id) continue
+    for (const guest of who.slice(1)) if (await asked(guest, made.id)) await as(who[0], 'decide', { id: made.id, person: ids[guest], yes: true })
+    // From two hours to five days ago, so they stay in Explore for a while.
+    const ago = (2 + i * 7) * HOUR
+    await db.query('update public.meals set at = $2 where id = $1', [made.id, new Date(Date.now() - ago - 2 * HOUR)])
+    const { rows: st } = await db.query(
+      `insert into public.stories (meal, author, photo, caption, at) values ($1, $2, $3, $4, $5) returning id`,
+      [made.id, ids[who[0]], `dish:${dish}`, caption, new Date(Date.now() - ago)],
+    )
+    posts++
+    const fans = [...new Set([...who.slice(1), ...people.map((p) => p[0]).filter((_, j) => (i + j) % 3 === 0)])].filter((f) => ids[f] && f !== who[0])
+    for (const [j, fan] of fans.entries())
+      await db.query(`insert into public.story_reactions (story, person, reaction) values ($1, $2, $3) on conflict do nothing`, [st[0].id, ids[fan], j % 3 ? ['yum', 'fire', 'lol', 'clap'][j % 4] : 'love'])
+    // Replies go through the app's own rule, so @mentions work the same way.
+    for (const [who2, text] of said) {
+      const named = [...text.matchAll(/@([a-z0-9._]+)/g)].map((m) => ids[m[1]]).filter(Boolean)
+      if (await as(who2, 'reply', { story: st[0].id, text, mentions: named })) replies++
+    }
+  }
+  const dry = process.argv.includes('--dry')
+  await db.query(dry ? 'rollback' : 'commit')
+  if (dry) console.log('Dry run: everything below was tried, then rolled back.')
+  console.log(`Added ${posts} posts and ${replies} replies.`)
+  if (problems.length) console.log(`Skipped ${problems.length}:\n  ` + problems.slice(0, 20).join('\n  '))
+}
 
 async function remove() {
   const { rows } = await db.query(`select count(*)::int n from auth.users where ${TAG}`)
@@ -171,7 +236,7 @@ async function seed() {
 
 await db.connect()
 try {
-  await (process.argv.includes('--remove') ? remove() : seed())
+  await (process.argv.includes('--remove') ? remove() : process.argv.includes('--posts') ? morePostsOnly() : seed())
 } catch (e) {
   await db.query('rollback').catch(() => {})
   console.error((e as Error).message)

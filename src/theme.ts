@@ -26,6 +26,8 @@ const light = {
   danger: '#C01F12',
   dangerFill: '#FFE1DD',
   /** A green that reads as "good", and the pale fill behind it. */
+  /** @mentions and links in text. */
+  link: '#2459E0',
   good: '#0E8A57',
   goodFill: '#E3F7EE',
   /** The dim layer behind a sheet. */
@@ -62,6 +64,7 @@ const dark: typeof light = {
   frost: '#FFFFFF1F',
   danger: '#FF8A7E',
   dangerFill: '#3A1E24',
+  link: '#8FB0FF',
   good: '#5FD9A0',
   goodFill: '#16332A',
   scrim: '#000000AA',

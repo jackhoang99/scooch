@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef } from 'react'
 import { Animated, Platform, Pressable, StyleSheet, View } from 'react-native'
 import { useReducedMotion } from 'react-native-reanimated'
 import Svg, { Circle, Ellipse, G, Line, Rect } from 'react-native-svg'
-import type { Color, Dish, Person } from '../shared/core'
+import type { Color, Dish, Person, Vibe } from '../shared/core'
 import { dishArt, mascotArt } from './art'
 import { CheckIcon, ClockIcon } from './icons'
 import { Pop, useLoop } from './motion'
 import { useStore } from './store'
 import { c, sheet } from './theme'
 import { Pic } from './ui'
+import { vibeLook } from './vibes'
 
 type Sitter = Pick<Person, 'id' | 'name' | 'mascot' | 'color'>
 type Props = {
@@ -28,10 +29,59 @@ type Props = {
    * at the table not set yet. (A dashed stool means something else: asked, waiting for the host.)
    */
   here?: string[]
+  /** The table's vibe dresses the table top: its colour, a rim, and candles or confetti. */
+  vibe?: Vibe | null
+}
+
+/** Candles for a romantic table, confetti for a lively one, a ring of dots for the rest. */
+function Dressing({ vibe, mid, r, size }: { vibe: Vibe; mid: number; r: number; size: number }) {
+  const v = vibeLook[vibe]
+  const at = (a: number, d: number) => ({ x: mid + Math.cos(a) * r * d, y: mid + Math.sin(a) * r * d })
+  if (vibe === 'romantic') {
+    return (
+      <G>
+        {[-0.62, 0.62].map((a) => {
+          const { x, y } = at(a - Math.PI / 2, 0.72)
+          const w = size * 0.016
+          return (
+            <G key={a}>
+              <Rect x={x - w} y={y - w * 1.2} width={w * 2} height={w * 3.2} rx={w * 0.4} fill="#FFF7EC" stroke="#E9C9A5" strokeWidth={size * 0.003} />
+              <Ellipse cx={x} cy={y - w * 2.1} rx={w * 0.7} ry={w * 1.2} fill="#FFB347" />
+              <Ellipse cx={x} cy={y - w * 1.9} rx={w * 0.35} ry={w * 0.6} fill="#FFF1A8" />
+            </G>
+          )
+        })}
+        {Array.from({ length: 7 }, (_, i) => {
+          const { x, y } = at((i / 7) * 2 * Math.PI + 0.4, 0.82)
+          return <Ellipse key={i} cx={x} cy={y} rx={size * 0.009} ry={size * 0.006} fill={v.rim} opacity={0.7} transform={`rotate(${i * 50} ${x} ${y})`} />
+        })}
+      </G>
+    )
+  }
+  if (vibe === 'lively') {
+    const colours = ['#F08A24', '#2F6BFF', '#E5486D', '#3BB39A', '#F5C518']
+    return (
+      <G>
+        {Array.from({ length: 14 }, (_, i) => {
+          const { x, y } = at((i / 14) * 2 * Math.PI + 0.2, i % 2 ? 0.66 : 0.84)
+          return <Rect key={i} x={x} y={y} width={size * 0.012} height={size * 0.006} fill={colours[i % colours.length]} transform={`rotate(${i * 37} ${x} ${y})`} />
+        })}
+      </G>
+    )
+  }
+  return (
+    <G>
+      {Array.from({ length: 12 }, (_, i) => {
+        const { x, y } = at((i / 12) * 2 * Math.PI, 0.665)
+        return <Circle key={i} cx={x} cy={y} r={size * 0.0045} fill={v.rim} opacity={0.55} />
+      })}
+    </G>
+  )
 }
 
 /** The whole idea in one picture: a steel table from above, and who is on each stool. */
-export function TableArt({ size, dish, people, seats, asking, onEmpty, onPerson, bounce = true, here }: Props) {
+export function TableArt({ size, dish, people, seats, asking, onEmpty, onPerson, bounce = true, here, vibe }: Props) {
+  const v = vibe ? vibeLook[vibe] : null
   const { t } = useStore()
   const mid = size / 2
   const r = size * 0.275
@@ -47,9 +97,11 @@ export function TableArt({ size, dish, people, seats, asking, onEmpty, onPerson,
     <View style={{ width: size, height: size }}>
       <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
         <Ellipse cx={mid} cy={mid + size * 0.03} rx={r} ry={r} fill={c.shade} opacity={0.22} />
-        <Circle cx={mid} cy={mid} r={r} fill="#DCE4F3" />
+        <Circle cx={mid} cy={mid} r={r} fill={v?.top ?? '#DCE4F3'} />
+        {v && <Circle cx={mid} cy={mid} r={r * 0.985} fill="none" stroke={v.rim} strokeWidth={size * 0.016} />}
         <Circle cx={mid} cy={mid} r={r * 0.93} fill="none" stroke="#fff" strokeWidth={size * 0.012} />
-        <Circle cx={mid} cy={mid} r={r * 0.6} fill="#CBD6EC" />
+        <Circle cx={mid} cy={mid} r={r * 0.6} fill={v?.inner ?? '#CBD6EC'} />
+        {vibe && <Dressing vibe={vibe} mid={mid} r={r} size={size} />}
         {spots.map(({ angle, sitter, missing }, i) => {
           if (!sitter) return null
           const x = mid + Math.cos(angle) * r * 0.77, y = mid + Math.sin(angle) * r * 0.77, b = size * 0.037

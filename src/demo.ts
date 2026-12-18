@@ -1,5 +1,5 @@
-import { MEAL, Nope, PAIRS, banks, emptyDb, mbtis, reactions, reads, run, signs, tidy } from '../shared/core.ts'
-import type { BankCode } from '../shared/core.ts'
+import { MEAL, Nope, PAIRS, banks, emptyDb, handle, mbtis, reactions, reads, run, signs, tidy } from '../shared/core.ts'
+import type { BankCode, Vibe } from '../shared/core.ts'
 import type { Action, Args, Db, Plan, Profile, Result } from '../shared/core.ts'
 import { areaMiddle } from '../shared/places.ts'
 import { demoPlace, demoPlaceId, lookUpDemoPlaces } from './demoPlaces.ts'
@@ -54,6 +54,12 @@ const seeds: Seed[] = [
   ['xien', 'Xiên nướng ngắm hoàng hôn', 'Skewers at sunset', 'Đà Nẵng', 'Sơn Trà', 41.5, 6, 'split', 90_000, ['nhi', 'long', 'an'], 'Hoàng hôn đẹp nhất bạn từng thấy?', 'The best sunset you’ve seen?'],
 ]
 
+/** Each sample table's vibe, by its place in the list, so Discover shows them all. */
+const sampleVibes: (Vibe | null)[] = [
+  'deep', 'deep', 'quiet', 'lively', 'chill', 'chill', 'foodie', 'quiet', 'lively', 'romantic', 'foodie', null,
+  'lively', 'chill', 'chill', null, null, 'quiet', 'foodie', null, 'foodie', 'deep', 'lively', null, 'foodie', 'quiet', 'romantic',
+]
+
 /** Sample answers, each with the prompt it answers (see prompts in src/words.ts). */
 const samplePrompts: [q: number, vi: string, en: string][] = [
   [1, 'Quán bún bò ở Bình Thạnh, không ai biết, mình sẽ dẫn bạn đi', 'A bún bò spot in Bình Thạnh nobody knows about. I’ll take you'],
@@ -70,11 +76,11 @@ const homes = ['Huế', 'Hà Nội', 'Cần Thơ', 'Đà Lạt', 'Nha Trang', 'H
 const jobs: [string, string][] = [['Thiết kế UI', 'UI designer'], ['Kế toán', 'Accountant'], ['Sinh viên năm cuối', 'Final-year student'], ['Dev ở một startup', 'Developer at a startup'], ['Giáo viên tiếng Anh', 'English teacher'], ['Bán cà phê', 'Runs a coffee cart']]
 type Memory = [dish: Plan['dish'], vi: string, en: string, who: string[], capVi: string, capEn: string]
 const memories: Memory[] = [
-  ['lau', 'Lẩu thái chua cay, nói chuyện nghề', 'Sour hotpot and work talk', ['ngan', 'linh', 'vy', 'thao'], 'Nồi lẩu thứ hai luôn 🥵 bàn này vui quá', 'Second pot of hotpot already, this table was so fun'],
-  ['oc', 'Ốc và chuyện vũ trụ', 'Snails and space', ['duy', 'son', 'maichi'], 'Ăn 6 dĩa ốc và vẫn chưa ai biết người ngoài hành tinh có thật không', 'Six plates of snails and still no answer on aliens'],
-  ['caphe', 'Cà phê sáng với dân thiết kế', 'Morning coffee with designers', ['thao', 'khoa', 'minh'], 'Ai cũng có một câu chuyện về khách hàng khó tính', 'Everyone had a story about a difficult client'],
-  ['banhxeo', 'Bánh xèo và công việc đầu tiên', 'Crispy pancakes and first jobs', ['huy', 'linh', 'vy'], 'Cuốn rau mãi mới quen tay, cả bàn cười nghiêng ngả', 'Took me ages to learn the lettuce wrap, the whole table was laughing'],
-  ['che', 'Chè đêm khuya', 'Late-night sweets', ['baoanh', 'vy', 'son'], 'Ba loại chè cho ba người, chia nhau hết', 'Three kinds of chè for three people, and we shared them all'],
+  ['lau', 'Lẩu thái chua cay, nói chuyện nghề', 'Sour hotpot and work talk', ['ngan', 'linh', 'vy', 'thao'], 'Nồi lẩu thứ hai luôn 🥵 bàn này vui quá #lẩuthái #saigon', 'Second pot of hotpot already, this table was so fun #lẩuthái #saigon'],
+  ['oc', 'Ốc và chuyện vũ trụ', 'Snails and space', ['duy', 'son', 'maichi'], 'Ăn 6 dĩa ốc và vẫn chưa ai biết người ngoài hành tinh có thật không #ốc #chợlớn', 'Six plates of snails and still no answer on aliens #ốc #chợlớn'],
+  ['caphe', 'Cà phê sáng với dân thiết kế', 'Morning coffee with designers', ['thao', 'khoa', 'minh'], 'Ai cũng có một câu chuyện về khách hàng khó tính #càphê', 'Everyone had a story about a difficult client #càphê'],
+  ['banhxeo', 'Bánh xèo và công việc đầu tiên', 'Crispy pancakes and first jobs', ['huy', 'linh', 'vy'], 'Cuốn rau mãi mới quen tay, cả bàn cười nghiêng ngả #bánhxèo #saigon', 'Took me ages to learn the lettuce wrap, the whole table was laughing #bánhxèo #saigon'],
+  ['che', 'Chè đêm khuya', 'Late-night sweets', ['baoanh', 'vy', 'son'], 'Ba loại chè cho ba người, chia nhau hết @vy #chè', 'Three kinds of chè for three people, and we shared them all @vy #chè'],
 ]
 
 /** The sample people, tables and past meals, also used by scripts/seed.ts to stock a test database. */
@@ -94,7 +100,7 @@ export function makeDemo(saved: string | null, lang: Lang, save: (db: string) =>
   const stock = () => {
     for (const [i, [id, name, mascot, color, birthYear, gender, talk]] of people.entries())
       db.users[id] = {
-        ...db.users[id], cancels: db.users[id]?.cancels ?? 0, id, name, mascot, color, birthYear, gender, talk, city: 'Sài Gòn',
+        ...db.users[id], cancels: db.users[id]?.cancels ?? 0, id, name, username: handle(name), mascot, color, birthYear, gender, talk, city: 'Sài Gòn',
         foods: seeds.filter((s) => s[9].includes(id)).map((s) => s[0]), diets: [], blocked: db.users[id]?.blocked ?? [],
         languages: i % 3 === 0 ? ['vi', 'en'] : i % 4 === 1 ? ['vi', 'en', 'ko'] : ['vi'],
         prompts: [0, 3, 6].map((k) => answer(samplePrompts[(i + k) % samplePrompts.length], l)),
@@ -107,6 +113,8 @@ export function makeDemo(saved: string | null, lang: Lang, save: (db: string) =>
         again: db.users[ME] ? ['me'] : [],
       }
 
+    // A profile made before usernames gets one from its name.
+    if (db.users[ME] && !db.users[ME].username) db.users[ME].username = handle(db.users[ME].name)
     // Keep every city stocked with tables that are still ahead.
     const now = Date.now()
     tidy(db, now)
@@ -137,6 +145,8 @@ export function makeDemo(saved: string | null, lang: Lang, save: (db: string) =>
       })
     }
     for (const [i, [dish, vi, en, city, area, hour, seats, pay, amount, who, askVi, askEn, women]] of seeds.entries()) {
+      // Demos saved before vibes existed get them too.
+      for (const x of Object.values(db.tables)) if (x.id.startsWith(`sample-${i}-`) && x.vibe === undefined) x.vibe = sampleVibes[i] ?? null
       if (Object.values(db.tables).some((x) => x.id.startsWith(`sample-${i}-`) && x.at > now)) continue
       const start = new Date(now).setHours(0, 0, 0, 0)
       let at = start + hour * HOUR
@@ -146,6 +156,7 @@ export function makeDemo(saved: string | null, lang: Lang, save: (db: string) =>
       db.tables[id] = {
         id, host: who[0], dish, title: l(vi, en), city, area, at, seats, pay, amount, womenOnly: !!women, question: l(askVi, askEn),
         ...(({ name, address, placeId, lat, lng }) => ({ place: name, address, placeId, lat, lng }))(demoPlace(demoPlaceId(dish, area, i % 6), dish, area, lang)),
+        vibe: sampleVibes[i] ?? null,
         seated: [...who], confirmed: [who[0]], asks: [], chat: [], thanks: {}, lang: i === 11 ? 'en' : i % 4 === 1 || /practice|co-working/.test(en) ? 'both' : 'vi',
       }
     }

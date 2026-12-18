@@ -7,9 +7,9 @@ import type { ReactNode } from 'react'
 import { Pressable, ScrollView, Share, StyleSheet, View } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { HERE_FROM, MEAL, SHARE_FROM, STORY_POST, endOf } from '../../shared/core'
+import { HERE_FROM, LATE_CANCEL, MEAL, SHARE_FROM, STORY_POST, cancelReasons, endOf } from '../../shared/core'
 import { areaMiddle } from '../../shared/places'
-import type { Person } from '../../shared/core'
+import type { CancelReason, Person } from '../../shared/core'
 import { Album } from '../../src/Album'
 import { Countdown } from '../../src/Countdown'
 import { AskSheet, buzz } from '../../src/AskSheet'
@@ -33,8 +33,9 @@ import { Save } from '../../src/Save'
 import { TableArt } from '../../src/TableArt'
 import { c, sheet } from '../../src/theme'
 import { Btn, Chip, Chips, Field, Pic, Round, Sheet, T } from '../../src/ui'
-import { clockTime, gen, money, when } from '../../src/when'
-import { dietName, dishName, payName, tableLangName } from '../../src/words'
+import { clockTime, gen, money, timeLeft, when } from '../../src/when'
+import { dietName, dishName, payName, reasonName, tableLangName, vibeName, vibeNote } from '../../src/words'
+import { vibeLook } from '../../src/vibes'
 import { useFrame } from '../../src/frame'
 
 export default function TableScreen() {
@@ -50,6 +51,8 @@ export default function TableScreen() {
   const [reporting, setReporting] = useState(false)
   const [why, setWhy] = useState('')
   const [leaving, setLeaving] = useState(false)
+  const [reason, setReason] = useState<CancelReason | null>(null)
+  const [note, setNote] = useState('')
   const [full, setFull] = useState(false)
   const [editing, setEditing] = useState(false)
   const here = useHere()
@@ -141,7 +144,7 @@ export default function TableScreen() {
       <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={{ paddingTop: top + 68, paddingHorizontal: 20, paddingBottom: bottom + 110, gap: 18 }}>
         <T kind="big" style={{ fontSize: 30, lineHeight: 43 }} accessibilityRole="header">{x.title}</T>
         <View style={{ alignItems: 'center' }}>
-          <TableArt size={Math.min(width - 40, height * 0.42)} dish={x.dish} people={x.people} seats={x.seats} asking={x.mine === 'waiting' ? me : null} onEmpty={x.mine === 'none' && !started ? () => setAsking(true) : undefined} onPerson={(p) => setPerson(x.people.find((y) => y.id === p)!)} here={canCheckIn ? arrived : undefined} />
+          <TableArt size={Math.min(width - 40, height * 0.42)} dish={x.dish} vibe={x.vibe} people={x.people} seats={x.seats} asking={x.mine === 'waiting' ? me : null} onEmpty={x.mine === 'none' && !started ? () => setAsking(true) : undefined} onPerson={(p) => setPerson(x.people.find((y) => y.id === p)!)} here={canCheckIn ? arrived : undefined} />
         </View>
 
         {x.mine !== 'host' && (
@@ -194,6 +197,7 @@ export default function TableScreen() {
         {x.asks.map((a) => (
           <View key={a.person.id} style={s.box}>
             <PersonGlance person={a.person} note={a.answer} onPress={() => setPerson(a.person)} />
+            {a.state === 'waiting' && a.expires && <T kind="small" color={c.soft}>{t(`Hết hạn sau ${timeLeft(a.expires - Date.now(), lang)} nếu chưa trả lời`, `Runs out in ${timeLeft(a.expires - Date.now(), lang)} if you don’t answer`)}</T>}
             {a.plus && (
               <View style={{ gap: 6 }}>
                 <T kind="small" color={c.soft}>{t(`Đi cùng bạn ăn của ${a.person.name} (cần 2 ghế)`, `Bringing a food friend (needs 2 stools)`)}</T>
@@ -318,6 +322,7 @@ export default function TableScreen() {
 
         <View style={s.box}>
           <Fact icon={<ClockIcon size={24} color={c.ink} weight="fill" />} head={when(x.at, lang)} text={t(...dishName[x.dish])} />
+          {x.vibe && <Fact icon={<View style={[s.vibe, { backgroundColor: vibeLook[x.vibe].color }]}><T style={{ fontSize: 15, lineHeight: 20 }}>{vibeLook[x.vibe].emoji}</T></View>} head={t(...vibeName[x.vibe])} text={t(...vibeNote[x.vibe])} />}
           <Fact icon={<TranslateIcon size={24} color={c.ink} weight="fill" />} head={t(...tableLangName[x.lang])} text={x.lang === 'both' ? t('Nửa Việt nửa Anh, ai cũng tập', 'Half and half, everyone practises') : t('Ngôn ngữ chính của bàn', 'What the table will mostly speak')} />
           {inside && !x.over && (
             <Fact icon={<CheckIcon size={24} color={c.ink} weight="bold" />} head={t(`${x.confirmed.length}/${x.people.length} đã chốt kèo`, `${x.confirmed.length} of ${x.people.length} confirmed`)} text={x.people.filter((p) => x.confirmed.includes(p.id)).map((p) => p.name).join(', ') || '…'} />
@@ -384,7 +389,15 @@ export default function TableScreen() {
         ) : inside ? (
           <Btn icon={<ChatCircleDotsIcon size={22} color={c.white} weight="fill" />} label={t('Vào nhóm chat', 'Open the chat')} onPress={() => router.push(`/chat/${id}`)} />
         ) : x.mine === 'waiting' ? (
-          <Btn tone="white" label={t('Đang chờ chủ bàn. Rút lại?', 'Waiting for the host. Take it back?')} disabled={busy} onPress={() => go(() => call('leave', { id }))} />
+          <View style={{ gap: 6 }}>
+            {x.expires && <T kind="small" style={{ textAlign: 'center' }}>{t(`Yêu cầu tự hết hạn sau ${timeLeft(x.expires - Date.now(), lang)} nếu chủ bàn chưa trả lời`, `Your request runs out in ${timeLeft(x.expires - Date.now(), lang)} if the host doesn’t answer`)}</T>}
+            <Btn tone="white" label={t('Đang chờ chủ bàn. Rút lại?', 'Waiting for the host. Take it back?')} disabled={busy} onPress={() => go(() => call('leave', { id }))} />
+          </View>
+        ) : x.mine === 'expired' ? (
+          <View style={{ gap: 6 }}>
+            <T kind="bold" style={{ textAlign: 'center' }}>{t('Yêu cầu đã hết hạn: chủ bàn chưa kịp trả lời.', 'Your request ran out: the host didn’t answer in time.')}</T>
+            {soon > 3600_000 && <Btn label={t('Xin lại lần nữa', 'Ask again')} onPress={() => setAsking(true)} />}
+          </View>
         ) : x.mine === 'standby' ? (
           <Btn tone="white" label={t('Trong hàng chờ. Rút lại?', 'On the waitlist. Take it back?')} disabled={busy} onPress={() => go(() => call('leave', { id }))} />
         ) : x.mine === 'declined' ? (
@@ -398,9 +411,23 @@ export default function TableScreen() {
       {x.mine === 'host' && <EditTable table={x} open={editing} onClose={() => setEditing(false)} />}
       <Sheet open={leaving} onClose={() => setLeaving(false)}>
         <T kind="title">{x.mine === 'host' ? t('Huỷ bàn này?', 'Call this table off?') : t('Nhường ghế cho người khác?', 'Give your seat to someone else?')}</T>
-        <T>{x.mine === 'host' ? t('Bàn sẽ biến mất với tất cả mọi người.', 'The table disappears for everyone.') : t('Muốn quay lại, bạn phải xin chủ bàn lần nữa.', 'To come back, you’d have to ask the host again.')}</T>
-        {x.mine !== 'host' && soon < 3 * 3600_000 && <T kind="bold" color={c.danger}>{t('Còn chưa tới 3 tiếng: lần huỷ này sẽ hiện trên hồ sơ của bạn.', 'It’s less than 3 hours away, so this shows on your profile as a late cancel.')}</T>}
-        <Btn tone="danger" label={x.mine === 'host' ? t('Huỷ bàn', 'Call it off') : t('Nhường ghế', 'Give up my seat')} disabled={busy} onPress={async () => (await go(() => call('leave', { id }))) && (setLeaving(false), x.mine === 'host' && back())} />
+        <T>{x.mine === 'host' ? t('Bàn sẽ biến mất. Mọi người trong bàn và đang xin ghế sẽ nhận được lý do của bạn.', 'The table disappears. Everyone seated or asking hears why.') : t('Muốn quay lại, bạn phải xin chủ bàn lần nữa.', 'To come back, you’d have to ask the host again.')}</T>
+        {x.mine === 'host' && (
+          <>
+            <Chips>{cancelReasons.map((r) => <Chip key={r} label={t(...reasonName[r])} on={reason === r} onPress={() => setReason(r)} />)}</Chips>
+            <Field label={t('Nhắn cả bàn (không bắt buộc)', 'A note for the table (optional)')} value={note} onChangeText={setNote} maxLength={200} multiline style={{ minHeight: 64, textAlignVertical: 'top' }} />
+          </>
+        )}
+        {soon < LATE_CANCEL && (x.mine !== 'host' || x.people.length > 1) && (
+          <View style={s.warn}>
+            <T kind="bold" color={c.danger}>{t('Còn chưa tới 4 tiếng', 'Less than 4 hours to go')}</T>
+            <T color={c.danger}>{t(
+              `Huỷ sát giờ sẽ hiện trên hồ sơ và tạm khoá xin ghế, mở bàn 1 ngày. Lần thứ 3 trong tháng: khoá 7 ngày.${(me?.lateRecent ?? 0) > 0 ? ` Tháng này bạn đã huỷ sát giờ ${me!.lateRecent} lần.` : ''}`,
+              `A late cancel shows on your profile and pauses joining and hosting for a day. The third in a month pauses you for a week.${(me?.lateRecent ?? 0) > 0 ? ` You have ${me!.lateRecent} this month.` : ''}`,
+            )}</T>
+          </View>
+        )}
+        <Btn tone="danger" label={x.mine === 'host' ? t('Huỷ bàn', 'Call it off') : t('Nhường ghế', 'Give up my seat')} disabled={busy || (x.mine === 'host' && !reason)} onPress={async () => (await go(() => call('leave', x.mine === 'host' ? { id, reason: reason!, note: note.trim() } : { id }))) && (setLeaving(false), x.mine === 'host' && back())} />
         <Btn tone="white" label={t('Vẫn đi', 'Still going')} onPress={() => setLeaving(false)} />
       </Sheet>
       <Sheet open={!!person} onClose={closePerson}>
@@ -445,6 +472,8 @@ const Fact = ({ icon, head, text }: { icon: ReactNode; head: string; text: strin
 
 const s = sheet(() => ({
   gone: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18, padding: 28 },
+  vibe: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  warn: { backgroundColor: '#FDECEA', borderRadius: 16, padding: 12, gap: 2 },
   box: { backgroundColor: c.white, borderRadius: 26, padding: 18, gap: 14 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 13 },
   half: { flex: 1, paddingHorizontal: 8, minHeight: 50 },

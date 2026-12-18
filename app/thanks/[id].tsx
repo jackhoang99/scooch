@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { stickers } from '../../shared/core'
+import { guestNotes, hostNotes, stickers } from '../../shared/core'
 import { buzz } from '../../src/AskSheet'
 import { extra, mascotArt, stickerArt } from '../../src/art'
 import { ImagesIcon, XIcon } from '../../src/icons'
@@ -11,7 +11,7 @@ import { useData, useDo, useStore } from '../../src/store'
 import { Stool } from '../../src/TableArt'
 import { c, sheet } from '../../src/theme'
 import { Btn, Chip, Chips, Field, Pic, Round, Sheet, Stuck, T } from '../../src/ui'
-import { stickerName } from '../../src/words'
+import { noteName, softNotes, stickerName } from '../../src/words'
 
 /** No stars. One sticker per person, or a quiet note that they never came. */
 export default function Thanks() {
@@ -20,6 +20,9 @@ export default function Thanks() {
   const [again, setAgain] = useState<Record<string, boolean>>({})
   const [off, setOff] = useState(false)
   const [why, setWhy] = useState('')
+  // Private feedback besides the sticker, cleared for each new person.
+  const [notes, setNotes] = useState<string[]>([])
+  const [line, setLine] = useState('')
   const { go, busy } = useDo()
   const { top, bottom } = useSafeAreaInsets()
   const { data: x, problem } = useData('table', { id })
@@ -49,6 +52,9 @@ export default function Thanks() {
       try {
         if (sticker !== 'absent' && want !== !!me?.again.includes(p!.id)) await call('again', { person: p!.id, yes: want })
         await call('thank', { id, person: p!.id, sticker })
+        if (sticker !== 'absent' && (notes.length || line.trim())) await call('feedback', { id, person: p!.id, notes, text: line.trim() }).catch(() => {})
+        setNotes([])
+        setLine('')
       } finally {
         // Comes off whether or not it saved, so a sticker that didn't go through never looks given.
         setStamped(null)
@@ -86,6 +92,17 @@ export default function Thanks() {
                 <T kind="bold" style={{ fontSize: 13.5, lineHeight: 18, textAlign: 'center' }}>{t(...stickerName[x])}</T>
               </Pressable>
             ))}
+          </View>
+          <View style={s.more}>
+            <T kind="bold">{t('Thêm vài lời (không bắt buộc)', 'Anything else? (optional)')}</T>
+            <T kind="small" color={c.soft}>{t(`Chỉ ${p.name} đọc được, và không biết ai viết.`, `Only ${p.name} sees this, and never who said it.`)}</T>
+            <Chips>
+              {(p.id === x.host.id ? hostNotes : guestNotes).map((n) => (
+                <Chip key={n} label={t(...noteName[n])} on={notes.includes(n)} onPress={() => setNotes(notes.includes(n) ? notes.filter((y) => y !== n) : [...notes, n])} style={softNotes.has(n) && !notes.includes(n) ? { opacity: 0.8 } : undefined} />
+              ))}
+            </Chips>
+            <Field label={p.id === x.host.id ? t('Nhắn chủ bàn', 'A line for the host') : t(`Nhắn ${p.name}`, `A line for ${p.name}`)} value={line} onChangeText={setLine} maxLength={300} multiline style={{ minHeight: 56, textAlignVertical: 'top' }} />
+            <T kind="small" color={c.soft}>{t('Chọn sticker bên trên để gửi kèm.', 'Pick a sticker above to send it along.')}</T>
           </View>
           <Pressable onPress={() => setAgain({ ...again, [p.id]: !want })} accessibilityRole="checkbox" accessibilityState={{ checked: want }} style={[s.again, want && { backgroundColor: c.ink }]}>
             <T kind="bold" color={want ? c.white : c.ink}>{want ? '♥  ' : '♡  '}{t(`Muốn ăn cùng ${p.name} lần nữa`, `I’d eat with ${p.name} again`)}</T>
@@ -141,5 +158,6 @@ const s = sheet(() => ({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center' },
   sticker: { width: '31%', minHeight: 116, backgroundColor: c.white, borderRadius: 24, alignItems: 'center', justifyContent: 'center', gap: 5, padding: 8 },
   again: { backgroundColor: c.white, borderRadius: 20, padding: 14, gap: 2 },
+  more: { backgroundColor: '#FFFFFFB3', borderRadius: 20, padding: 14, gap: 8 },
   done: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 18 },
 }))

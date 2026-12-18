@@ -1,8 +1,11 @@
 import { useState } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Path } from 'react-native-svg'
-import { PhoneSignIn, QuickSignIn } from '../src/PhoneSignIn'
+import { EmailSignIn } from '../src/EmailSignIn'
+import { MailArt } from '../src/MailArt'
+import { sendWelcome } from '../src/email'
+import { PhoneSignIn } from '../src/PhoneSignIn'
 import { askPhone } from '../src/supabase'
 import { ProfileForm } from '../src/ProfileForm'
 import { markWelcome } from '../src/welcome'
@@ -21,13 +24,17 @@ const friends = [
 ] as const
 
 export default function Hello() {
-  const { t, lang, setLang, signedIn } = useStore()
+  const { t, lang, setLang, signedIn, checking } = useStore()
   const { top, bottom } = useSafeAreaInsets()
   const { width } = useFrame()
   const [room, setRoom] = useState(0)
   const [started, setStarted] = useState(false)
-  if (started && !signedIn) return askPhone ? <PhoneSignIn onBack={() => setStarted(false)} /> : <QuickSignIn onBack={() => setStarted(false)} />
-  if (started) return <ProfileForm onBack={() => setStarted(false)} onSaved={markWelcome} />
+  // Sign in with an emailed code (or a texted one, once phone sign-in is back on).
+  if (started && !signedIn) return askPhone ? <PhoneSignIn onBack={() => setStarted(false)} /> : <EmailSignIn onBack={() => setStarted(false)} />
+  // The code worked: people who already have an account go straight in (this screen gives way
+  // the moment their profile arrives); new people go on to make one.
+  if (started && checking) return <Checking />
+  if (started) return <ProfileForm onBack={() => setStarted(false)} onSaved={() => (sendWelcome(lang), markWelcome())} />
   return (
     <View style={[s.page, { paddingBottom: bottom + 20 }]}>
       <Awning width={width} height={top + 74} />
@@ -42,6 +49,18 @@ export default function Hello() {
         <Btn tone="plain" label={lang === 'vi' ? 'English' : 'Tiếng Việt'} onPress={() => setLang(lang === 'vi' ? 'en' : 'vi')} style={{ minHeight: 44 }} />
         {isDemo && <T kind="small" color={c.soft} style={{ textAlign: 'center' }}>{t('Bản dùng thử: người và quán đều là ví dụ.', 'Demo: the people and places are made up.')}</T>}
       </Stagger>
+    </View>
+  )
+}
+
+/** A moment while we look for this account's profile. */
+function Checking() {
+  const { t } = useStore()
+  return (
+    <View style={[s.page, { alignItems: 'center', justifyContent: 'center', gap: 14 }]}>
+      <MailArt sent />
+      <T kind="title" style={{ textAlign: 'center' }}>{t('Đang tìm tài khoản của bạn…', 'Finding your account…')}</T>
+      <ActivityIndicator color={c.ink} accessibilityLabel={t('Đang tải', 'Loading')} />
     </View>
   )
 }

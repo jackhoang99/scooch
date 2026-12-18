@@ -49,6 +49,7 @@ export function PersonCard({ person: p }: { person: Person }) {
         </View>
         <View style={s.plate}>
           <T kind="big" numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 34, lineHeight: 46 }}>{p.name}</T>
+          {p.username ? <T kind="bold" color={c.soft}>@{p.username}</T> : null}
           {title && <T kind="bold">{t(...title)}</T>}
         </View>
       </View>
@@ -149,6 +150,7 @@ export function PersonGlance({ person: p, note, onPress }: { person: Person; not
       <View style={{ flex: 1, gap: 2 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <T kind="bold" numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>
+          {p.username ? <T kind="small" color={c.soft} numberOfLines={1} style={{ flexShrink: 2 }}>@{p.username}</T> : null}
           {top && <Pic art={stickerArt[top]} size={20} />}
         </View>
         <T kind="small" color={rate !== null && rate < 85 ? c.danger : c.soft} numberOfLines={1}>{facts.join(' · ')}</T>
