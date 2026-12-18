@@ -1,6 +1,9 @@
 import { router } from 'expo-router'
 import { useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
+import type { ScrollView } from 'react-native'
+import type { ComponentRef } from 'react'
+import Animated from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { banks } from '../../shared/core'
 import { mascotArt } from '../../src/art'
@@ -13,8 +16,11 @@ import { useScheme } from '../../src/scheme'
 import type { Look } from '../../src/scheme'
 import { Strength } from '../../src/Strength'
 import { isDemo, useDo, useStore } from '../../src/store'
+import { Head, useScrolled } from '../../src/Head'
+import { useTop } from '../../src/top'
+import { useCount } from '../../src/motion'
 import { c, sheet } from '../../src/theme'
-import { Brow, Btn, Group, Label, Pic, Row, Sheet, T } from '../../src/ui'
+import { Btn, Group, Label, Pic, Row, Sheet, T } from '../../src/ui'
 import { day, gen } from '../../src/when'
 import { milestone, plural } from '../../src/words'
 
@@ -22,6 +28,8 @@ export default function You() {
   const { me, call, t, lang, setLang, signOut } = useStore()
   const { go, busy } = useDo()
   const { top } = useSafeAreaInsets()
+  const { y, onScroll } = useScrolled()
+  const list = useTop<ComponentRef<typeof ScrollView>>('you')
   const [sure, setSure] = useState(false)
   const [preview, setPreview] = useState(false)
   const { look, setLook } = useScheme()
@@ -40,7 +48,7 @@ export default function You() {
   )
   return (
     <View style={{ flex: 1 }}>
-    <ScrollView contentContainerStyle={{ padding: 16, paddingTop: top + 16, paddingBottom: 32, gap: 22 }}>
+    <Animated.ScrollView ref={list} onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={{ padding: 16, paddingTop: top + 16, paddingBottom: 32, gap: 22 }}>
       {me.standing !== 'ok' && (
         <View style={s.warn}>
           <T kind="bold">{me.standing === 'paused' ? t(`Tạm nghỉ tới ${day(me.pausedUntil!, lang)}`, `On a break until ${day(me.pausedUntil!, lang)}`) : t('Đã có bàn báo bạn không tới', 'A table said you didn’t show up')}</T>
@@ -58,10 +66,10 @@ export default function You() {
           </View>
         </View>
         <View style={s.stats}>
-          <Stat big={String(me.meals)} small={t('bữa đã ăn', me.meals === 1 ? 'meal' : 'meals')} />
-          <Stat big={rate === null ? '–' : `${rate}%`} small={t('có mặt', 'showed up')} />
-          <Stat big={String(me.friends.length)} small={t('bạn ăn', me.friends.length === 1 ? 'food friend' : 'food friends')} />
-          <Stat big={String(me.followers)} small={t('theo dõi', me.followers === 1 ? 'follower' : 'followers')} />
+          <Stat n={me.meals} small={t('bữa đã ăn', me.meals === 1 ? 'meal' : 'meals')} />
+          <Stat n={rate} unit="%" small={t('có mặt', 'showed up')} />
+          <Stat n={me.friends.length} small={t('bạn ăn', me.friends.length === 1 ? 'food friend' : 'food friends')} />
+          <Stat n={me.followers} small={t('theo dõi', me.followers === 1 ? 'follower' : 'followers')} />
         </View>
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <Btn label={t('Sửa hồ sơ', 'Edit profile')} onPress={() => router.push('/edit')} style={{ flex: 1, minHeight: 50 }} />
@@ -173,20 +181,23 @@ export default function You() {
         <Btn tone="danger" label={t('Xoá tài khoản', 'Delete account')} disabled={busy} onPress={() => go(async () => (await call('forget'), await signOut()))} />
         <Btn tone="white" label={t('Giữ lại', 'Keep it')} onPress={() => setSure(false)} />
       </Sheet>
-    </ScrollView>
-    <Brow />
+    </Animated.ScrollView>
+    <Head y={y} title={me.name} from={110} />
     </View>
   )
 }
 
 const ON_YELLOW = '#101A3A'
 
-const Stat = ({ big, small }: { big: string; small: string }) => (
-  <View style={s.stat}>
-    <T kind="title" style={{ fontSize: 21, lineHeight: 29 }}>{big}</T>
-    <T kind="small" color={c.soft} numberOfLines={1} style={{ fontSize: 12.5, lineHeight: 16 }}>{small}</T>
-  </View>
-)
+function Stat({ n, unit = '', small }: { n: number | null; unit?: string; small: string }) {
+  const shown = useCount(n ?? 0)
+  return (
+    <View style={s.stat} accessible accessibilityLabel={`${n === null ? '–' : `${n}${unit}`} ${small}`}>
+      <T kind="title" style={{ fontSize: 21, lineHeight: 29, fontVariant: ['tabular-nums'] }}>{n === null ? '–' : `${shown}${unit}`}</T>
+      <T kind="small" color={c.soft} numberOfLines={1} style={{ fontSize: 12.5, lineHeight: 16 }}>{small}</T>
+    </View>
+  )
+}
 
 /** What a group would hold, and how to fill it, while it's still empty. */
 const Hint = ({ title, icon, children }: { title: string; icon: React.ReactNode; children: string }) => (

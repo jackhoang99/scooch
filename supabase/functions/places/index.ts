@@ -44,7 +44,16 @@ type Place = {
   priceLevel?: string
   googleMapsUri?: string
   businessStatus?: string
+  photos?: { name: string; authorAttributions?: { displayName?: string }[] }[]
+  reviews?: { rating?: number; text?: { text?: string }; originalText?: { text?: string }; relativePublishTimeDescription?: string; authorAttribution?: { displayName?: string; photoUri?: string } }[]
+  currentOpeningHours?: { openNow?: boolean }
+  regularOpeningHours?: { weekdayDescriptions?: string[] }
+  editorialSummary?: { text?: string }
 }
+// A photo's name looks like places/<place id>/photos/<photo id>. Nothing else goes to Google's photo URL.
+const PHOTO = /^places\/[A-Za-z0-9_-]{1,300}\/photos\/[A-Za-z0-9_-]{1,1000}$/
+const PLACE = /^[A-Za-z0-9_-]{1,300}$/
+const firstPhoto = (p: Place) => (p.photos?.[0] ? { photo: p.photos[0].name, photoBy: p.photos[0].authorAttributions?.[0]?.displayName ?? null } : { photo: null, photoBy: null })
 const google = async (url: string, fields: string, body?: unknown) => {
   const r = await fetch(url, {
     method: body ? 'POST' : 'GET',
@@ -85,7 +94,7 @@ Deno.serve(async (req) => {
       if (error) return fromDb(error)
       const out = await google(
         'https://places.googleapis.com/v1/places:searchText',
-        'places.id,places.displayName,places.formattedAddress,places.shortFormattedAddress,places.location,places.rating,places.userRatingCount,places.priceLevel,places.businessStatus',
+        'places.id,places.displayName,places.formattedAddress,places.shortFormattedAddress,places.location,places.rating,places.userRatingCount,places.priceLevel,places.businessStatus,places.photos',
         {
           textQuery: `${text} ${a.city}`,
           languageCode: lang,
@@ -105,8 +114,47 @@ Deno.serve(async (req) => {
           rating: p.rating ?? null,
           count: p.userRatingCount ?? 0,
           price: p.priceLevel ? (PRICES[p.priceLevel] ?? null) : null,
+          ...firstPhoto(p),
         }))
       return json(places)
+    }
+
+    // A thumbnail or a big photo. Google hands back a short-lived picture address without our key in it.
+    if (a.kind === 'photo') {
+      const name = typeof a.name === 'string' ? a.name : ''
+      const w = Math.round(Number(a.width))
+      if (!PHOTO.test(name) || !(w >= 64 && w <= 1600)) return problem('bad-input')
+      const { error } = await admin.rpc('google_ok', { who })
+      if (error) return fromDb(error)
+      const out = await google(`https://places.googleapis.com/v1/${name}/media?maxWidthPx=${w}&skipHttpRedirect=true`, 'photoUri')
+      return json({ url: typeof out.photoUri === 'string' ? out.photoUri : null })
+    }
+
+    // Everything a host wants to know before choosing a place: photos, opening hours and what people say.
+    if (a.kind === 'details') {
+      const id = typeof a.placeId === 'string' ? a.placeId : ''
+      if (!PLACE.test(id)) return problem('bad-input')
+      const { error } = await admin.rpc('google_ok', { who })
+      if (error) return fromDb(error)
+      const p = (await google(
+        `https://places.googleapis.com/v1/places/${id}?languageCode=${lang}`,
+        'id,displayName,formattedAddress,location,rating,userRatingCount,priceLevel,googleMapsUri,photos,reviews,currentOpeningHours.openNow,regularOpeningHours.weekdayDescriptions,editorialSummary',
+      )) as Place
+      return json({
+        placeId: p.id,
+        url: p.googleMapsUri ?? null,
+        summary: p.editorialSummary?.text ?? null,
+        openNow: p.currentOpeningHours?.openNow ?? null,
+        hours: (p.regularOpeningHours?.weekdayDescriptions ?? []).slice(0, 7),
+        photos: (p.photos ?? []).slice(0, 6).map((x) => ({ name: x.name, by: x.authorAttributions?.[0]?.displayName ?? null })),
+        reviews: (p.reviews ?? []).slice(0, 5).map((r) => ({
+          by: r.authorAttribution?.displayName ?? '',
+          face: r.authorAttribution?.photoUri ?? null,
+          rating: r.rating ?? null,
+          when: r.relativePublishTimeDescription ?? '',
+          text: (r.text?.text ?? r.originalText?.text ?? '').slice(0, 600),
+        })),
+      })
     }
 
     if (a.kind === 'rating') {

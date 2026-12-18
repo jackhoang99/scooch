@@ -51,3 +51,5 @@ export { BookmarkSimpleIcon } from 'phosphor-react-native/src/icons/BookmarkSimp
 export { MagnifyingGlassIcon } from 'phosphor-react-native/src/icons/MagnifyingGlass'
 export { CircleHalfIcon } from 'phosphor-react-native/src/icons/CircleHalf'
 export { SpeakerHighIcon } from 'phosphor-react-native/src/icons/SpeakerHigh'
+export { DiceFiveIcon } from 'phosphor-react-native/src/icons/DiceFive'
+export { FlagCheckeredIcon } from 'phosphor-react-native/src/icons/FlagCheckered'

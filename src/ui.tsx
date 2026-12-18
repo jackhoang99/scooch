@@ -3,14 +3,14 @@ import * as Haptics from 'expo-haptics'
 import { play } from './sound'
 import { useUp } from './up'
 import { Image } from 'expo-image'
-import { Children, Fragment, useEffect, useRef } from 'react'
+import { Children, Fragment, useEffect, useRef, useState } from 'react'
 import type { ComponentRef, ReactNode } from 'react'
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import type { PressableProps, StyleProp, TextInputProps, TextProps, TextStyle, ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { CaretRightIcon, XIcon } from './icons'
 import { extra } from './art'
-import { useKeyboardOpen } from './keyboard'
+import { boxFocused, useKeyboardOpen } from './keyboard'
 import { Float, Press } from './motion'
 import { troubleWords, useStore } from './store'
 import { c, sheet, body, bold, display } from './theme'
@@ -33,11 +33,11 @@ export const Pic = ({ art, size, style, still }: { art: number; size: number; st
     </Float>
   )
 
-type BtnProps = Omit<PressableProps, 'children' | 'style'> & { label: string; tone?: 'ink' | 'white' | 'plain' | 'danger'; icon?: ReactNode; style?: StyleProp<ViewStyle> }
-export const Btn = ({ label, tone = 'ink', icon, style, disabled, ...rest }: BtnProps) => (
+type BtnProps = Omit<PressableProps, 'children' | 'style'> & { label: string; tone?: 'ink' | 'white' | 'plain' | 'danger'; icon?: ReactNode; style?: StyleProp<ViewStyle>; /** Text color, for buttons on a dark background. */ color?: string }
+export const Btn = ({ label, tone = 'ink', icon, style, disabled, color, ...rest }: BtnProps) => (
   <Press accessibilityRole="button" disabled={disabled} {...rest} style={[s.btn, tones[tone], disabled && s.off, style]}>
     {icon}
-    <T kind="bold" color={tone === 'ink' ? c.white : tone === 'danger' ? c.danger : c.ink} style={{ textAlign: 'center', flexShrink: 1 }}>{label}</T>
+    <T kind="bold" color={color ?? (tone === 'ink' ? c.white : tone === 'danger' ? c.danger : c.ink)} style={{ textAlign: 'center', flexShrink: 1 }}>{label}</T>
   </Press>
 )
 
@@ -58,6 +58,8 @@ export const Chips = ({ children }: { children: ReactNode }) => <View style={s.c
  * every letter, the usual way, makes the cursor jump and scrambles words when
  * someone types faster than the app redraws. It only touches the box when the
  * text changes from outside: cleared after sending, or filled by a suggestion.
+ * (Writing straight into the box with setNativeProps does nothing on the new
+ * React Native, so a clear uses clear(), and new text starts a fresh box.)
  */
 export function Input({ value = '', onChangeText, ...rest }: Omit<TextInputProps, 'defaultValue'>) {
   const box = useRef<ComponentRef<typeof TextInput>>(null)
@@ -65,26 +67,33 @@ export function Input({ value = '', onChangeText, ...rest }: Omit<TextInputProps
   // What was typed but hasn't come back round as `value` yet.
   const typed = useRef<string[]>([])
   const touched = useRef(false)
+  // Text put in from outside, and whether the keyboard was up when it came.
+  const [fill, setFill] = useState({ n: 0, text: start, focus: false })
   useEffect(() => {
     const i = typed.current.lastIndexOf(value)
     if (i >= 0) typed.current = typed.current.slice(i + 1)
     else if (value !== start || touched.current) {
       typed.current = []
-      box.current?.setNativeProps({ text: value })
+      if (!value) box.current?.clear()
+      else setFill((f) => ({ n: f.n + 1, text: value, focus: !!box.current?.isFocused() }))
     }
     touched.current = true
   }, [value, start])
   if (Platform.OS === 'web') return <TextInput value={value} onChangeText={onChangeText} {...rest} />
   return (
     <TextInput
+      key={fill.n}
       ref={box}
-      defaultValue={start}
+      defaultValue={fill.text}
       maxFontSizeMultiplier={1.35}
       onChangeText={(x) => {
         typed.current.push(x)
         onChangeText?.(x)
       }}
       {...rest}
+      onFocus={(e) => (boxFocused(), rest.onFocus?.(e))}
+      // A fresh box keeps the keyboard up if it was up.
+      autoFocus={fill.n ? fill.focus : rest.autoFocus}
     />
   )
 }

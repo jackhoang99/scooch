@@ -1,0 +1,70 @@
+diff --git a/node_modules/@expo/ui/build/swift-ui/Text/index.d.ts b/node_modules/@expo/ui/build/swift-ui/Text/index.d.ts
+index 2a5e57b..aef5c9f 100644
+--- a/node_modules/@expo/ui/build/swift-ui/Text/index.d.ts
++++ b/node_modules/@expo/ui/build/swift-ui/Text/index.d.ts
+@@ -3,7 +3,7 @@ import { type ClosedRangeDate, type CommonViewModifierProps } from '../types';
+ /**
+  * The style used to format a date in a SwiftUI `Text` view.
+  */
+-export type TextDateStyle = 'timer' | 'relative' | 'offset' | 'date' | 'time';
++export type TextDateStyle = 'timer' | 'relative' | 'offset' | 'date' | 'time' | 'hoursMinutes';
+ export interface TextProps extends CommonViewModifierProps {
+     /**
+      * Text content or nested Text components.
+diff --git a/node_modules/@expo/ui/ios/ProgressView.swift b/node_modules/@expo/ui/ios/ProgressView.swift
+index 99cd99b..c2b96fb 100644
+--- a/node_modules/@expo/ui/ios/ProgressView.swift
++++ b/node_modules/@expo/ui/ios/ProgressView.swift
+@@ -27,8 +27,11 @@ public struct ProgressView: ExpoSwiftUI.View {
+       let upper = timerInterval.upper,
+       lower <= upper,
+       #available(iOS 16.0, tvOS 16.0, *) {
++      // No running time under the bar: the label, if any, comes from the children.
+       SwiftUI.ProgressView(timerInterval: ClosedRange(uncheckedBounds: (lower: lower, upper: upper)), countsDown: props.countsDown ?? true) {
+         Children()
++      } currentValueLabel: {
++        EmptyView()
+       }
+     } else if let value = props.value {
+       SwiftUI.ProgressView(value: value) {
+diff --git a/node_modules/@expo/ui/ios/TextView.swift b/node_modules/@expo/ui/ios/TextView.swift
+index 7dfe0a9..8eb8ef2 100644
+--- a/node_modules/@expo/ui/ios/TextView.swift
++++ b/node_modules/@expo/ui/ios/TextView.swift
+@@ -5,10 +5,12 @@ import ExpoModulesCore
+ 
+ public enum TextDateStyle: String, Enumerable {
+   case timer, relative, offset, date, time
++  /// A countdown in hours and minutes only, like "5 hours, 19 minutes" (iOS 18+; a normal timer before that).
++  case hoursMinutes
+ 
+   func toSwiftUI() -> SwiftUI.Text.DateStyle {
+     switch self {
+-    case .timer: return .timer
++    case .timer, .hoursMinutes: return .timer
+     case .relative: return .relative
+     case .offset: return .offset
+     case .date: return .date
+@@ -55,6 +57,9 @@ public struct TextView: ExpoSwiftUI.View {
+         pauseTime: props.pauseTime,
+         countsDown: props.countsDown ?? true
+       )
++    } else if #available(iOS 18.0, tvOS 18.0, *), let date = props.date, props.dateStyle == .hoursMinutes {
++      // "5 hours, 19 minutes", then "49 minutes", rounded up so the last minute reads "1 minute".
++      text = Text(.currentDate, format: .offset(to: date.addingTimeInterval(59), allowedFields: [.hour, .minute], maxFieldCount: 2, sign: .never))
+     } else if let date = props.date {
+       text = Text(date, style: props.dateStyle?.toSwiftUI() ?? .date)
+     } else {
+diff --git a/node_modules/@expo/ui/src/swift-ui/Text/index.tsx b/node_modules/@expo/ui/src/swift-ui/Text/index.tsx
+index 788da86..cb84bba 100644
+--- a/node_modules/@expo/ui/src/swift-ui/Text/index.tsx
++++ b/node_modules/@expo/ui/src/swift-ui/Text/index.tsx
+@@ -8,7 +8,7 @@ import { type ClosedRangeDate, type CommonViewModifierProps } from '../types';
+ /**
+  * The style used to format a date in a SwiftUI `Text` view.
+  */
+-export type TextDateStyle = 'timer' | 'relative' | 'offset' | 'date' | 'time';
++export type TextDateStyle = 'timer' | 'relative' | 'offset' | 'date' | 'time' | 'hoursMinutes';
+ 
+ export interface TextProps extends CommonViewModifierProps {
+   /**

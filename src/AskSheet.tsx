@@ -46,7 +46,7 @@ export function AskSheet({ table, onClose }: { table: TableView | null; onClose:
               <T kind="title" style={{ fontSize: 21, lineHeight: 31 }}>{table.question}</T>
             </View>
           </View>
-          <Field label={t('Câu trả lời của bạn', 'Your answer')} value={answer} onChangeText={setAnswer} multiline maxLength={200} autoFocus style={{ minHeight: 96, textAlignVertical: 'top' }} />
+          <Field label={t('Câu trả lời của bạn', 'Your answer')} value={answer} onChangeText={setAnswer} multiline maxLength={200} style={{ minHeight: 96, textAlignVertical: 'top' }} />
           {friends.length > 0 && table.seats >= 3 && (
             <View style={{ gap: 8 }}>
               <T kind="bold">{t('Rủ thêm một bạn ăn? (cần 2 ghế)', 'Bring a food friend? (takes 2 stools)')}</T>

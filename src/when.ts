@@ -36,3 +36,16 @@ export const ago = (t: number, lang: Lang) => {
   const d = Math.round(h / 24)
   return lang === 'vi' ? `${d} ngày trước` : `${d}d ago`
 }
+
+/** "5 hrs 19 mins", then "49 mins", then "45 secs" in the last minute. */
+export const timeLeft = (ms: number, lang: Lang) => {
+  const s = Math.max(0, Math.ceil(ms / 1000))
+  if (s < 60) return lang === 'vi' ? `${s} giây` : `${s} sec${s === 1 ? '' : 's'}`
+  const m = Math.ceil(s / 60)
+  const h = Math.floor(m / 60)
+  const mm = m % 60
+  if (lang === 'vi') return h ? `${h} giờ${mm ? ` ${mm} phút` : ''}` : `${m} phút`
+  const hrs = `${h} hr${h === 1 ? '' : 's'}`
+  const mins = (n: number) => `${n} min${n === 1 ? '' : 's'}`
+  return h ? (mm ? `${hrs} ${mins(mm)}` : hrs) : mins(m)
+}

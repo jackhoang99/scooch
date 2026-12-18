@@ -115,7 +115,7 @@ export function StoryViewer({ groups, start, urls, seen, onSeen, onClose, onMenu
 
   const run = useCallback(
     (from: number) => {
-      Animated.timing(progress, { toValue: 1, duration: SHOW * (1 - from), easing: Easing.linear, useNativeDriver: false }).start(({ finished }) => finished && onward.current())
+      Animated.timing(progress, { toValue: 1, duration: SHOW * (1 - from), easing: Easing.linear, useNativeDriver: true }).start(({ finished }) => finished && onward.current())
     },
     [progress],
   )
@@ -160,7 +160,8 @@ export function StoryViewer({ groups, start, urls, seen, onSeen, onClose, onMenu
               <View style={s.bars} pointerEvents="none">
                 {group.stories.map((y, i) => (
                   <View key={y.id} style={s.bar}>
-                    <Animated.View style={[s.fill, { width: i < at[1] ? '100%' : i > at[1] ? '0%' : progress.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} />
+                    {/* Grows from the left by scaling, which runs on the animation thread, rather than by width, which doesn't. */}
+                    <Animated.View style={[s.fill, { width: '100%', transformOrigin: 'left', transform: [{ scaleX: i < at[1] ? 1 : i > at[1] ? 0 : progress }] }]} />
                   </View>
                 ))}
               </View>

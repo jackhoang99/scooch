@@ -1,11 +1,12 @@
 import * as Haptics from 'expo-haptics'
-import { Tabs, router } from 'expo-router'
+import { Tabs, router, usePathname } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import type { ComponentProps } from 'react'
-import { Animated, Pressable, StyleSheet, View } from 'react-native'
+import { Animated, AppState, Pressable, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ForkKnifeIcon, ImagesIcon, PlusIcon, TicketIcon, UserIcon } from '../../src/icons'
-import { Pop, Press } from '../../src/motion'
+import { Pop, Press, Pulse } from '../../src/motion'
+import { backToLive, useLive } from '../../src/liveMode'
 import { useData, useStore } from '../../src/store'
 import { c, sheet } from '../../src/theme'
 import { Glass, T } from '../../src/ui'
@@ -13,6 +14,8 @@ import { useSharing } from '../../src/here'
 import { Awake } from '../../src/awake'
 import { Stage } from '../../src/stage'
 import { useReadMarks } from '../../src/unread'
+import { toTop } from '../../src/top'
+import { Wrap } from '../../src/Wrap'
 
 export default function TabsLayout() {
   // Keeps sending where you are to tables you share it with, whichever screen is open.
@@ -26,6 +29,7 @@ export default function TabsLayout() {
         <Tabs.Screen name="plans" />
         <Tabs.Screen name="you" />
       </Tabs>
+      <Wrap />
     </Awake.Provider>
   )
 }
@@ -40,7 +44,26 @@ function Bar({ state }: Parameters<NonNullable<ComponentProps<typeof Tabs>['tabB
   const { unread } = useReadMarks()
   // People asking for your stools, stickers to hand out, and chats with something new.
   const todo = data?.mine.reduce((n, x) => n + x.asks.length + (x.toThank.length ? 1 : 0) + (!x.over && unread(x, me?.id) ? 1 : 0), 0) ?? 0
-  const current = order.indexOf(state.routes[state.index].name as (typeof order)[number])
+  // At a meal, the app is about the meal: just the table and Explore.
+  const { table: live, focused } = useLive()
+  const shown: readonly (typeof order)[number][] = focused ? ['index', 'explore'] : order
+  const current = shown.indexOf(state.routes[state.index].name as (typeof order)[number])
+  // Opening the app during a meal, or a meal starting, brings you to the table.
+  // Not when you're already somewhere in that meal, like its chat, or coming back from the map.
+  const liveId = live?.id
+  const path = usePathname()
+  const where = useRef(path)
+  where.current = path
+  useEffect(() => {
+    if (!liveId) return
+    const home = () => {
+      backToLive()
+      if (!where.current.includes(liveId)) router.navigate('/')
+    }
+    home()
+    const sub = AppState.addEventListener('change', (a) => a === 'active' && home())
+    return () => sub.remove()
+  }, [liveId])
   // A soft pill slides under whichever tab is open.
   const [tabW, setTabW] = useState(0)
   const slide = useRef(new Animated.Value(current)).current
@@ -48,15 +71,20 @@ function Bar({ state }: Parameters<NonNullable<ComponentProps<typeof Tabs>['tabB
     Animated.spring(slide, { toValue: current, friction: 8, tension: 90, useNativeDriver: true }).start()
   }, [current, slide])
   const tab = (name: keyof typeof items) => {
-    const [Icon, vi, en] = items[name]
+    const [Icon, vi0, en0] = items[name]
+    const now = focused && name === 'index'
+    const [vi, en] = now ? ['Bàn của bạn', 'Your table'] : [vi0, en0]
     const on = state.routes[state.index].name === name
     const go = () => {
-      if (!on) void Haptics.selectionAsync().catch(() => {})
+      // Tapping the open tab again goes back to the top of it.
+      if (on) return toTop(name)
+      void Haptics.selectionAsync().catch(() => {})
       router.navigate(name === 'index' ? '/' : `/${name}`)
     }
     return (
       <Pressable key={name} onPress={go} onLayout={name === 'index' ? (e) => setTabW(e.nativeEvent.layout.width) : undefined} accessibilityRole="tab" accessibilityState={{ selected: on }} style={s.tab}>
         <Pop when={on} big={1.2}><Icon size={25} color={on ? c.ink : c.soft} weight={on ? 'fill' : 'bold'} /></Pop>
+        {now && <View style={s.liveDot}><Pulse color="#E8412F" size={8} /></View>}
         <T kind="bold" color={on ? c.ink : c.soft} maxFontSizeMultiplier={1.05} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontSize: lang === 'vi' ? 11 : 12, lineHeight: 16, letterSpacing: lang === 'vi' ? -0.2 : 0 }}>{t(vi, en)}</T>
         {name === 'plans' && todo > 0 && <Pop when={todo} big={1.5} style={s.badge}><T kind="bold" color="#FFFFFF" style={{ fontSize: 11, lineHeight: 18 }}>{todo}</T></Pop>}
       </Pressable>
@@ -69,12 +97,14 @@ function Bar({ state }: Parameters<NonNullable<ComponentProps<typeof Tabs>['tabB
           {tabW > 0 && current >= 0 && (
             <Animated.View pointerEvents="none" style={[s.pill, { width: tabW, transform: [{ translateX: Animated.multiply(slide, tabW) }] }]} />
           )}
-          {order.map(tab)}
+          {shown.map(tab)}
         </View>
-        <Press onPress={() => (void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}), router.push('/new'))} accessibilityRole="button" depth={0.9} style={s.host}>
-          <PlusIcon size={19} color={c.white} weight="bold" />
-          <T kind="bold" color={c.white} maxFontSizeMultiplier={1.05} style={{ fontSize: 15 }}>{t('Mở bàn', 'Host')}</T>
-        </Press>
+        {!focused && (
+          <Press onPress={() => (void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}), router.push('/new'))} accessibilityRole="button" depth={0.9} style={s.host}>
+            <PlusIcon size={19} color={c.white} weight="bold" />
+            <T kind="bold" color={c.white} maxFontSizeMultiplier={1.05} style={{ fontSize: 15 }}>{t('Mở bàn', 'Host')}</T>
+          </Press>
+        )}
       </Glass>
     </View>
   )
@@ -87,5 +117,6 @@ const s = sheet(() => ({
   tab: { flex: 1, alignItems: 'center', minHeight: 54, justifyContent: 'center', gap: 2 },
   pill: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRadius: 24, backgroundColor: `${c.ink}14` },
   host: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.ink, height: 54, paddingHorizontal: 18, borderRadius: 24, marginLeft: 4 },
+  liveDot: { position: 'absolute', top: 6, left: '60%' },
   badge: { position: 'absolute', top: 0, left: '56%', minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: '#D42A1A', alignItems: 'center' },
 }))

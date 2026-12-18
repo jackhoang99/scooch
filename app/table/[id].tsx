@@ -1,12 +1,17 @@
 import * as ExpoLinking from 'expo-linking'
 import { router, useLocalSearchParams } from 'expo-router'
+import { backToLive } from '../../src/liveMode'
+import { EndMeal } from '../../src/EndMeal'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { Pressable, ScrollView, Share, StyleSheet, View } from 'react-native'
+import Animated from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { SHARE_FROM, STORY_POST } from '../../shared/core'
+import { HERE_FROM, MEAL, SHARE_FROM, STORY_POST, endOf } from '../../shared/core'
 import { areaMiddle } from '../../shared/places'
 import type { Person } from '../../shared/core'
+import { Album } from '../../src/Album'
+import { Countdown } from '../../src/Countdown'
 import { AskSheet, buzz } from '../../src/AskSheet'
 import { extra, mascotArt } from '../../src/art'
 import { ArrowLeftIcon, BellRingingIcon, CalendarPlusIcon, ChatCircleDotsIcon, CheckIcon, ClockIcon, CoinsIcon, FlagIcon, MapPinIcon, NavigationArrowIcon, PencilSimpleIcon, SealCheckIcon, ShareNetworkIcon, StarIcon, TranslateIcon } from '../../src/icons'
@@ -14,9 +19,10 @@ import { calendarLink } from '../../src/calendar'
 import { EditTable } from '../../src/EditTable'
 import { useRating } from '../../src/google'
 import { distanceTo, findMe, howFar, tableSpot, useHere } from '../../src/here'
+import { Head, useScrolled } from '../../src/Head'
 import { Map } from '../../src/Map'
 import { offerPush } from '../../src/push'
-import { Loading, Pop, Rise } from '../../src/motion'
+import { Confetti, Loading, Pop, Rise } from '../../src/motion'
 import type { Pin } from '../../src/Map'
 import { openLink } from '../../src/open'
 import { PayBack } from '../../src/PayBack'
@@ -26,7 +32,7 @@ import { troubleWords, useData, useDo, useStore } from '../../src/store'
 import { Save } from '../../src/Save'
 import { TableArt } from '../../src/TableArt'
 import { c, sheet } from '../../src/theme'
-import { Brow, Btn, Chip, Chips, Field, Pic, Round, Sheet, T } from '../../src/ui'
+import { Btn, Chip, Chips, Field, Pic, Round, Sheet, T } from '../../src/ui'
 import { clockTime, gen, money, when } from '../../src/when'
 import { dietName, dishName, payName, tableLangName } from '../../src/words'
 import { useFrame } from '../../src/frame'
@@ -35,6 +41,7 @@ export default function TableScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const { t, lang, me, call } = useStore()
   const { go, busy } = useDo()
+  const [cheered, setCheered] = useState(0)
   const { top, bottom } = useSafeAreaInsets()
   const { width, height } = useFrame()
   const { data: x, problem } = useData('table', { id })
@@ -46,6 +53,7 @@ export default function TableScreen() {
   const [full, setFull] = useState(false)
   const [editing, setEditing] = useState(false)
   const here = useHere()
+  const { y, onScroll } = useScrolled()
   const rating = useRating(id, !!x?.rated, lang)
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'))
 
@@ -80,8 +88,19 @@ export default function TableScreen() {
   const soon = x.at - Date.now()
   const iConfirmed = !!me && x.confirmed.includes(me.id)
   const canLate = inside && Math.abs(soon) <= 30 * 60_000
-  const canPost = inside && started && Date.now() <= x.at + STORY_POST
+  const canPost = inside && started && Date.now() <= endOf(x) + STORY_POST - MEAL
   const canShare = inside && !x.over && Date.now() >= x.at - SHARE_FROM
+  const arrived = x.arrived ?? []
+  const canCheckIn = inside && !!x.arrived && Date.now() >= x.at - HERE_FROM && Date.now() <= endOf(x)
+  const iArrived = !!me && arrived.includes(me.id)
+  const notYet = x.people.filter((p) => !arrived.includes(p.id))
+  const checkIn = (person?: string) =>
+    go(async () => {
+      await call('here', person ? { id, person } : { id })
+      buzz('success')
+      // Your own check-in gets a little party.
+      if (!person) setCheered(Date.now())
+    })
   const far = distanceTo(here, x)
   const spot = tableSpot(x)
   const onMap: Pin[] = [
@@ -119,14 +138,10 @@ export default function TableScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.ground[x.dish] }}>
-      <ScrollView contentContainerStyle={{ paddingTop: top + 10, paddingHorizontal: 20, paddingBottom: bottom + 110, gap: 18 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Round label={t('Quay lại', 'Back')} onPress={back}><ArrowLeftIcon size={22} color={c.ink} weight="bold" /></Round>
-          {x.mine === 'none' && !started && <Save id={x.id} style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: c.white }} />}
-        </View>
+      <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={{ paddingTop: top + 68, paddingHorizontal: 20, paddingBottom: bottom + 110, gap: 18 }}>
         <T kind="big" style={{ fontSize: 30, lineHeight: 43 }} accessibilityRole="header">{x.title}</T>
         <View style={{ alignItems: 'center' }}>
-          <TableArt size={Math.min(width - 40, height * 0.42)} dish={x.dish} people={x.people} seats={x.seats} asking={x.mine === 'waiting' ? me : null} onEmpty={x.mine === 'none' && !started ? () => setAsking(true) : undefined} onPerson={(p) => setPerson(x.people.find((y) => y.id === p)!)} />
+          <TableArt size={Math.min(width - 40, height * 0.42)} dish={x.dish} people={x.people} seats={x.seats} asking={x.mine === 'waiting' ? me : null} onEmpty={x.mine === 'none' && !started ? () => setAsking(true) : undefined} onPerson={(p) => setPerson(x.people.find((y) => y.id === p)!)} here={canCheckIn ? arrived : undefined} />
         </View>
 
         {x.mine !== 'host' && (
@@ -199,6 +214,16 @@ export default function TableScreen() {
           </View>
         ))}
 
+        {inside && !started && soon < 24 * 3600_000 && (
+          <Rise>
+            <Countdown
+              at={x.at}
+              dish={`${clockTime(x.at)} · ${x.where?.place ?? x.area}`}
+              busy={busy}
+              onCheckIn={canCheckIn && !iArrived ? () => void checkIn().then((ok) => ok && setTimeout(() => (backToLive(), router.navigate('/')), 1400)) : undefined}
+            />
+          </Rise>
+        )}
         {inside && !started && x.mine !== 'host' && !iConfirmed && soon < 48 * 3600_000 && (
           <View style={[s.box, { backgroundColor: c.ink }]}>
             <T kind="title" color={c.white} style={{ fontSize: 21, lineHeight: 31 }}>{t('Chốt kèo không?', 'Still coming?')}</T>
@@ -209,7 +234,46 @@ export default function TableScreen() {
             </View>
           </View>
         )}
-        {canLate && (
+        {canCheckIn && !iArrived && started && (
+          <Rise>
+            <View style={[s.box, { backgroundColor: c.ink }]}>
+              <T kind="title" color={c.white} style={{ fontSize: 21, lineHeight: 31 }}>{t('Tới quán rồi?', 'Made it to the table?')}</T>
+              <T color={c.white}>{t('Điểm danh để cả bàn biết bạn đã tới. Ai đã điểm danh thì không bị tính là bùng kèo.', 'Check in so the table knows you’re here. Nobody who checked in can be marked as a no-show.')}</T>
+              <Btn tone="white" icon={<MapPinIcon size={19} color={c.ink} weight="fill" />} label={t('Tôi tới rồi', 'I’m here')} disabled={busy} onPress={() => void checkIn()} />
+            </View>
+          </Rise>
+        )}
+        {canCheckIn && (iArrived || x.mine === 'host') && (
+          <View style={s.box}>
+            <View style={s.line}>
+              <SealCheckIcon size={24} color={c.ink} weight="fill" />
+              <T kind="bold" style={{ flex: 1 }}>{t(`${arrived.length}/${x.people.length} đã tới`, `${arrived.length} of ${x.people.length} here`)}</T>
+            </View>
+            {arrived.length > 0 && (
+              <View style={[s.line, { flexWrap: 'wrap', gap: 8 }]}>
+                {/* Each face pops in as its person arrives. */}
+                {x.people.filter((p) => arrived.includes(p.id)).map((p) => (
+                  <Rise key={p.id}>
+                    <Pop when={arrived.length} big={1.15}>
+                      <View style={s.here}>
+                        <View style={[s.dot, { backgroundColor: c.stool[p.color] }]}><Pic art={mascotArt[p.mascot]} size={22} /></View>
+                        <T kind="small" style={{ fontWeight: '700' }}>{p.name}</T>
+                      </View>
+                    </Pop>
+                  </Rise>
+                ))}
+              </View>
+            )}
+            {x.mine === 'host' && notYet.filter((p) => p.id !== me?.id).map((p) => (
+              <View key={p.id} style={s.line}>
+                <View style={[s.dot, { backgroundColor: c.stool[p.color] }]}><Pic art={mascotArt[p.mascot]} size={22} still /></View>
+                <T style={{ flex: 1 }}>{p.name}</T>
+                <Btn tone="white" style={[s.edge, { minHeight: 40, paddingHorizontal: 14 }]} label={t('Đã tới', 'Check in')} disabled={busy} onPress={() => void checkIn(p.id)} accessibilityLabel={t(`Điểm danh ${p.name}`, `Check in ${p.name}`)} />
+              </View>
+            ))}
+          </View>
+        )}
+        {canLate && !iArrived && (
           <View style={s.box}>
             <T kind="bold">{t('Tới trễ? Báo cả bàn một tiếng', 'Running late? Tell the table')}</T>
             <View style={s.line}>
@@ -217,7 +281,7 @@ export default function TableScreen() {
             </View>
           </View>
         )}
-        {canShare && (
+        {canShare && !iArrived && (
           <View style={s.box}>
             <T kind="bold">{x.sharing ? t('Bạn đang chia sẻ vị trí với bàn', 'You’re sharing where you are with the table') : t('Đang trên đường? Cho cả bàn biết bạn ở đâu', 'On your way? Let the table see where you are')}</T>
             <T color={c.soft}>{t('Chỉ người trong bàn thấy, khi app đang mở. Tự tắt khi bữa ăn kết thúc.', 'Only people at this table see it, while the app is open. It stops by itself when the meal ends.')}</T>
@@ -227,6 +291,8 @@ export default function TableScreen() {
             <Btn tone={x.sharing ? 'white' : 'ink'} style={x.sharing ? s.edge : undefined} icon={<NavigationArrowIcon size={19} color={x.sharing ? c.ink : c.white} weight="fill" />} label={x.sharing ? t('Dừng chia sẻ', 'Stop sharing') : t('Chia sẻ vị trí', 'Share my location')} disabled={busy} onPress={share} />
           </View>
         )}
+        {inside && started && x.album && <Album table={x} album={x.album} />}
+        <EndMeal x={x} />
         {inside && (started || x.pay === 'price') && <PayBack table={x} />}
         {inside && !x.over && (
           <View style={[s.box, { gap: 10 }]}>
@@ -300,8 +366,17 @@ export default function TableScreen() {
           </View>
         )}
         {inside && !started && <Btn tone="plain" label={x.mine === 'host' ? t('Huỷ bàn này', 'Call it off') : t('Nhường ghế lại', 'Give up my seat')} onPress={() => setLeaving(true)} />}
-      </ScrollView>
-      <Brow color={c.ground[x.dish]} />
+      </Animated.ScrollView>
+      <Confetti play={cheered || null} />
+      {/* The back and save buttons stay put; the title joins them once it has scrolled away. */}
+      <Head
+        y={y}
+        title={x.title}
+        color={c.ground[x.dish]}
+        from={60}
+        left={<Round label={t('Quay lại', 'Back')} onPress={back}><ArrowLeftIcon size={22} color={c.ink} weight="bold" /></Round>}
+        right={x.mine === 'none' && !started ? <Save id={x.id} style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: c.white }} /> : <View style={{ width: 48 }} />}
+      />
 
       <View style={[s.bottom, { paddingBottom: bottom + 14, backgroundColor: c.ground[x.dish] }]}>
         {x.toThank.length > 0 ? (
@@ -374,6 +449,8 @@ const s = sheet(() => ({
   line: { flexDirection: 'row', alignItems: 'center', gap: 13 },
   half: { flex: 1, paddingHorizontal: 8, minHeight: 50 },
   edge: { borderWidth: 2, borderColor: c.ink },
+  dot: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  here: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 12, padding: 3, borderRadius: 14, backgroundColor: c.paper },
   question: { backgroundColor: c.ink, borderRadius: 22, borderBottomLeftRadius: 6, padding: 16, gap: 4 },
   guest: { width: 84, alignItems: 'center', gap: 2, backgroundColor: c.white, borderRadius: 22, paddingVertical: 10, paddingHorizontal: 6 },
   guestFace: { width: 58, height: 58, borderRadius: 20, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },

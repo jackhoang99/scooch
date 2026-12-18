@@ -8,7 +8,7 @@ import { ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { findMe, mayFind } from '../src/here'
 import { BellRingingIcon, CameraIcon, CheckIcon, NavigationArrowIcon } from '../src/icons'
-import { Rise } from '../src/motion'
+import { Pop, Rise } from '../src/motion'
 import { turnOnPush } from '../src/push'
 import { play } from '../src/sound'
 import { useStore } from '../src/store'
@@ -82,17 +82,18 @@ export default function Allow() {
         <T color={c.soft}>{t('Scooch hỏi một lần, giải thích rõ từng thứ. Bạn đổi lại được trong Cài đặt của điện thoại.', 'Scooch asks once and says what each is for. You can change them any time in your phone’s Settings.')}</T>
         {rows.map(([k, icon, title, why], i) => (
           <Rise key={k} i={i}>
+            {/* The reason gets the card's full width, so it reads in two or three lines instead of six. */}
             <View style={s.row}>
-              <View style={s.icon}>{icon}</View>
-              <View style={{ flex: 1, gap: 2 }}>
-                <T kind="bold">{title}</T>
-                <T kind="small" color={c.soft}>{why}</T>
+              <View style={s.head}>
+                <View style={s.icon}>{icon}</View>
+                <T kind="bold" style={{ flex: 1 }}>{title}</T>
+                {state[k] === 'on' ? (
+                  <Pop when={state[k]} big={1.3}><View style={s.on} accessibilityLabel={t('Đã bật', 'On')}><CheckIcon size={18} color={c.good} weight="bold" /></View></Pop>
+                ) : (
+                  <Btn tone="white" label={state[k] === 'off' ? t('Đã tắt', 'Off') : t('Bật', 'Turn on')} disabled={busy || state[k] === 'off'} onPress={() => void one(k)} style={s.small} />
+                )}
               </View>
-              {state[k] === 'on' ? (
-                <View style={s.on} accessibilityLabel={t('Đã bật', 'On')}><CheckIcon size={18} color={c.good} weight="bold" /></View>
-              ) : (
-                <Btn tone="white" label={state[k] === 'off' ? t('Đã tắt', 'Off') : t('Bật', 'Turn on')} disabled={busy || state[k] === 'off'} onPress={() => void one(k)} style={s.small} />
-              )}
+              <T kind="small" color={c.soft}>{why}</T>
             </View>
           </Rise>
         ))}
@@ -113,8 +114,9 @@ export default function Allow() {
 
 const s = sheet(() => ({
   page: { flex: 1, backgroundColor: c.paper, paddingHorizontal: 22, gap: 16 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, borderRadius: 22, backgroundColor: c.white },
-  icon: { width: 46, height: 46, borderRadius: 16, backgroundColor: c.well, alignItems: 'center', justifyContent: 'center' },
+  row: { gap: 10, padding: 16, borderRadius: 22, backgroundColor: c.white },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  icon: { width: 42, height: 42, borderRadius: 14, backgroundColor: c.well, alignItems: 'center', justifyContent: 'center' },
   on: { width: 40, height: 40, borderRadius: 20, backgroundColor: c.goodFill, alignItems: 'center', justifyContent: 'center' },
   small: { minHeight: 40, paddingHorizontal: 14, backgroundColor: c.well },
 }))

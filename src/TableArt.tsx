@@ -4,7 +4,8 @@ import { useReducedMotion } from 'react-native-reanimated'
 import Svg, { Circle, Ellipse, G, Line, Rect } from 'react-native-svg'
 import type { Color, Dish, Person } from '../shared/core'
 import { dishArt, mascotArt } from './art'
-import { useLoop } from './motion'
+import { CheckIcon, ClockIcon } from './icons'
+import { Pop, useLoop } from './motion'
 import { useStore } from './store'
 import { c, sheet } from './theme'
 import { Pic } from './ui'
@@ -21,10 +22,16 @@ type Props = {
   onPerson?: (id: string) => void
   /** Mascots hop on their stools in turn, for as long as it's on screen. On by default. */
   bounce?: boolean
+  /**
+   * Who has checked in, once check-in is open. People who are here hop on their stool
+   * with a green tick; everyone else sits still and dimmed with a grey clock, their place
+   * at the table not set yet. (A dashed stool means something else: asked, waiting for the host.)
+   */
+  here?: string[]
 }
 
 /** The whole idea in one picture: a steel table from above, and who is on each stool. */
-export function TableArt({ size, dish, people, seats, asking, onEmpty, onPerson, bounce = true }: Props) {
+export function TableArt({ size, dish, people, seats, asking, onEmpty, onPerson, bounce = true, here }: Props) {
   const { t } = useStore()
   const mid = size / 2
   const r = size * 0.275
@@ -32,7 +39,9 @@ export function TableArt({ size, dish, people, seats, asking, onEmpty, onPerson,
   const spots = Array.from({ length: seats }, (_, i) => {
     const sitter = people[i]
     const waits = !sitter && i === people.length && asking ? asking : null
-    return { angle: (i / seats) * 2 * Math.PI - Math.PI / 2, sitter, waits }
+    const arrived = !!here && !!sitter && here.includes(sitter.id)
+    const missing = !!here && !!sitter && !arrived
+    return { angle: (i / seats) * 2 * Math.PI - Math.PI / 2, sitter, waits, arrived, missing }
   })
   return (
     <View style={{ width: size, height: size }}>
@@ -41,11 +50,11 @@ export function TableArt({ size, dish, people, seats, asking, onEmpty, onPerson,
         <Circle cx={mid} cy={mid} r={r} fill="#DCE4F3" />
         <Circle cx={mid} cy={mid} r={r * 0.93} fill="none" stroke="#fff" strokeWidth={size * 0.012} />
         <Circle cx={mid} cy={mid} r={r * 0.6} fill="#CBD6EC" />
-        {spots.map(({ angle, sitter }, i) => {
+        {spots.map(({ angle, sitter, missing }, i) => {
           if (!sitter) return null
           const x = mid + Math.cos(angle) * r * 0.77, y = mid + Math.sin(angle) * r * 0.77, b = size * 0.037
           return (
-            <G key={i} transform={`rotate(${(angle * 180) / Math.PI + 90} ${x} ${y})`}>
+            <G key={i} opacity={missing ? 0.3 : 1} transform={`rotate(${(angle * 180) / Math.PI + 90} ${x} ${y})`}>
               <Circle cx={x} cy={y} r={b} fill="#fff" />
               <Circle cx={x} cy={y} r={b * 0.72} fill="none" stroke="#2F6BFF" strokeWidth={size * 0.005} />
               <Line x1={x + b * 1.35} y1={y - b} x2={x + b * 1.35} y2={y + b} stroke="#A8442A" strokeWidth={size * 0.008} strokeLinecap="round" />
@@ -55,18 +64,25 @@ export function TableArt({ size, dish, people, seats, asking, onEmpty, onPerson,
         })}
       </Svg>
       <Pic art={dishArt[dish]} size={r * 1.02} style={{ position: 'absolute', left: mid - r * 0.51, top: mid - r * 0.53 }} />
-      {spots.map(({ angle, sitter, waits }, i) => {
+      {spots.map(({ angle, sitter, waits, arrived, missing }, i) => {
         const who = sitter ?? waits
         const tap = who ? (sitter && onPerson ? () => onPerson(sitter.id) : null) : (onEmpty ?? null)
-        const label = sitter ? sitter.name : waits ? t('Ghế của bạn, đang chờ', 'Your stool, waiting') : t('Ghế trống', 'Empty stool')
+        const label = sitter ? `${sitter.name}${arrived ? t(', đã tới', ', here') : missing ? t(', chưa tới', ', not here yet') : ''}` : waits ? t('Ghế của bạn, đang chờ', 'Your stool, waiting') : t('Ghế trống', 'Empty stool')
         const inside = (
           <>
-            <Stool size={mine} color={who?.color} faint={!!waits} />
-            {who && <Pic still art={mascotArt[who.mascot]} size={mine * 0.8} style={[styles.sitter, waits && { opacity: 0.55 }]} />}
+            <View style={[styles.fill, missing && { opacity: 0.5 }]}>
+              <Stool size={mine} color={who?.color} faint={!!waits} />
+              {who && <Pic still art={mascotArt[who.mascot]} size={mine * 0.8} style={[styles.sitter, waits && { opacity: 0.55 }]} />}
+            </View>
+            {(arrived || missing) && (
+              <Pop when={arrived} big={1.5} style={[styles.tick, { width: mine * 0.38, height: mine * 0.38, borderRadius: mine * 0.19, backgroundColor: arrived ? '#1FA855' : '#8A93A8' }]}>
+                {arrived ? <CheckIcon size={mine * 0.22} color="#FFFFFF" weight="bold" /> : <ClockIcon size={mine * 0.24} color="#FFFFFF" weight="bold" />}
+              </Pop>
+            )}
           </>
         )
         return (
-          <Spot key={i + (who?.id ?? '-')} angle={angle} far={size * 0.4} center={mid} size={mine} delay={i * 45} bounce={bounce ? (who ? 'hop' : 'pulse') : undefined} beat={i}>
+          <Spot key={i + (who?.id ?? '-')} angle={angle} far={size * 0.4} center={mid} size={mine} delay={i * 45} bounce={bounce && !missing ? (who ? 'hop' : 'pulse') : undefined} beat={i}>
             {/* Only a stool that does something is a button, so a table inside a card never nests one button in another. */}
             {tap ? (
               <Pressable style={styles.fill} onPress={tap} accessibilityRole="button" hitSlop={6} accessibilityLabel={label}>{inside}</Pressable>
@@ -135,4 +151,8 @@ export function Stool({ size, color, faint }: { size: number; color?: Color; fai
   )
 }
 
-const styles = sheet(() => ({ fill: { flex: 1 }, sitter: { position: 'absolute', left: '10%', top: '7%' } }))
+const styles = sheet(() => ({
+  fill: { flex: 1 },
+  sitter: { position: 'absolute', left: '10%', top: '7%' },
+  tick: { position: 'absolute', right: '-12%', top: '-12%', borderWidth: 2, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
+}))

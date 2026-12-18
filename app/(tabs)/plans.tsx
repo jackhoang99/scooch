@@ -1,6 +1,9 @@
 import { router } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
+import { Pressable, RefreshControl, StyleSheet, View } from 'react-native'
+import type { ScrollView } from 'react-native'
+import type { ComponentRef } from 'react'
+import Animated from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { TableView } from '../../shared/core'
 import { extra } from '../../src/art'
@@ -9,13 +12,17 @@ import { useSaved } from '../../src/saved'
 import { useReadMarks } from '../../src/unread'
 import { Loading, Rise } from '../../src/motion'
 import { TableArt } from '../../src/TableArt'
+import { Head, useScrolled } from '../../src/Head'
+import { useTop } from '../../src/top'
 import { c, sheet } from '../../src/theme'
-import { Brow, Btn, Label, Pic, Stuck, T } from '../../src/ui'
+import { Btn, Label, Pic, Stuck, T } from '../../src/ui'
 import { when } from '../../src/when'
 
 export default function Plans() {
   const { t, me } = useStore()
   const { top } = useSafeAreaInsets()
+  const { y, onScroll } = useScrolled()
+  const list = useTop<ComponentRef<typeof ScrollView>>('plans')
   const { data, problem } = useData('tables', { city: me!.city })
   const { pulling, pull } = usePull()
   const { isSaved } = useSaved()
@@ -33,7 +40,7 @@ export default function Plans() {
   ] as const
   return (
     <View style={{ flex: 1 }}>
-    <ScrollView contentContainerStyle={{ padding: 18, paddingTop: top + 12, gap: 14, flexGrow: 1 }} refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={c.ink} />}>
+    <Animated.ScrollView ref={list} onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={{ padding: 18, paddingTop: top + 12, gap: 14, flexGrow: 1 }} refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={c.ink} />}>
       <T kind="big">{t('Kèo của bạn', 'Your plans')}</T>
       {going[0] && <Rise><NextUp table={going[0]} /></Rise>}
       {!going[0] && (data.mine.length > 0 || saved.length > 0) && (
@@ -65,8 +72,8 @@ export default function Plans() {
           <Btn tone="white" label={t('Tự mở bàn', 'Host your own')} onPress={() => router.push('/new')} />
         </View>
       )}
-    </ScrollView>
-    <Brow />
+    </Animated.ScrollView>
+    <Head y={y} title={t('Kèo của bạn', 'Your plans')} />
     </View>
   )
 }
@@ -88,7 +95,9 @@ function NextUp({ table: x }: { table: TableView }) {
   // Someone waiting for an answer comes first: that's what the red number on the tab is about.
   const asks = x.asks.length
   return (
-    <Pressable onPress={() => router.push(x.chat && !asks ? `/chat/${x.id}` : `/table/${x.id}`)} accessibilityRole="button" style={({ pressed }) => [s.next, { backgroundColor: c.ground[x.dish] }, pressed && { transform: [{ scale: 0.98 }] }]}>
+    // The card opens the table; the button at the bottom is the shortcut to the chat.
+    <View style={[s.next, { backgroundColor: c.ground[x.dish] }]}>
+      <Pressable onPress={() => router.push(`/table/${x.id}`)} accessibilityRole="button" style={({ pressed }) => [{ gap: s.next.gap }, pressed && { opacity: 0.85 }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <View style={s.chip}><T kind="bold" color={c.white} style={{ fontSize: 13, lineHeight: 18 }}>{t('Kèo kế tiếp', 'Next up')}</T></View>
         {!sure && <View style={[s.chip, { backgroundColor: c.white }]}><T kind="bold" style={{ fontSize: 13, lineHeight: 18 }}>{t('Chưa chốt kèo', 'Not confirmed yet')}</T></View>}
@@ -102,11 +111,12 @@ function NextUp({ table: x }: { table: TableView }) {
         </View>
         <TableArt size={128} dish={x.dish} people={x.people} seats={x.seats} />
       </View>
-      <View style={s.go}>
+      </Pressable>
+      <Pressable onPress={() => router.push(x.chat && !asks ? `/chat/${x.id}` : `/table/${x.id}`)} accessibilityRole="button" style={({ pressed }) => [s.go, pressed && { opacity: 0.85 }]}>
         <T kind="bold" color={c.white}>{asks ? t(`${asks} người xin ngồi ké`, asks === 1 ? '1 person wants a seat' : `${asks} people want a seat`) : x.chat ? (fresh ? t('Có tin nhắn mới', 'New messages') : t('Vào nhóm chat', 'Open the chat')) : t('Xem bàn', 'See the table')}</T>
         {(fresh || asks > 0) && <View style={s.dot} />}
-      </View>
-    </Pressable>
+      </Pressable>
+    </View>
   )
 }
 

@@ -23,6 +23,18 @@ export async function pickPhoto(from: 'camera' | 'library', t: (vi: string, en: 
   return saved.uri
 }
 
+/** Choose several photos from the library at once, each made small. Empty when cancelled. */
+export async function pickPhotos(most: number) {
+  const got = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: most, orderedSelection: true, quality: 1 })
+  if (got.canceled) return []
+  const out: string[] = []
+  for (const a of got.assets.slice(0, most)) {
+    const image = await ImageManipulator.ImageManipulator.manipulate(a.uri).resize({ width: 1440 }).renderAsync()
+    out.push((await image.saveAsync({ compress: 0.75, format: SaveFormat.JPEG })).uri)
+  }
+  return out
+}
+
 /** Upload to the private photo store, in the person's own folder. The demo keeps the local file. */
 export async function uploadPhoto(uri: string, person: string) {
   if (!supabase) return uri

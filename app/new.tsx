@@ -6,7 +6,7 @@ import { dishes, pays, tableLangs } from '../shared/core'
 import type { Dish, Pay, TableLang } from '../shared/core'
 import { areas, cities } from '../shared/places'
 import { buzz } from '../src/AskSheet'
-import { dismissMode, useKeyboardOpen } from '../src/keyboard'
+import { dismissMode, useKeepInView, useKeyboardOpen } from '../src/keyboard'
 import { offerPush } from '../src/push'
 import { revive } from '../src/draft'
 import type { Draft } from '../src/draft'
@@ -17,6 +17,7 @@ import { useData, useDo, useStore } from '../src/store'
 import type { Found } from '../src/google'
 import { PlacePicker } from '../src/PlacePicker'
 import { TableArt } from '../src/TableArt'
+import { Tint } from '../src/motion'
 import { c, sheet } from '../src/theme'
 import { Btn, Chip, Chips, Field, Pic, Round, T } from '../src/ui'
 import { clockTime, day, money } from '../src/when'
@@ -45,6 +46,7 @@ function Form({ onRestart }: { onRestart: () => void }) {
   const { go, busy } = useDo()
   const { top, bottom } = useSafeAreaInsets()
   const typing = useKeyboardOpen()
+  const keep = useKeepInView()
   const { height } = useFrame()
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => new Date(Date.now() + i * DAY).setHours(0, 0, 0, 0)), [])
   // Closed the form halfway last time? Carry on from there.
@@ -111,12 +113,14 @@ function Form({ onRestart }: { onRestart: () => void }) {
   }
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.ground[dish] }}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? undefined : 'height'} style={{ flex: 1, backgroundColor: c.ground[dish] }}>
+      <Tint color={c.ground[dish]} />
       <View style={[s.top, { paddingTop: top + 10 }]}>
         <Round label={t('Quay lại', 'Back')} onPress={() => (step ? setStep(step - 1) : router.canGoBack() ? router.back() : router.replace('/'))}><ArrowLeftIcon size={22} color={c.ink} weight="bold" /></Round>
         <View style={s.dots} accessibilityLabel={t(`Bước ${step + 1} trên 4`, `Step ${step + 1} of 4`)}>{[0, 1, 2, 3].map((i) => <View key={i} style={[s.dot, i <= step && { backgroundColor: c.ink }]} />)}</View>
       </View>
-      <ScrollView key={step} keyboardShouldPersistTaps="handled" keyboardDismissMode={dismissMode} contentContainerStyle={s.in}>
+      {/* On iPhone the list makes room for the keyboard itself and keeps the box you're typing in above it. */}
+      <ScrollView key={step} {...keep} keyboardShouldPersistTaps="handled" keyboardDismissMode={dismissMode} contentContainerStyle={s.in}>
         {step !== 1 && (
           <View style={{ alignItems: 'center' }}>
             <TableArt size={step === 3 ? Math.min(170, height * 0.19) : Math.min(270, height * 0.3)} dish={dish} people={[me!]} seats={seats} />
