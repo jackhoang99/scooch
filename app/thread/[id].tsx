@@ -1,0 +1,135 @@
+import { router, useLocalSearchParams } from 'expo-router'
+import { useState } from 'react'
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import type { Person, StoryView } from '../../shared/core'
+import { buzz } from '../../src/AskSheet'
+import { ArrowLeftIcon, AtIcon, PaperPlaneRightIcon } from '../../src/icons'
+import { Loading } from '../../src/motion'
+import { usePhotoUrls } from '../../src/photos'
+import { Face, Mentions, Post, userOf } from '../../src/Post'
+import { useData, useDo, useStore } from '../../src/store'
+import { c, sheet, body } from '../../src/theme'
+import { Btn, Input, Round, Sheet, Stuck, T } from '../../src/ui'
+import { ago } from '../../src/when'
+import { StoryMenu } from '../(tabs)/explore'
+
+/** The @word being typed at the end of the text, if any. */
+const typingAt = (text: string) => /(?:^|\s)@([A-Za-z0-9._]*)$/.exec(text)?.[1]
+
+/**
+ * A post and its replies, Threads style: each reply hangs off the thread line,
+ * and typing @ suggests the people who can see the post (who was at the meal,
+ * the poster, and whoever has replied). Those people hear about the mention.
+ */
+export default function Thread() {
+  const { id } = useLocalSearchParams<{ id: string }>()
+  const { t, lang, call, me } = useStore()
+  const { go, busy } = useDo()
+  const { top, bottom } = useSafeAreaInsets()
+  const { data: x, problem } = useData('thread', { story: id })
+  const urls = usePhotoUrls(x ? [x.story.photo] : [])
+  const [text, setText] = useState('')
+  const [menu, setMenu] = useState<StoryView | null>(null)
+  const [mine, setMine] = useState<string | null>(null)
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/explore'))
+  if (!x) return problem ? <Stuck problem={problem} /> : <Loading top={top} />
+  const word = typingAt(text)
+  const suggest = word === undefined ? [] : x.people.filter((p) => userOf(p).startsWith(word.toLowerCase())).slice(0, 5)
+  const mention = (p: Person) => setText(text.replace(/@([A-Za-z0-9._]*)$/, `@${userOf(p)} `))
+  const send = async () => {
+    const words = text.trim()
+    if (!words) return
+    // Everyone whose @name is in the reply.
+    const said = new Set([...words.matchAll(/@([A-Za-z0-9._]*[A-Za-z0-9_])/g)].map((m) => m[1].toLowerCase()))
+    const mentions = x.people.filter((p) => said.has(userOf(p))).map((p) => p.id)
+    if (await go(() => call('reply', { story: id, text: words, mentions }))) {
+      buzz()
+      setText('')
+    }
+  }
+  return (
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.white }}>
+      <View style={[s.bar, { paddingTop: top + 6 }]}>
+        <Round label={t('Quay lại', 'Back')} onPress={back}><ArrowLeftIcon size={22} color={c.ink} weight="bold" /></Round>
+        <T kind="title" style={{ flex: 1, textAlign: 'center', marginRight: 48 }}>{t('Bài đăng', 'Thread')}</T>
+      </View>
+      <FlatList
+        data={x.replies}
+        keyExtractor={(r) => r.id}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        contentContainerStyle={{ paddingBottom: 16, maxWidth: 620, width: '100%', alignSelf: 'center' }}
+        ListHeaderComponent={<Post story={x.story} url={urls[x.story.photo]} onMenu={() => setMenu(x.story)} open={false} line={x.replies.length > 0} />}
+        renderItem={({ item: r, index }) => (
+          <Pressable onLongPress={() => (r.mine || x.story.author.id === me?.id) && setMine(r.id)} style={s.reply} accessibilityHint={r.mine ? t('Giữ để xoá', 'Long press to delete') : undefined}>
+            <View style={{ alignItems: 'center', width: 40 }}>
+              <Face person={r.author} size={34} />
+              {index < x.replies.length - 1 && <View style={s.thread} />}
+            </View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <T kind="bold">{userOf(r.author)}</T>
+                <T color={c.soft}>{ago(r.at, lang)}</T>
+              </View>
+              <Mentions text={r.text} />
+              <Pressable onPress={() => setText(`${text ? `${text.trimEnd()} ` : ''}@${userOf(r.author)} `)} hitSlop={8} style={{ alignSelf: 'flex-start', paddingTop: 4 }}>
+                <T kind="small" color={c.soft}>{t('Trả lời', 'Reply')}</T>
+              </Pressable>
+            </View>
+          </Pressable>
+        )}
+        ListEmptyComponent={<T color={c.soft} style={{ textAlign: 'center', padding: 24 }}>{t('Chưa ai trả lời. Mở đầu đi!', 'No replies yet. Start the thread!')}</T>}
+      />
+      {suggest.length > 0 && (
+        <View style={s.suggest}>
+          {suggest.map((p) => (
+            <Pressable key={p.id} onPress={() => mention(p)} accessibilityRole="button" style={({ pressed }) => [s.person, pressed && { backgroundColor: c.well }]}>
+              <Face person={p} size={30} />
+              <View>
+                <T kind="bold">{userOf(p)}</T>
+                <T kind="small" color={c.soft}>{p.name}{p.id === x.story.author.id ? t(' · người đăng', ' · posted this') : ''}</T>
+              </View>
+            </Pressable>
+          ))}
+        </View>
+      )}
+      <View style={[s.compose, { paddingBottom: bottom + 8 }]}>
+        {me && <Face person={me} size={32} />}
+        <Input
+          value={text}
+          onChangeText={setText}
+          placeholder={t(`Trả lời ${userOf(x.story.author)}…`, `Reply to ${userOf(x.story.author)}…`)}
+          placeholderTextColor={c.soft}
+          multiline
+          maxLength={300}
+          style={s.input}
+          accessibilityLabel={t('Câu trả lời', 'Your reply')}
+        />
+        <Pressable onPress={() => setText(`${text}${text && !text.endsWith(' ') ? ' ' : ''}@`)} hitSlop={6} accessibilityRole="button" accessibilityLabel={t('Nhắc ai đó', 'Mention someone')}>
+          <AtIcon size={22} color={c.soft} weight="bold" />
+        </Pressable>
+        <Pressable onPress={send} disabled={busy || !text.trim()} hitSlop={6} accessibilityRole="button" accessibilityLabel={t('Gửi', 'Send')} style={[s.send, (!text.trim() || busy) && { opacity: 0.4 }]}>
+          <PaperPlaneRightIcon size={18} color={c.white} weight="fill" />
+        </Pressable>
+      </View>
+      <StoryMenu story={menu} onClose={() => setMenu(null)} />
+      <Sheet open={!!mine} onClose={() => setMine(null)}>
+        <T kind="title">{t('Xoá câu trả lời này?', 'Delete this reply?')}</T>
+        <Btn tone="danger" label={t('Xoá', 'Delete')} disabled={busy} onPress={async () => (await go(() => call('unreply', { story: id, reply: mine! }))) && setMine(null)} />
+        <Btn tone="white" label={t('Thôi', 'Cancel')} onPress={() => setMine(null)} />
+      </Sheet>
+    </KeyboardAvoidingView>
+  )
+}
+
+const s = sheet(() => ({
+  bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: c.line },
+  reply: { flexDirection: 'row', gap: 12, paddingHorizontal: 16, paddingTop: 12 },
+  thread: { flex: 1, width: 2, backgroundColor: c.line, marginTop: 6, borderRadius: 1, minHeight: 12 },
+  suggest: { borderTopWidth: 1, borderTopColor: c.line, paddingVertical: 4, backgroundColor: c.white },
+  person: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 8 },
+  compose: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingTop: 8, borderTopWidth: 1, borderTopColor: c.line, backgroundColor: c.white },
+  input: { flex: 1, fontFamily: body, fontSize: 16, color: c.ink, maxHeight: 110, paddingVertical: 8 },
+  send: { width: 36, height: 36, borderRadius: 18, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center' },
+}))

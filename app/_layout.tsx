@@ -85,11 +85,14 @@ function Screens() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="table/[id]" />
         <Stack.Screen name="chat/[id]" />
+        <Stack.Screen name="thread/[id]" />
+        <Stack.Screen name="search" />
         <Stack.Screen name="thanks/[id]" options={{ presentation: 'modal' }} />
         <Stack.Screen name="new" options={{ presentation: 'modal' }} />
         <Stack.Screen name="edit" options={{ presentation: 'modal' }} />
         <Stack.Screen name="reports" />
         <Stack.Screen name="bank" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="email" options={{ presentation: 'modal' }} />
         <Stack.Screen name="post/[id]" options={{ presentation: 'modal' }} />
         <Stack.Screen name="journey" />
         <Stack.Screen name="allow" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />

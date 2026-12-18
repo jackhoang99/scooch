@@ -7,7 +7,7 @@ import Animated from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { banks } from '../../shared/core'
 import { mascotArt } from '../../src/art'
-import { CircleHalfIcon, SpeakerHighIcon, EyeIcon, FlagIcon, GlobeIcon, HeartIcon, ProhibitIcon, QrCodeIcon, ShieldCheckIcon, SignOutIcon, TrashIcon, TrophyIcon, BellRingingIcon } from '../../src/icons'
+import { CircleHalfIcon, SpeakerHighIcon, EyeIcon, FlagIcon, GlobeIcon, HeartIcon, ProhibitIcon, QrCodeIcon, ShieldCheckIcon, SignOutIcon, TrashIcon, TrophyIcon, BellRingingIcon, EnvelopeSimpleIcon } from '../../src/icons'
 import { Passport } from '../../src/Passport'
 import { PersonCard, showUp } from '../../src/PersonCard'
 import { usePushSetting } from '../../src/push'
@@ -22,7 +22,7 @@ import { useCount } from '../../src/motion'
 import { c, sheet } from '../../src/theme'
 import { Btn, Group, Label, Pic, Row, Sheet, T } from '../../src/ui'
 import { day, gen } from '../../src/when'
-import { milestone, plural } from '../../src/words'
+import { milestone, noteName, plural, softNotes } from '../../src/words'
 
 export default function You() {
   const { me, call, t, lang, setLang, signOut } = useStore()
@@ -52,7 +52,11 @@ export default function You() {
       {me.standing !== 'ok' && (
         <View style={s.warn}>
           <T kind="bold">{me.standing === 'paused' ? t(`Tạm nghỉ tới ${day(me.pausedUntil!, lang)}`, `On a break until ${day(me.pausedUntil!, lang)}`) : t('Đã có bàn báo bạn không tới', 'A table said you didn’t show up')}</T>
-          <T>{t('Không đi được thì bấm "Không đi được" trước giờ ăn. Bùng kèo nhiều lần sẽ bị tạm nghỉ, rồi khoá tài khoản.', 'If you can’t go, tap “Can’t make it” before the meal. Missing meals again leads to a break, then a closed account.')}</T>
+          {me.pauseWhy === 'late' ? (
+            <T>{t('Bạn vừa huỷ sát giờ (dưới 4 tiếng trước bữa ăn), nên tạm chưa xin ghế hay mở bàn được. Huỷ sát giờ lần thứ 3 trong tháng sẽ tạm nghỉ 7 ngày.', 'You quit a table less than 4 hours before it started, so joining and hosting are paused for now. A third late cancel in a month means a week off.')}</T>
+          ) : (
+            <T>{t('Không đi được thì bấm "Không đi được" trước giờ ăn. Bùng kèo nhiều lần sẽ bị tạm nghỉ, rồi khoá tài khoản.', 'If you can’t go, tap “Can’t make it” before the meal. Missing meals again leads to a break, then a closed account.')}</T>
+          )}
         </View>
       )}
 
@@ -62,6 +66,7 @@ export default function You() {
           <View style={[s.face, { backgroundColor: c.stool[me.color] }]}><Pic art={mascotArt[me.mascot]} size={64} /></View>
           <View style={{ flex: 1 }}>
             <T kind="big" numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 30, lineHeight: 42 }} accessibilityRole="header">{me.name}</T>
+            {me.username ? <T kind="bold" numberOfLines={1}>@{me.username}</T> : null}
             <T kind="bold" color={c.soft} numberOfLines={1}>{[title ? t(...title) : t('Mới tới', 'New here'), lang === 'vi' ? gen(me.birthYear, lang) : `’${String(me.birthYear).slice(2)}`, me.work].filter(Boolean).join(' · ')}</T>
           </View>
         </View>
@@ -79,6 +84,33 @@ export default function You() {
 
       <View style={s.card}><Strength person={me} /></View>
 
+      {me.feedback && (Object.keys(me.feedback.notes).length > 0 || me.feedback.lines.length > 0) && (
+        <View style={{ gap: 8 }}>
+          <Label>{t('Mọi người nói gì về bạn', 'What people said')}</Label>
+          <View style={[s.card, { gap: 10 }]}>
+            <T kind="small" color={c.soft}>{t('Chỉ bạn thấy, không ai biết ai viết.', 'Only you see this, and never who said it.')}</T>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {Object.entries(me.feedback.notes).sort((a, b) => Number(softNotes.has(a[0])) - Number(softNotes.has(b[0])) || b[1] - a[1]).map(([n, k]) => (
+                <View key={n} style={[s.note, softNotes.has(n) && s.noteSoft]}>
+                  <T kind="bold" style={{ fontSize: 13.5, lineHeight: 18 }}>{t(...noteName[n as keyof typeof noteName])} · {k}</T>
+                </View>
+              ))}
+            </View>
+            {me.feedback.lines.map((l, i) => <T key={i} style={{ fontStyle: 'italic' }}>“{l}”</T>)}
+          </View>
+        </View>
+      )}
+
+      {!me.email && (
+        <Pressable onPress={() => router.push('/email')} accessibilityRole="button" style={({ pressed }) => [s.card, { flexDirection: 'row', alignItems: 'center', gap: 12 }, pressed && { opacity: 0.85 }]}>
+          <EnvelopeSimpleIcon size={28} color={c.ink} weight="fill" />
+          <View style={{ flex: 1 }}>
+            <T kind="bold">{t('Xác nhận email của bạn', 'Confirm your email')}</T>
+            <T kind="small" color={c.soft}>{t('Để lấy lại tài khoản nếu đổi số điện thoại. Mất 30 giây.', 'So you can get your account back if your number changes. Takes 30 seconds.')}</T>
+          </View>
+          <T kind="bold">→</T>
+        </Pressable>
+      )}
       <Pressable onPress={() => router.push('/journey')} accessibilityRole="button" style={({ pressed }) => [s.journey, pressed && { opacity: 0.85 }]}>
         {/* Bright yellow in both modes, so its words stay dark. */}
         <TrophyIcon size={30} color={ON_YELLOW} weight="fill" />
@@ -114,6 +146,7 @@ export default function You() {
       </View>
 
       <Group title={t('Cài đặt', 'Settings')}>
+        <Row icon={<EnvelopeSimpleIcon size={20} color={c.ink} weight="bold" />} label="Email" value={me.email ?? t('Chưa xác nhận', 'Not confirmed')} onPress={() => router.push('/email')} />
         <Row icon={<QrCodeIcon size={20} color={c.ink} weight="bold" />} label={t('Nhận tiền qua VietQR', 'Get paid back by VietQR')} value={me.bank ? banks[me.bank.bank][0] : t('Chưa thêm', 'Not set')} onPress={() => router.push('/bank')} />
         <Row
           icon={<GlobeIcon size={20} color={c.ink} weight="bold" />}
@@ -218,6 +251,8 @@ const s = sheet(() => ({
   card: { backgroundColor: c.white, borderRadius: 24, padding: 16 },
   journey: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: c.stool.yellow, borderRadius: 24, padding: 18 },
   warn: { backgroundColor: c.dangerFill, borderRadius: 20, padding: 16, gap: 6 },
+  note: { backgroundColor: '#E3F4EA', borderRadius: 11, paddingHorizontal: 10, paddingVertical: 4 },
+  noteSoft: { backgroundColor: c.well },
   mini: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   small: { borderRadius: 12, borderWidth: 2, borderColor: c.ink, paddingHorizontal: 12, minHeight: 38, justifyContent: 'center' },
   langs: { flexDirection: 'row', backgroundColor: c.well, borderRadius: 12, padding: 3, gap: 2 },

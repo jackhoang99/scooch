@@ -5,7 +5,7 @@ import type { ComponentProps } from 'react'
 import { Animated, AppState, Pressable, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ForkKnifeIcon, ImagesIcon, PlusIcon, TicketIcon, UserIcon } from '../../src/icons'
-import { Pop, Press, Pulse } from '../../src/motion'
+import { Appear, Pop, Press, Pulse } from '../../src/motion'
 import { backToLive, useLive } from '../../src/liveMode'
 import { useData, useStore } from '../../src/store'
 import { c, sheet } from '../../src/theme'
@@ -92,6 +92,16 @@ function Bar({ state }: Parameters<NonNullable<ComponentProps<typeof Tabs>['tabB
   }
   return (
     <View style={[s.dock, { paddingBottom: Math.max(bottom - 6, 10) }]}>
+      {/* Looking around while a meal is on: one tap back to it, like the bar during a phone call. */}
+      {live && !focused && (
+        <Appear rise={20}>
+          <Press onPress={() => (void Haptics.selectionAsync().catch(() => {}), backToLive(), router.navigate('/'))} accessibilityRole="button" accessibilityLabel={t(`${live.title}. Đang diễn ra. Quay lại bàn`, `${live.title}. Happening now. Back to your table`)} depth={0.97} style={s.back}>
+            <Pulse color="#FFFFFF" size={7} />
+            <T kind="bold" color={c.white} numberOfLines={1} style={{ flex: 1, fontSize: 14 }}>{live.title}</T>
+            <T kind="bold" color={c.white} style={{ fontSize: 14 }}>{Date.now() >= live.at ? t('Đang diễn ra · Quay lại', 'Live · Back to table') : t('Sắp bắt đầu · Quay lại', 'Soon · Back to table')}</T>
+          </Press>
+        </Appear>
+      )}
       <Glass style={s.bar}>
         <View style={s.tabs}>
           {tabW > 0 && current >= 0 && (
@@ -117,6 +127,7 @@ const s = sheet(() => ({
   tab: { flex: 1, alignItems: 'center', minHeight: 54, justifyContent: 'center', gap: 2 },
   pill: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRadius: 24, backgroundColor: `${c.ink}14` },
   host: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.ink, height: 54, paddingHorizontal: 18, borderRadius: 24, marginLeft: 4 },
+  back: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#E8412F', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10, marginBottom: 8 },
   liveDot: { position: 'absolute', top: 6, left: '60%' },
   badge: { position: 'absolute', top: 0, left: '56%', minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 5, backgroundColor: '#D42A1A', alignItems: 'center' },
 }))

@@ -103,7 +103,7 @@ test('nobody can read the tables directly', async () => {
 })
 
 test('hosting, asking, deciding, and who learns the address', async () => {
-  const { id } = await ok('an', 'host', plan())
+  const { id } = await ok('an', 'host', plan({ at: Date.now() + 5 * HOUR }))
   await nope('an', 'host', plan({ at: Date.now() + 5 * 60_000 }), 'past')
   await nope('an', 'host', plan({ area: 'Hoàn Kiếm', at: Date.now() + 9 * HOUR }), 'bad-input')
   await nope('an', 'host', plan(), 'clash')
@@ -277,7 +277,11 @@ test('late cancels show, and flaking leads to a pause then a ban', async () => {
   await ok('jo', 'ask', { id: soon.id, answer: 'x' })
   await ok('ivy', 'decide', { id: soon.id, person: users.jo, yes: true })
   await ok('jo', 'leave', { id: soon.id })
-  assert.equal((await ok('jo', 'me')).lateCancels, 1)
+  const late = await ok('jo', 'me')
+  assert.deepEqual([late.lateCancels, late.standing, late.pauseWhy, late.lateRecent], [1, 'paused', 'late', 1])
+  await nope('jo', 'host', plan({ at: Date.now() + 30 * HOUR }), 'paused')
+  // A day on, the pause is over.
+  await db.query(`update public.profiles set paused_until = now() - interval '1 minute', late_until = now() - interval '1 minute' where id = $1`, [users.jo])
 
   for (let i = 0; i < 4; i++) await ok('ivy', 'thank', { id: await pastMeal('ivy', 'jo', 200 + i * 5), person: users.jo, sticker: 'joy' })
   await ok('ivy', 'thank', { id: await pastMeal('ivy', 'jo', 300), person: users.jo, sticker: 'absent' })
@@ -595,4 +599,167 @@ test('checking in and the table album', async () => {
   await shift(id, Date.now() - 3 * HOUR)
   await nope('phuong', 'thank', { id, person: users.quan, sticker: 'absent' }, 'bad-input')
   await ok('phuong', 'thank', { id, person: users.quan, sticker: 'joy' })
+})
+
+test('two meals a day four hours apart, requests that run out, and a host calling off with a reason', async () => {
+  for (const n of ['vy', 'xuan', 'yen']) { await signUp(n); await ok(n, 'save', who(n[0].toUpperCase() + n.slice(1))) }
+  for (const n of ['vy', 'xuan', 'yen']) await ok(n, 'push', { token: `ExponentPushToken[${n}0000000000]`, lang: 'en' })
+  const queued = async (n: string, from: number) =>
+    (await db.query(`select m->>'title' as t from net.http_request_queue q, jsonb_array_elements(convert_from(q.body, 'utf8')::jsonb) m where q.id > $1 and m->>'to' = $2`, [from, `ExponentPushToken[${n}0000000000]`])).rows.map((r: { t: string }) => r.t)
+  const mark = async () => (await db.query('select coalesce(max(id), 0) as n from net.http_request_queue')).rows[0].n
+  // Ten days out, at 9:00 Vietnam time.
+  const d = new Date(Date.now() + 10 * 24 * HOUR)
+  const day = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 2)
+  const a = await ok('vy', 'host', plan({ at: day, vibe: 'romantic' }))
+  assert.equal((await ok('xuan', 'table', { id: a.id })).vibe, 'romantic')
+  await nope('vy', 'host', plan({ at: day + 3 * HOUR, vibe: 'romantic' }), 'clash')
+  await nope('vy', 'host', plan({ at: day + 5 * HOUR, vibe: 'spicy' }), 'bad-input')
+  await ok('vy', 'host', plan({ at: day + 4 * HOUR }))
+  await nope('vy', 'host', plan({ at: day + 9 * HOUR }), 'day-full')
+  const r = await ok('vy', 'repeat', { id: a.id })
+  assert.equal((await ok('vy', 'table', { id: r.id })).vibe, 'romantic')
+
+  // An alert hears about a matching table.
+  await ok('yen', 'alert', { city: 'Sài Gòn', dishes: ['lau'], areas: [] })
+  let from = await mark()
+  const hotpot = await ok('xuan', 'host', plan({ dish: 'lau', at: Date.now() + 50 * HOUR }))
+  await ok('xuan', 'host', plan({ dish: 'pho', at: Date.now() + 60 * HOUR }))
+  assert.deepEqual(await queued('yen', from), ['A table you’d like just opened'])
+  assert.deepEqual((await ok('yen', 'me')).alertTables, [hotpot.id])
+  await ok('yen', 'alert', {})
+  assert.equal((await ok('yen', 'me')).alert, null)
+
+  // A request runs out after a day without an answer.
+  await ok('yen', 'ask', { id: hotpot.id, answer: 'hotpot!' })
+  assert.ok((await ok('yen', 'table', { id: hotpot.id })).expires > Date.now())
+  await db.query(`update public.asks set at = now() - interval '25 hours' where meal = $1`, [hotpot.id])
+  assert.equal((await ok('yen', 'table', { id: hotpot.id })).mine, 'expired')
+  assert.equal((await ok('xuan', 'table', { id: hotpot.id })).asks.length, 0)
+  await nope('xuan', 'decide', { id: hotpot.id, person: users.yen, yes: true }, 'past')
+  from = await mark()
+  await db.query('select public.remind()')
+  assert.deepEqual(await queued('yen', from), ['Your request ran out. The host didn’t answer in time'])
+  await ok('yen', 'ask', { id: hotpot.id, answer: 'still keen' })
+  await ok('xuan', 'decide', { id: hotpot.id, person: users.yen, yes: true })
+  await ok('vy', 'ask', { id: hotpot.id, answer: 'me too' })
+
+  // The host calls it off: everyone there hears why, and a day out it is no pause.
+  from = await mark()
+  await nope('xuan', 'leave', { id: hotpot.id, reason: 'nap' }, 'bad-input')
+  await ok('xuan', 'leave', { id: hotpot.id, reason: 'sick', note: 'so sorry' })
+  for (const n of ['yen', 'vy']) {
+    assert.deepEqual((await ok(n, 'me')).notices.map((x: { reason: string; note: string; host: string }) => [x.reason, x.note, x.host]), [['sick', 'so sorry', 'Xuan']])
+    assert.deepEqual(await queued(n, from), ['This table was called off: the host is unwell'])
+  }
+  assert.equal((await ok('xuan', 'me')).standing, 'ok')
+  await ok('yen', 'seen')
+  assert.deepEqual((await ok('yen', 'me')).notices, [])
+})
+
+test('feedback after the meal, and replies under posts with @mentions', async () => {
+  for (const n of ['zen', 'ai', 'bo']) { await signUp(n); await ok(n, 'save', who(n[0].toUpperCase() + n.slice(1))) }
+  for (const n of ['zen', 'ai', 'bo']) await ok(n, 'push', { token: `ExponentPushToken[${n}0000000000]`, lang: 'en' })
+  const meal = await pastMeal('zen', 'ai', 3)
+  await nope('bo', 'feedback', { id: meal, person: users.zen, notes: ['welcoming'] }, 'not-yours')
+  await nope('ai', 'feedback', { id: meal, person: users.zen, notes: [] }, 'bad-input')
+  await ok('ai', 'feedback', { id: meal, person: users.zen, notes: ['welcoming', 'fun'], text: 'Lovely host' })
+  await nope('ai', 'feedback', { id: meal, person: users.zen, notes: ['too-loud'] }, 'bad-input')
+  await ok('zen', 'feedback', { id: meal, person: users.ai, notes: ['on-time'] })
+  assert.deepEqual((await ok('zen', 'me')).feedback, { notes: { welcoming: 1 }, lines: ['Lovely host'] })
+  assert.ok(!JSON.stringify(await ok('zen', 'table', { id: meal })).includes('Lovely host'))
+
+  const { id: story } = await ok('ai', 'post', { id: meal, photo: `${users.ai}/a.jpg`, caption: 'phở!' })
+  const from = (await db.query('select coalesce(max(id), 0) as n from net.http_request_queue')).rows[0].n
+  await ok('bo', 'reply', { story, text: '@zen looks amazing', mentions: [users.zen, users.bo] })
+  const titles = async (n: string) =>
+    (await db.query(`select m->>'title' as t from net.http_request_queue q, jsonb_array_elements(convert_from(q.body, 'utf8')::jsonb) m where q.id > $1 and m->>'to' = $2`, [from, `ExponentPushToken[${n}0000000000]`])).rows.map((r: { t: string }) => r.t)
+  assert.deepEqual(await titles('zen'), ['Bo mentioned you'])
+  assert.deepEqual(await titles('ai'), ['Bo replied to your post'])
+  const th = await ok('zen', 'thread', { story })
+  assert.deepEqual(th.replies.map((x: { text: string; mine: boolean }) => [x.text, x.mine]), [['@zen looks amazing', false]])
+  assert.deepEqual(th.people.map((x: { id: string }) => x.id).sort(), [users.ai, users.bo].sort())
+  assert.equal((await ok('zen', 'stories', { city: 'Sài Gòn' })).find((x: { id: string }) => x.id === story).replies, 1)
+  await nope('zen', 'unreply', { story, reply: th.replies[0].id }, 'not-yours')
+  await ok('ai', 'unreply', { story, reply: th.replies[0].id })
+  assert.equal((await ok('zen', 'thread', { story })).replies.length, 0)
+})
+
+test('usernames: unique, from the name until picked, and on every person', async () => {
+  for (const n of ['cam1', 'cam2']) { await signUp(n); await ok(n, 'save', who('Cẩm')) }
+  const [a, b] = [(await ok('cam1', 'me')).username, (await ok('cam2', 'me')).username]
+  assert.equal(a, 'cam')
+  assert.equal(b, 'cam2')
+  await nope('cam2', 'save', who('Cẩm', { username: 'cam' }), 'taken')
+  await nope('cam2', 'save', who('Cẩm', { username: 'no way' }), 'bad-input')
+  await ok('cam2', 'save', who('Cẩm', { username: 'Cam.HN' }))
+  assert.equal((await ok('cam2', 'me')).username, 'cam.hn')
+  await ok('cam2', 'save', who('Cẩm'))
+  assert.equal((await ok('cam2', 'me')).username, 'cam.hn')
+  assert.deepEqual([(await ok('cam1', 'name_free', { username: 'cam.hn' })).free, (await ok('cam1', 'name_free', { username: 'cam.sg' })).free], [false, true])
+  const meal = await pastMeal('cam1', 'cam2', 3)
+  assert.deepEqual((await ok('cam1', 'table', { id: meal })).people.map((p: { username: string }) => p.username).sort(), ['cam', 'cam.hn'])
+})
+
+test('email codes: a sensible address, not too often, five tries, then proved', async () => {
+  await signUp('eli'); await ok('eli', 'save', who('Eli'))
+  await signUp('fin'); await ok('fin', 'save', who('Fin'))
+  const start = async (n: string, addr: string, hash: string) => {
+    await db.query('savepoint e')
+    try {
+      const r = (await db.query('select public.email_code_start($1, $2, $3) as r', [users[n], addr, hash])).rows[0].r
+      await db.query('release savepoint e')
+      return r
+    } catch (e) {
+      await db.query('rollback to savepoint e')
+      return { problem: (e as Error).message }
+    }
+  }
+  const check = async (n: string, hash: string) => (await db.query('select public.email_code_check($1, $2) as r', [users[n], hash])).rows[0].r
+  assert.equal((await start('eli', 'not an email', 'h')).problem, 'bad-input')
+  assert.deepEqual(await start('eli', ' Eli@Example.com ', 'h1'), { email: 'eli@example.com', name: 'Eli' })
+  assert.equal((await start('eli', 'eli@example.com', 'h2')).problem, 'too-fast')
+  assert.deepEqual(await check('eli', 'nope'), { problem: 'wrong-code', left: 4 })
+  const done = await check('eli', 'h1')
+  assert.deepEqual([done.email, done.welcome], ['eli@example.com', true])
+  assert.equal((await ok('eli', 'me')).email, 'eli@example.com')
+  assert.equal((await start('fin', 'eli@example.com', 'x')).problem, 'taken')
+  // Five wrong tries and the code is spent.
+  await start('fin', 'fin@example.com', 'right')
+  for (let i = 0; i < 5; i++) await check('fin', 'wrong')
+  assert.deepEqual(await check('fin', 'right'), { problem: 'code-expired' })
+  // Nobody signed in can call these.
+  assert.equal((await as('fin', 'email_code_start', {}))?.problem?.includes('does not exist') || (await as('fin', 'email_code_start', {}))?.problem?.includes('permission'), true)
+})
+
+test('search: #hashtags without accents, @usernames, and the top tags', async () => {
+  for (const n of ['gia', 'hai']) { await signUp(n); await ok(n, 'save', who(n === 'gia' ? 'Gia' : 'Hải')) }
+  const meal = await pastMeal('gia', 'hai', 2)
+  await ok('gia', 'post', { id: meal, photo: `${users.gia}/a.jpg`, caption: 'Best #phởbò and #saigon nights' })
+  await ok('hai', 'post', { id: meal, photo: `${users.hai}/b.jpg`, caption: 'Late #phobo, again' })
+  const top = await ok('gia', 'search', { city: 'Sài Gòn', q: '' })
+  assert.deepEqual(top.posts, [])
+  assert.ok(top.tags.some((x: { tag: string; posts: number }) => x.tag === 'saigon' && x.posts === 1))
+  assert.equal((await ok('gia', 'search', { city: 'Sài Gòn', q: '#phobo' })).posts.length, 2)
+  assert.equal((await ok('gia', 'search', { city: 'Sài Gòn', q: '#saigon' })).posts.length, 1)
+  assert.equal((await ok('gia', 'search', { city: 'Sài Gòn', q: '#pho' })).posts.length, 2)
+  const at = await ok('gia', 'search', { city: 'Sài Gòn', q: '@hai' })
+  assert.ok(at.people.some((p: { username: string }) => p.username === 'hai'))
+  assert.ok(at.posts.every((x: { author: { username: string } }) => x.author.username.startsWith('hai')))
+  assert.ok((await ok('gia', 'search', { city: 'Sài Gòn', q: 'hai' })).people.some((p: { username: string }) => p.username === 'hai'))
+  assert.equal((await ok('gia', 'search', { city: 'Hà Nội', q: '#phobo' })).posts.length, 0)
+})
+
+test('signing in with an email: the profile starts with it confirmed, and one welcome', async () => {
+  await signUp('ivy')
+  await db.query(`update auth.users set email = 'Ivy@Example.com', email_confirmed_at = now() where id = $1`, [users.ivy])
+  await ok('ivy', 'save', who('Ivy'))
+  assert.equal((await ok('ivy', 'me')).email, 'ivy@example.com')
+  const due = async () => (await db.query('select public.email_welcome_due($1) as r', [users.ivy])).rows[0].r
+  assert.equal((await due()).email, 'ivy@example.com')
+  assert.equal(await due(), null)
+  // Someone else already using that address keeps it; the newcomer starts without one.
+  await signUp('jo')
+  await db.query(`update auth.users set email = 'ivy@example.com', email_confirmed_at = now() where id = $1`, [users.jo])
+  await ok('jo', 'save', who('Jo'))
+  assert.equal((await ok('jo', 'me')).email ?? null, null)
 })

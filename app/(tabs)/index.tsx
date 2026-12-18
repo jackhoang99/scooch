@@ -26,6 +26,8 @@ import { Btn, Chip, Chips, Glass, Input, Pic, Round, Sheet, Stuck, T } from '../
 import { gen, money, when } from '../../src/when'
 import { dishName, payName, plural } from '../../src/words'
 import { useFrame } from '../../src/frame'
+import { VibeFloat, VibeTag, vibeLook } from '../../src/vibes'
+import { AlertButton } from '../../src/TableAlert'
 
 /** Room under the cards for the row of buttons. */
 const ACTIONS = 92
@@ -229,6 +231,7 @@ function Discover() {
                 <T kind="title" style={{ textAlign: 'center' }}>{narrowed ? t('Không có bàn nào khớp', 'No tables match') : t('Chưa ai mở bàn ở đây', 'No tables here yet')}</T>
                 {narrowed && <Btn tone="white" label={t('Xem tất cả', 'Show all tables')} onPress={clear} />}
                 <Btn label={t('Tự mở một bàn', 'Host your own')} onPress={() => router.push('/new')} />
+                <AlertButton city={city} />
               </View>
             }
           />
@@ -259,6 +262,7 @@ function Discover() {
                   <Btn tone="white" label={t('Xem tất cả', 'Show all tables')} onPress={clear} />
                 ) : null}
                 <Btn label={t('Tự mở một bàn', 'Host your own')} onPress={() => router.push('/new')} />
+                <AlertButton city={city} />
               </View>
             )}
             <View style={s.actions}>
@@ -303,10 +307,12 @@ function Card({ table: x, height, width, far, onAsk }: { table: TableView; heigh
   const art = Math.max(0, Math.min(width - 28, room - 6))
   return (
     // The whole card opens the table, but the stools are buttons of their own, so the card's button sits behind them rather than around them.
-    <View style={[s.card, { height, backgroundColor: c.ground[x.dish] }]}>
+    <View style={[s.card, { height, backgroundColor: c.ground[x.dish] }, x.vibe && { borderWidth: 5, borderColor: vibeLook[x.vibe].color }]}>
+      {x.vibe && <VibeFloat vibe={x.vibe} />}
       <Pressable onPress={open} accessibilityRole="button" accessibilityLabel={`${x.title}. ${when(x.at, lang)}. ${x.area}`} style={StyleSheet.absoluteFill} />
       {x.mine === 'none' && <Save id={x.id} style={s.cardSave} />}
       <View pointerEvents="none" style={[s.tags, x.mine === 'none' && { marginRight: 50 }]}>
+        {x.vibe && <VibeTag vibe={x.vibe} />}
         <Tag text={when(x.at, lang)} />
         {far !== null && <Tag text={howFar(far, true)} />}
         <Tag text={x.pay === 'treat' ? t(...payName.treat) : `${x.pay === 'price' ? '' : '~'}${money(x.amount)}`} />
@@ -319,7 +325,7 @@ function Card({ table: x, height, width, far, onAsk }: { table: TableView; heigh
       <View pointerEvents="box-none" style={s.art} onLayout={(e) => setRoom(e.nativeEvent.layout.height)}>
         {/* A soft spotlight, so the table sits in the card rather than on it. */}
         {art > 0 && <View pointerEvents="none" style={[s.glow, { width: art * 1.1, height: art * 1.1, borderRadius: art }]} />}
-        {art > 0 && <TableArt size={art} dish={x.dish} people={x.people} seats={x.seats} asking={x.mine === 'waiting' ? me : null} onEmpty={x.mine === 'none' ? onAsk : open} onPerson={open} />}
+        {art > 0 && <TableArt size={art} dish={x.dish} vibe={x.vibe} people={x.people} seats={x.seats} asking={x.mine === 'waiting' ? me : null} onEmpty={x.mine === 'none' ? onAsk : open} onPerson={open} />}
       </View>
       {height >= 520 && <View pointerEvents="none" style={s.who}>
         <T kind="bold" numberOfLines={1} style={{ fontSize: 14.5, lineHeight: 20 }}>{withWhom(x, t)}</T>
@@ -376,13 +382,14 @@ function Line({ table: x, far, onOpen }: { table: TableView; far: number | null;
   const free = x.seats - x.people.length
   return (
     // Like the cards: the row opens the table from behind, so the save button isn't a button inside a button.
-    <View style={[s.line, { backgroundColor: c.ground[x.dish] }]}>
+    <View style={[s.line, { backgroundColor: c.ground[x.dish] }, x.vibe && { borderLeftWidth: 6, borderLeftColor: vibeLook[x.vibe].color }]}>
       <Pressable onPress={onOpen ?? (() => (Keyboard.dismiss(), router.push(`/table/${x.id}`)))} accessibilityRole="button" accessibilityLabel={`${x.title}. ${when(x.at, lang)}. ${x.area}`} style={({ pressed }) => [StyleSheet.absoluteFill, { borderRadius: 24 }, pressed && { backgroundColor: '#FFFFFF33' }]} />
-      <View pointerEvents="none"><TableArt size={92} dish={x.dish} people={x.people} seats={x.seats} /></View>
+      <View pointerEvents="none"><TableArt size={92} dish={x.dish} vibe={x.vibe} people={x.people} seats={x.seats} /></View>
       <View pointerEvents="none" style={{ flex: 1, gap: 3 }}>
         <T kind="bold" style={{ fontSize: 13.5, lineHeight: 18 }}>{[when(x.at, lang), x.area, far !== null ? howFar(far, true) : null].filter(Boolean).join(' · ')}</T>
         <T kind="title" numberOfLines={2} style={{ fontSize: 17, lineHeight: 25 }}>{x.title}</T>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5 }}>
+          {x.vibe && <VibeTag vibe={x.vibe} small />}
           <Mini text={x.pay === 'treat' ? t(...payName.treat) : `${x.pay === 'price' ? '' : '~'}${money(x.amount)}`} />
           <Mini text={t(`Còn ${free} ghế`, free === 1 ? '1 stool left' : `${free} stools left`)} />
           {x.followed && <Mini text={t('🔔 Theo dõi', '🔔 Following')} />}

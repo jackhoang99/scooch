@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
-import { MEAL, emptyDb, run, tidy } from '../shared/core.ts'
+import { MEAL, emptyDb, hashtags, run, tidy } from '../shared/core.ts'
 import type { Action, Args, Db, Plan, ProfileInput } from '../shared/core.ts'
 
 const now = new Date(2026, 11, 15, 9).getTime()
@@ -44,7 +44,7 @@ test('asking, being let in, and only then learning the address', () => {
 })
 
 test('a full table takes nobody else, and a declined guest cannot ask again', () => {
-  const { id } = an('host', plan({ seats: 2 }))
+  const { id } = an('host', plan({ seats: 2, at: now + 5 * HOUR }))
   chi('ask', { id, answer: 'me' })
   dung('ask', { id, answer: 'me too' })
   an('decide', { id, person: 'dung', yes: false })
@@ -139,17 +139,17 @@ test('leaving, cancelling, deleting an account and forgetting old addresses', ()
 /** A meal for two, already eaten, where the host says whether the guest came. */
 const ate = (start: number, guest: typeof an, name: string, came: boolean) => {
   clock = start
-  const { id } = an('host', plan({ seats: 2, at: start + HOUR }))
+  const { id } = an('host', plan({ seats: 2, at: start + 2 * HOUR }))
   sit(id, an, guest, name)
-  clock = start + HOUR + MEAL
+  clock = start + 2 * HOUR + MEAL
   an('thank', { id, person: name, sticker: came ? 'joy' : 'absent' })
 }
 
 test('flaking: a warning, then two weeks off, then the account closes', () => {
-  for (let i = 0; i < 4; i++) ate(now + i * 4 * HOUR, binh, 'binh', true)
-  ate(now + 16 * HOUR, binh, 'binh', false)
+  for (let i = 0; i < 4; i++) ate(now + i * 24 * HOUR, binh, 'binh', true)
+  ate(now + 4 * 24 * HOUR, binh, 'binh', false)
   assert.deepEqual([binh('me').absent, binh('me').standing], [1, 'warned'])
-  ate(now + 20 * HOUR, binh, 'binh', false)
+  ate(now + 5 * 24 * HOUR, binh, 'binh', false)
   assert.equal(binh('me').standing, 'paused')
   const { id } = chi('host', plan({ at: clock + 5 * HOUR }))
   nope(() => binh('ask', { id, answer: 'please' }), 'paused')
@@ -249,7 +249,7 @@ test('cities open one at a time, and tonight is counted', () => {
   binh('save', who('Bình', { gender: 'man', city: 'Hà Nội' }))
   const hn = chi('tables', { city: 'Hà Nội' })
   assert.deepEqual([hn.cityOpen, hn.waiting], [false, 1])
-  const { id } = an('host', plan({ at: now + HOUR }))
+  const { id } = an('host', plan({ at: now + 2 * HOUR }))
   sit(id, an, chi, 'chi')
   assert.deepEqual(dung('tables', { city: 'Sài Gòn' }).tonight, { tables: 1, people: 2 })
 })
@@ -498,3 +498,140 @@ test('the host can end the meal early, and everything after the meal starts then
   nope(() => an('end', { id }), 'past')
   nope(() => binh('here', { id }), 'past')
 })
+
+test('two meals a day at most, four hours apart', () => {
+  const day = new Date(2026, 11, 16, 9).getTime()
+  const a = an('host', plan({ at: day }))
+  nope(() => an('host', plan({ at: day + 3 * HOUR })), 'clash')
+  const b = an('host', plan({ at: day + 4 * HOUR }))
+  nope(() => an('host', plan({ at: day + 9 * HOUR })), 'day-full')
+  an('host', plan({ at: day + 24 * HOUR }))
+  // A guest with two meals that day can't ask for a third.
+  const c = binh('host', plan({ at: day + 10 * HOUR }))
+  sit(a.id, an, chi, 'chi')
+  sit(b.id, an, chi, 'chi')
+  nope(() => chi('ask', { id: c.id, answer: 'x' }), 'day-full')
+})
+
+test('a request runs out after a day, or an hour before the meal', () => {
+  const { id } = an('host', plan({ at: now + 3 * 24 * HOUR }))
+  binh('ask', { id, answer: 'hi' })
+  assert.equal(binh('table', { id }).expires, now + 24 * HOUR)
+  clock = now + 24 * HOUR
+  assert.equal(binh('table', { id }).mine, 'expired')
+  assert.equal(an('table', { id }).asks.length, 0)
+  nope(() => an('decide', { id, person: 'binh', yes: true }), 'past')
+  binh('ask', { id, answer: 'still keen' })
+  an('decide', { id, person: 'binh', yes: true })
+  assert.equal(binh('table', { id }).mine, 'seated')
+  const soon = chi('host', plan({ at: now + 24 * HOUR + 90 * 60_000 }))
+  dung('ask', { id: soon.id, answer: 'x' })
+  clock = now + 24 * HOUR + 31 * 60_000
+  assert.equal(dung('table', { id: soon.id }).mine, 'expired')
+  nope(() => an('ask', { id: soon.id, answer: 'x' }), 'past')
+})
+
+test('quitting less than four hours before pauses you, and a week after the third in a month', () => {
+  for (let i = 0; i < 3; i++) {
+    const { id } = an('host', plan({ at: clock + 5 * HOUR }))
+    sit(id, an, binh, 'binh')
+    clock += 2 * HOUR
+    binh('leave', { id })
+    assert.equal(binh('me').standing, 'paused')
+    assert.equal(binh('me').pauseWhy, 'late')
+    clock += i < 2 ? 25 * HOUR : 2 * 24 * HOUR
+  }
+  // The third in a month: still paused two days on.
+  assert.equal(binh('me').lateRecent, 3)
+  nope(() => binh('host', plan({ at: clock + 5 * HOUR })), 'paused')
+  clock += 6 * 24 * HOUR
+  binh('host', plan({ at: clock + 5 * HOUR }))
+})
+
+test('a host calls a table off with a reason, and everyone there is told', () => {
+  const { id } = an('host', plan({ at: now + 30 * HOUR }))
+  sit(id, an, binh, 'binh')
+  chi('ask', { id, answer: 'x' })
+  nope(() => an('leave', { id, reason: 'nap' as never }), 'bad-input')
+  an('leave', { id, reason: 'sick', note: 'so sorry, next week!' })
+  for (const p of [binh, chi]) assert.deepEqual(p('me').notices.map((x) => [x.reason, x.note, x.host]), [['sick', 'so sorry, next week!', 'An']])
+  assert.equal(dung('me').notices.length, 0)
+  assert.equal(an('me').standing, 'ok')
+  binh('seen')
+  assert.equal(binh('me').notices.length, 0)
+})
+
+test('a table alert finds tables that open later and match', () => {
+  binh('alert', { city: 'Sài Gòn', dishes: ['lau'], areas: [] })
+  an('host', plan({ dish: 'pho' }))
+  const { id } = chi('host', plan({ dish: 'lau', at: now + 10 * HOUR }))
+  assert.deepEqual(binh('me').alertTables, [id])
+  binh('alert', {})
+  assert.deepEqual([binh('me').alert, binh('me').alertTables], [null, []])
+})
+
+test('a vibe shows on the table, and feedback stays private and anonymous', () => {
+  nope(() => an('host', plan({ vibe: 'spicy' as never })), 'bad-input')
+  const { id } = an('host', plan({ vibe: 'romantic' }))
+  assert.equal(binh('table', { id }).vibe, 'romantic')
+  sit(id, an, binh, 'binh')
+  sit(id, an, chi, 'chi')
+  nope(() => binh('feedback', { id, person: 'an', notes: ['welcoming'] }), 'bad-input')
+  clock = now + 3 * HOUR + MEAL
+  binh('feedback', { id, person: 'an', notes: ['welcoming', 'friendly'], text: 'Great spot' })
+  chi('feedback', { id, person: 'an', notes: ['welcoming'] })
+  nope(() => binh('feedback', { id, person: 'an', notes: ['too-loud'] }), 'bad-input')
+  nope(() => an('feedback', { id, person: 'binh', notes: [] }), 'bad-input')
+  an('feedback', { id, person: 'binh', notes: ['on-time'] })
+  assert.deepEqual(an('me').feedback, { notes: { welcoming: 2 }, lines: ['Great spot'] })
+  assert.equal(JSON.stringify(an('table', { id })).includes('Great spot'), false)
+})
+
+test('replies under a post, with @mentions of people who can see it', () => {
+  const { id } = an('host', plan())
+  sit(id, an, binh, 'binh')
+  clock = now + 3 * HOUR + 10 * 60_000
+  const { id: story } = binh('post', { id, photo: 'p.jpg', caption: 'phở!' })
+  chi('reply', { story, text: '@binh looks amazing' })
+  const th = an('thread', { story })
+  assert.deepEqual(th.replies.map((r) => [r.author.id, r.text]), [['chi', '@binh looks amazing']])
+  assert.deepEqual(th.people.map((p) => p.id).sort(), ['binh', 'chi'])
+  assert.equal(an('stories', { city: 'Sài Gòn' })[0].replies, 1)
+  nope(() => an('unreply', { story, reply: th.replies[0].id }), 'not-yours')
+  binh('unreply', { story, reply: th.replies[0].id })
+  assert.equal(an('thread', { story }).replies.length, 0)
+})
+
+test('search finds #hashtags without accents, @usernames and words', () => {
+  const { id } = an('host', plan())
+  sit(id, an, binh, 'binh')
+  clock = now + 3 * HOUR + 10 * 60_000
+  an('post', { id, photo: 'a.jpg', caption: 'Best #phởbò, and #saigon nights' })
+  binh('post', { id, photo: 'b.jpg', caption: 'Late #phobo again' })
+  assert.deepEqual(hashtags('Best #phởbò, and #saigon nights'), ['phởbò', 'saigon'])
+  const top = chi('search', { city: 'Sài Gòn', q: '' })
+  assert.deepEqual([top.posts.length, top.tags.find((x) => x.tag === 'saigon')?.posts], [0, 1])
+  assert.equal(chi('search', { city: 'Sài Gòn', q: '#PHOBO' }).posts.length, 2)
+  assert.equal(chi('search', { city: 'Sài Gòn', q: '#pho' }).posts.length, 2)
+  assert.deepEqual(chi('search', { city: 'Sài Gòn', q: '@bin' }).people.map((p) => p.id), ['binh'])
+  assert.deepEqual(chi('search', { city: 'Sài Gòn', q: '@bin' }).posts.map((x) => x.author.id), ['binh'])
+  assert.equal(chi('search', { city: 'Sài Gòn', q: 'late' }).posts.length, 1)
+  assert.equal(chi('search', { city: 'Hà Nội', q: '#phobo' }).posts.length, 0)
+})
+
+test('usernames are unique, made from the name until someone picks one', () => {
+  const an2 = as('an2')
+  an2('save', who('Ấn'))
+  assert.deepEqual([an('me').username, an2('me').username, chi('me').username], ['an', 'an2', 'chi'])
+  nope(() => binh('save', who('Bình', { gender: 'man', username: 'an' })), 'taken')
+  nope(() => binh('save', who('Bình', { gender: 'man', username: 'Hi!' })), 'bad-input')
+  binh('save', who('Bình', { gender: 'man', username: 'Binh.saigon' }))
+  assert.equal(chi('table', { id: binh('host', plan()).id }).host.username, 'binh.saigon')
+  assert.deepEqual([chi('nameFree', { username: 'an' }).free, chi('nameFree', { username: 'chi_new' }).free], [false, true])
+  // Saving without one keeps it.
+  binh('save', who('Bình', { gender: 'man' }))
+  assert.equal(binh('me').username, 'binh.saigon')
+})
+
+// The email address checks live in their own file; running them with these keeps package.json (and the app's native fingerprint) unchanged.
+import './emailCheck.test.ts'

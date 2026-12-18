@@ -30,6 +30,8 @@ type Store = {
   signOut: () => Promise<void>
   /** null until a profile exists. */
   me: Me | null
+  /** Just signed in, and still finding out whether this account has a profile. */
+  checking: boolean
   call: Call
   trouble: Trouble | null
   say: (p: Trouble | null) => void
@@ -126,6 +128,8 @@ export const troubleOf = (e: unknown): Trouble => {
 export function StoreProvider({ children, onReady }: { children: ReactNode; onReady: () => void }) {
   const [lang, setLangState] = useState<Lang>('vi')
   const [me, setMe] = useState<Me | null | undefined>(undefined)
+  // Whose profile `me` is, so a fresh sign-in isn't mistaken for "no profile yet".
+  const [meOf, setMeOf] = useState<string | null | undefined>(undefined)
   const [lost, setLost] = useState(false)
   // Coming back to the app draws everything again, since "in 2 hours" may have moved on.
   const [visit, setVisit] = useState(0)
@@ -197,6 +201,7 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
         setLost(false)
         if (!isDemo) void AsyncStorage.removeItem(ME)
         dropDraft()
+        setMeOf(null)
         return setMe(null)
       }
       const at = version
@@ -208,6 +213,7 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
           if (text === last) return
           last = text
           setMe(data as Me | null)
+          setMeOf(user)
           // Kept on the phone, so opening the app without a connection doesn't look like signing up again.
           if (!isDemo) void AsyncStorage.setItem(ME, JSON.stringify({ user, me: data }))
         },
@@ -220,7 +226,7 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
           // Refused: signed out or deleted, unless the sign-in is only waiting for a connection to renew itself.
           const waiting = p === 'sign-in' && !isDemo && (await renewing())
           if (!on || at < version) return
-          if (p === 'sign-in' && !waiting) return setMe(null)
+          if (p === 'sign-in' && !waiting) return setMeOf(user), setMe(null)
           setMe((m) => (m !== undefined ? m : ((stored?.user === user ? stored.me : null) ?? undefined)))
           if (!told) say('offline')
           told = true
@@ -247,6 +253,7 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
     () => ({
       lang, me: me ?? null, trouble, say, refresh: changed, lost: lost && me === undefined,
       signedIn: !!user,
+      checking: !!user && !isDemo && meOf !== user && !lost,
       signOut: async () => void (await supabase?.auth.signOut()),
       setLang: (l) => {
         setLangState(l)
@@ -261,7 +268,7 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
         return out
       }) as Call,
     }),
-    [lang, me, trouble, say, start, user, lost, visit], // eslint-disable-line react-hooks/exhaustive-deps
+    [lang, me, meOf, trouble, say, start, user, lost, visit], // eslint-disable-line react-hooks/exhaustive-deps
   )
   return <Ctx.Provider value={store}>{ready ? children : null}</Ctx.Provider>
 }
@@ -271,7 +278,7 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
  * is looking at waits until it's back in view. Losing the connection keeps
  * what's already on screen; `problem` is only set when there's nothing to show.
  */
-export function useData<K extends 'tables' | 'table' | 'reports' | 'stories'>(action: K, args: Args<K>) {
+export function useData<K extends 'tables' | 'table' | 'reports' | 'stories' | 'thread' | 'search'>(action: K, args: Args<K>) {
   const { call } = useStore()
   const awake = useContext(Awake)
   const key = JSON.stringify(args)

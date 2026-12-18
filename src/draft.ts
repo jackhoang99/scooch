@@ -1,5 +1,5 @@
-import { dishes, pays, tableLangs } from '../shared/core.ts'
-import type { Dish, Pay, TableLang } from '../shared/core.ts'
+import { dishes, pays, tableLangs, vibes } from '../shared/core.ts'
+import type { Dish, Pay, TableLang, Vibe } from '../shared/core.ts'
 import { areas, cities } from '../shared/places.ts'
 import type { City } from '../shared/places.ts'
 
@@ -7,6 +7,8 @@ import type { City } from '../shared/places.ts'
 export type Draft = {
   step: number; dish: Dish; city: City; area: string; place: string; address: string; date: number; hour: number | null
   title: string; seats: number; womenOnly: boolean; pay: Pay; amount: string; question: string; talk: TableLang
+  /** Older drafts have none. */
+  vibe?: Vibe | null
 }
 /** The draft as the phone keeps it: whose it is, and when they last touched it. */
 export type Kept = { by: string; at: number; draft: Draft }
@@ -31,6 +33,7 @@ export const revive = (saved: unknown, by: string, days: number[], now: number):
     date: sameDay ? d.date : days[0], hour: sameDay && typeof d.hour === 'number' ? d.hour : null,
     seats: Number.isInteger(d.seats) ? Math.min(8, Math.max(2, d.seats)) : 4,
     womenOnly: d.womenOnly === true,
+    ...(vibes.includes(d.vibe as Vibe) ? { vibe: d.vibe } : {}),
     step: [0, 1, 2, 3].includes(d.step) ? d.step : 0,
   }
   // Back to the step with the missing piece, rather than failing at the very end.

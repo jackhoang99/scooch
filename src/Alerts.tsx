@@ -12,6 +12,7 @@ import { play } from './sound'
 import { useData, useStore } from './store'
 import { c, sheet } from './theme'
 import { Pic, T } from './ui'
+import { reasonName } from './words'
 
 type Alert = { key: string; to: string; title: string; body: string; who?: Pick<Person, 'mascot' | 'color'>; art?: number; good?: boolean }
 
@@ -57,6 +58,8 @@ export function Alerts() {
               : t(`${a.person.name} xin một ghế`, `${a.person.name} asked for a stool`),
             body: `“${a.answer}” · ${x.title}`,
           })
+      if (x.mine === 'expired' && was.current[x.id] === 'waiting')
+        note({ key: `expired:${x.id}`, to: at, art: extra.sleep, title: t('Yêu cầu xin ghế đã hết hạn', 'Your request ran out'), body: t(`Chủ bàn chưa kịp trả lời. ${x.title}`, `The host didn’t answer in time. ${x.title}`) })
       if (x.mine === 'standby' && was.current[x.id] === 'waiting')
         note({ key: `standby:${x.id}`, to: at, art: extra.eyes, title: t('Bạn đang trong hàng chờ', 'You’re on the waitlist'), body: t(`Có ai nhường ghế là bạn vào ngay. ${x.title}`, `If a stool comes free, it’s yours. ${x.title}`) })
       const last = x.chat?.at(-1)
@@ -70,6 +73,12 @@ export function Alerts() {
       if (x.toThank.length > 0)
         note({ key: `thank:${x.id}`, to: `/thanks/${x.id}`, art: extra.party, title: t(`Bữa “${x.title}” thế nào?`, `How was “${x.title}”?`), body: t('Dán sticker cho từng người trong bàn.', 'Give everyone at the table a sticker.') })
     }
+    // A table called off under you, with the host's reason.
+    for (const n of me.notices ?? [])
+      note({ key: `off:${n.id}`, to: '/plans', art: extra.sleep, title: t(`${n.host} đã huỷ “${n.title}”`, `${n.host} called off “${n.title}”`), body: `${t(...reasonName[n.reason])}${n.note ? ` · “${n.note}”` : ''}` })
+    // A new table that matches what you asked to hear about.
+    for (const id of me.alertTables ?? [])
+      note({ key: `match:${id}`, to: `/table/${id}`, art: extra.bell, good: true, title: t('Có bàn mới hợp với bạn!', 'A table you’d like just opened'), body: t('Bấm để xem trước khi kín chỗ.', 'Have a look before it fills up.') })
     was.current = Object.fromEntries(mine.map((x) => [x.id, x.mine]))
     if (fresh.length) setQueue((q) => [...q.filter((a) => !fresh.some((f) => f.to === a.to && a.key.startsWith('chat:') && f.key.startsWith('chat:'))), ...fresh])
   }, [mine, me, here, t])

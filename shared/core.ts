@@ -17,6 +17,13 @@ export const languages = ['vi', 'en', 'ko', 'ja', 'zh', 'fr', 'de', 'es', 'th'] 
 /** What a table will mostly speak. "both" makes it a language exchange. */
 export const tableLangs = ['vi', 'en', 'both'] as const
 export const reactions = ['yum', 'fire', 'lol', 'love', 'clap'] as const
+/** What kind of table it is, so people know before they scooch in. */
+export const vibes = ['chill', 'deep', 'romantic', 'lively', 'quiet', 'foodie'] as const
+/** Private feedback after a meal, besides the sticker. Some for the host, some for anyone at the table. */
+export const hostNotes = ['welcoming', 'great-place', 'kept-it-going', 'well-organised', 'started-late', 'hard-to-find', 'too-loud'] as const
+export const guestNotes = ['friendly', 'good-listener', 'fun', 'on-time', 'came-late', 'on-phone', 'talked-over'] as const
+/** Why a host called a table off. */
+export const cancelReasons = ['sick', 'emergency', 'place-closed', 'too-few', 'plans-changed', 'other'] as const
 export const signs = ['aries', 'taurus', 'gemini', 'cancer', 'leo', 'virgo', 'libra', 'scorpio', 'sagittarius', 'capricorn', 'aquarius', 'pisces'] as const
 export const mbtis = ['INTJ', 'INTP', 'ENTJ', 'ENTP', 'INFJ', 'INFP', 'ENFJ', 'ENFP', 'ISTJ', 'ISFJ', 'ESTJ', 'ESFJ', 'ISTP', 'ISFP', 'ESTP', 'ESFP'] as const
 /** Banks for VietQR, by NAPAS bank id (BIN). Scooch never touches money: it only draws the host's own QR. */
@@ -42,6 +49,16 @@ export type Pay = (typeof pays)[number]
 export type Language = (typeof languages)[number]
 export type TableLang = (typeof tableLangs)[number]
 export type Reaction = (typeof reactions)[number]
+export type Vibe = (typeof vibes)[number]
+export type HostNote = (typeof hostNotes)[number]
+export type GuestNote = (typeof guestNotes)[number]
+export type CancelReason = (typeof cancelReasons)[number]
+/** A table you were at or asking for that the host called off. */
+export type Notice = { id: string; title: string; at: number; host: string; reason: CancelReason; note: string; when: number }
+/** "Tell me when a table like this opens." Empty lists mean any. */
+export type Alert = { dishes: Dish[]; areas: string[] }
+/** A reply under a post, Threads style. */
+export type Reply = { id: string; by: string; text: string; at: number }
 export type Gender = 'woman' | 'man' | 'other'
 export type Prompt = { q: number; a: string }
 export type Sign = (typeof signs)[number]
@@ -51,6 +68,8 @@ export type Choice = { q: number; a: 0 | 1 }
 
 export type Profile = {
   name: string
+  /** Unique, so people with the same name can be told apart, and @mentioned. */
+  username: string
   mascot: Mascot
   color: Color
   birthYear: number
@@ -79,7 +98,7 @@ export type Profile = {
 }
 type Basics = 'home' | 'sign' | 'mbti' | 'spice' | 'drinks' | 'picks'
 /** Saving a profile the first time also means agreeing to the rules. Apps from before the basics may leave them out. */
-export type ProfileInput = Omit<Profile, Basics> & Partial<Pick<Profile, Basics>> & { agreed?: boolean }
+export type ProfileInput = Omit<Profile, Basics | 'username'> & Partial<Pick<Profile, Basics | 'username'>> & { agreed?: boolean }
 export type User = Profile & {
   id: string
   blocked: string[]
@@ -93,6 +112,17 @@ export type User = Profile & {
   /** Hosts they follow: they hear when those hosts open a table. One way, and private. */
   following?: string[]
   bank?: Bank | null
+  /** When each late cancel happened, newest last: three in a month means a week off. */
+  cancelTimes?: number[]
+  /** Until when a late cancel pauses them. A pause that runs longer is for missed meals. */
+  lateUntil?: number
+  /** Tables called off under them. */
+  notices?: Notice[]
+  alert?: (Alert & { city: City; since: number }) | null
+  /** An email address they proved with a code. */
+  email?: string | null
+  /** The code on its way, in the demo, where it shows on screen instead of being mailed. */
+  emailCode?: { email: string; code: string; at: number; tries: number } | null
 }
 
 export type Plan = {
@@ -115,6 +145,8 @@ export type Plan = {
   /** Where the place is. Only people at the table see it, and it goes a week after the meal. */
   lat?: number | null
   lng?: number | null
+  /** What kind of table it is. Optional. */
+  vibe?: Vibe | null
 }
 /** Where someone is right now, shared with their table around the meal. */
 export type Here = { lat: number; lng: number; at: number }
@@ -141,6 +173,10 @@ export type Table = Plan & {
   planned?: number
   /** Photos people at the table added, kept for them with the table. */
   album?: Photo[]
+  /** Private feedback after the meal, from one person about another: a few notes and a line. */
+  feedback?: Record<string, Record<string, { notes: string[]; text: string }>>
+  /** When the host opened it. */
+  opened?: number
 }
 /** A photo in a table's album. */
 export type Photo = { id: string; by: string; photo: string; at: number }
@@ -154,6 +190,7 @@ export type Story = {
   hiddenBy: string[]
   reportedBy: string[]
   reactions: Record<string, Reaction>
+  replies?: Reply[]
 }
 export type Db = {
   users: Record<string, User>
@@ -166,7 +203,7 @@ export type Db = {
 export const emptyDb = (): Db => ({ users: {}, tables: {}, stories: [], reports: [] })
 
 /** What other people may know about someone. Gender and blocks stay private. */
-export type Person = Pick<Profile, 'name' | 'mascot' | 'color' | 'birthYear' | 'foods' | 'diets' | 'talk' | 'languages' | 'prompts' | 'work' | 'home' | 'sign' | 'mbti' | 'spice' | 'drinks' | 'picks'> & {
+export type Person = Pick<Profile, 'name' | 'username' | 'mascot' | 'color' | 'birthYear' | 'foods' | 'diets' | 'talk' | 'languages' | 'prompts' | 'work' | 'home' | 'sign' | 'mbti' | 'spice' | 'drinks' | 'picks'> & {
   id: string
   meals: number
   absent: number
@@ -177,7 +214,9 @@ export type TableView = Omit<Plan, 'place' | 'address' | 'placeId' | 'lat' | 'ln
   id: string
   host: Person
   people: Person[]
-  mine: 'host' | 'seated' | 'waiting' | 'standby' | 'declined' | 'none'
+  mine: 'host' | 'seated' | 'waiting' | 'standby' | 'declined' | 'expired' | 'none'
+  /** When your request runs out if the host hasn't answered. */
+  expires?: number | null
   over: boolean
   /** Only people at the table learn where it is and can read the chat. */
   where: { place: string; address: string; placeId: string | null; lat: number | null; lng: number | null } | null
@@ -190,7 +229,7 @@ export type TableView = Omit<Plan, 'place' | 'address' | 'placeId' | 'lat' | 'ln
   chat: Message[] | null
   /** Who has confirmed they're still coming. Only people at the table see it. */
   confirmed: string[]
-  asks: { person: Person; answer: string; at: number; state: 'waiting' | 'standby'; plus: Person | null }[]
+  asks: { person: Person; answer: string; at: number; state: 'waiting' | 'standby'; plus: Person | null; expires?: number }[]
   /** People on the waitlist. */
   standby: number
   toThank: string[]
@@ -230,11 +269,19 @@ export type StoryView = {
   canHide: boolean
   /** The host's next table, so a story leads somewhere. */
   next: { id: string; title: string; at: number } | null
+  /** How many replies it has. Missing from older servers. */
+  replies?: number
 }
+/** A post with its replies, and who can be @mentioned in it. */
+/** What a search found: posts, people, and the hashtags people use most. */
+export type SearchView = { posts: StoryView[]; people: Person[]; tags: { tag: string; posts: number }[] }
+/** Hashtags in some words, lowercased, without the #. A tag runs until a space or ASCII punctuation, so #bánhmì works. */
+export const hashtags = (text: string) => [...new Set([...text.matchAll(/#([^\s!-/:-@[-^`{-~]+)/gu)].map((m) => m[1].toLowerCase()))]
+export type Thread = { story: StoryView; replies: { id: string; text: string; at: number; author: Person; mine: boolean }[]; people: Person[] }
 
 const problems = {
   'sign-in': 1, 'bad-input': 1, 'too-young': 1, gone: 1, full: 1, 'past': 1, clash: 1, 'not-yours': 1, 'too-fast': 1, 'too-many': 1, banned: 1,
-  paused: 1, 'agree-first': 1, 'not-open': 1,
+  paused: 1, 'agree-first': 1, 'not-open': 1, 'day-full': 1, taken: 1, 'wrong-code': 1, 'code-expired': 1,
 }
 export type Problem = keyof typeof problems
 export class Nope extends Error {
@@ -252,8 +299,35 @@ const DAY = 24 * HOUR
 export const MEAL = 2 * HOUR
 /** Tables stay readable this long after the meal, for thanks and goodbyes. */
 const KEEP = 7 * DAY
-/** Giving up a seat closer to the meal than this shows on your profile. */
-export const LATE_CANCEL = 3 * HOUR
+/** Giving up a seat closer to the meal than this is a late cancel: it shows on your profile and pauses you for a day. */
+export const LATE_CANCEL = 4 * HOUR
+/** A late cancel pauses joining and hosting for a day; the third in a month, for a week. */
+export const LATE_PAUSE = { day: DAY, week: 7 * DAY, after: 3, within: 30 * DAY }
+/** At most two meals a day, at least four hours apart. */
+export const PER_DAY = 2
+export const GAP = 4 * HOUR
+/** A request runs out after a day without an answer, or an hour before the meal. */
+export const ASK_TTL = DAY
+export const ASK_CUTOFF = HOUR
+/** When an ask runs out. */
+export const expiresAt = (askedAt: number, mealAt: number) => Math.min(askedAt + ASK_TTL, mealAt - ASK_CUTOFF)
+/** The day in Vietnam (UTC+7), for the daily limit. */
+const vnDay = (ms: number) => Math.floor((ms + 7 * HOUR) / DAY)
+/** A name as an @handle: "Bảo Anh" is @baoanh. */
+export const handle = (name: string) => (name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').replace(/[^A-Za-z0-9]/g, '').toLowerCase().slice(0, 15) || 'friend').padEnd(2, '0')
+/** An email address, roughly: something@somewhere.tld. The inbox proves the rest. */
+export const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/
+/** A code to prove an email lasts ten minutes, and five wrong tries need a new one. */
+export const EMAIL_CODE_TTL = 10 * 60_000
+/** Usernames: lowercase letters, numbers, dots and underscores, 2 to 20. */
+export const USERNAME = /^[a-z0-9._]{2,20}$/
+/** The username made from a name, or with the smallest number that's free. */
+const freeUsername = (db: Db, base: string, who: string) => {
+  const taken = new Set(Object.values(db.users).filter((u) => u.id !== who).map((u) => u.username))
+  let n = 1, u = base
+  while (taken.has(u)) u = base + ++n
+  return u
+}
 /** Stories can be posted until a day after the meal, and stay up a week. */
 export const STORY_POST = MEAL + DAY
 export const STORY_KEEP = 7 * DAY
@@ -321,7 +395,7 @@ const active = (c: Ctx) => {
   return u
 }
 
-const profile = (p: ProfileInput, now: number): Profile => {
+const profile = (p: ProfileInput, now: number): Omit<Profile, 'username'> => {
   const year = new Date(now).getFullYear()
   const birthYear = whole(p?.birthYear, 1930, year)
   // Only the year is asked, so wait until the birthday has surely passed.
@@ -383,9 +457,9 @@ const person = (c: Ctx, id: string, rec: ReturnType<typeof records>): Person => 
   const u = c.db.users[id]
   const { meals, absent, stickers: got } = rec[id] ?? { meals: 0, absent: 0, stickers: {} }
   const basics = { home: u?.home ?? '', sign: u?.sign ?? '', mbti: u?.mbti ?? '', spice: u?.spice ?? 0, drinks: u?.drinks ?? 0, picks: u?.picks ?? [] }
-  if (!u) return { id, name: '…', mascot: 'koala', color: 'blue', birthYear: 2000, foods: [], diets: [], talk: 2, languages: [], prompts: [], work: '', ...basics, meals, absent, lateCancels: 0, stickers: got }
+  if (!u) return { id, name: '…', username: '', mascot: 'koala', color: 'blue', birthYear: 2000, foods: [], diets: [], talk: 2, languages: [], prompts: [], work: '', ...basics, meals, absent, lateCancels: 0, stickers: got }
   const { name, mascot, color, birthYear, foods, diets: d, talk, languages: l, prompts, work } = u
-  return { id, name, mascot, color, birthYear, foods, diets: d, talk, languages: l ?? ['vi'], prompts: prompts ?? [], work: work ?? '', ...basics, meals, absent, lateCancels: u.cancels ?? 0, stickers: got }
+  return { id, name, username: u.username ?? '', mascot, color, birthYear, foods, diets: d, talk, languages: l ?? ['vi'], prompts: prompts ?? [], work: work ?? '', ...basics, meals, absent, lateCancels: u.cancels ?? 0, stickers: got }
 }
 
 /** After a no-show counts: a warning, then two weeks off, then the account closes. */
@@ -396,7 +470,9 @@ const judge = (c: Ctx, id: string) => {
   const total = r.meals + r.absent
   u.warned = true
   if (total >= FLAKE.banAfter && r.absent / total > FLAKE.banRate) ban(c, id, 'flake rate')
-  else if (total >= FLAKE.pauseAfter && r.absent / total > FLAKE.pauseRate) u.pausedUntil = c.now + FLAKE.pauseDays * DAY
+  else if (total >= FLAKE.pauseAfter && r.absent / total > FLAKE.pauseRate) {
+    u.pausedUntil = c.now + FLAKE.pauseDays * DAY
+  }
 }
 
 /** Two people who both said they'd eat together again. */
@@ -427,6 +503,8 @@ const passport = (c: Ctx, id: string): Passport => {
     history: history.sort((a, b) => b.at - a.at),
   }
 }
+/** Lowercase without Vietnamese accents, so "banh mi" finds "Bánh mì". */
+const fold = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
 const apart = (db: Db, a: string, b: string) => !!(db.users[a]?.blocked.includes(b) || db.users[b]?.blocked.includes(a))
 const visible = (c: Ctx, t: Table) => {
   if (t.seated.includes(c.id)) return true
@@ -443,16 +521,27 @@ const atTable = (c: Ctx, id: unknown) => {
   if (!t.seated.includes(c.id)) throw new Nope('not-yours')
   return t
 }
+/** Another meal of theirs less than four hours away. */
 const busy = (c: Ctx, who: string, at: number, except?: string) =>
-  Object.values(c.db.tables).some((t) => t.id !== except && t.seated.includes(who) && Math.abs(t.at - at) < MEAL)
+  Object.values(c.db.tables).some((t) => t.id !== except && t.seated.includes(who) && Math.abs(t.at - at) < GAP)
+/** They already have two meals that day. */
+const dayFull = (c: Ctx, who: string, at: number, except?: string) =>
+  Object.values(c.db.tables).filter((t) => t.id !== except && t.seated.includes(who) && vnDay(t.at) === vnDay(at)).length >= PER_DAY
+/** Free for a meal at this time: not too close to another, and not their third that day. */
+const free = (c: Ctx, who: string, at: number, except?: string) => {
+  if (dayFull(c, who, at, except)) throw new Nope('day-full')
+  if (busy(c, who, at, except)) throw new Nope('clash')
+}
+const expired = (c: Ctx, a: Ask, t: Table) => a.state === 'waiting' && c.now >= expiresAt(a.at, t.at)
 const isOpen = (db: Db, city: City) => !db.openCities || db.openCities.includes(city)
 
 const view = (c: Ctx, t: Table, rec = records(c)): TableView => {
-  const { place, address, placeId, lat, lng, spots, seated, asks, chat, thanks, host, confirmed, paid, arrived, album, planned, ...open } = t
+  const { place, address, placeId, lat, lng, spots, seated, asks, chat, thanks, host, confirmed, paid, arrived, album, planned, feedback, ...open } = t
   const inside = seated.includes(c.id)
   const over = c.now >= t.at + MEAL
   const around = inside && sharingOpen(c, t)
   const mineAsk = asks.find((a) => a.from === c.id || a.plus === c.id)
+  const mineGone = !!mineAsk && expired(c, mineAsk, t)
   const hostBank = c.db.users[host]?.bank
   const friends = friendsOf(c.db, c.id)
   return {
@@ -464,7 +553,9 @@ const view = (c: Ctx, t: Table, rec = records(c)): TableView => {
     lang: t.lang ?? 'vi',
     host: person(c, host, rec),
     people: seated.map((id) => person(c, id, rec)),
-    mine: host === c.id ? 'host' : inside ? 'seated' : (mineAsk?.state ?? 'none'),
+    mine: host === c.id ? 'host' : inside ? 'seated' : mineGone ? 'expired' : (mineAsk?.state ?? 'none'),
+    expires: mineAsk && mineAsk.state === 'waiting' && !mineGone ? expiresAt(mineAsk.at, t.at) : null,
+    vibe: t.vibe ?? null,
     over,
     where: inside ? { place, address, placeId: placeId ?? null, lat: lat ?? null, lng: lng ?? null } : null,
     rated: !!placeId,
@@ -479,9 +570,9 @@ const view = (c: Ctx, t: Table, rec = records(c)): TableView => {
     asks:
       host === c.id && c.now < t.at
         ? asks
-            .filter((a) => a.state !== 'declined' && c.db.users[a.from])
+            .filter((a) => a.state !== 'declined' && !expired(c, a, t) && c.db.users[a.from])
             .map((a) => ({
-              person: person(c, a.from, rec), answer: a.answer, at: a.at, state: a.state as 'waiting' | 'standby',
+              person: person(c, a.from, rec), answer: a.answer, at: a.at, state: a.state as 'waiting' | 'standby', expires: expiresAt(a.at, t.at),
               plus: a.plus && c.db.users[a.plus] ? person(c, a.plus, rec) : null,
             }))
         : [],
@@ -523,7 +614,7 @@ const leaveTable = (c: Ctx, t: Table, who: string) => {
 const need = (a: Ask) => (a.plus ? 2 : 1)
 /** Can this ask sit down now? Both people free and nobody blocked. */
 const fits = (c: Ctx, t: Table, a: Ask) =>
-  [a.from, ...(a.plus ? [a.plus] : [])].every((p) => c.db.users[p] && !busy(c, p, t.at) && !t.seated.some((id) => apart(c.db, id, p)))
+  [a.from, ...(a.plus ? [a.plus] : [])].every((p) => c.db.users[p] && !busy(c, p, t.at) && !dayFull(c, p, t.at) && !t.seated.some((id) => apart(c.db, id, p)))
 const seat = (t: Table, a: Ask) => {
   t.asks = t.asks.filter((x) => x !== a)
   t.seated.push(a.from, ...(a.plus ? [a.plus] : []))
@@ -536,6 +627,17 @@ const refill = (c: Ctx, t: Table) => {
     if (t.seated.length + need(a) > t.seats || !fits(c, t, a)) continue
     seat(t, a)
   }
+}
+/** Quitting a table less than four hours before: it shows, and joining or hosting pauses for a day, or a week after the third in a month. */
+const lateCancel = (c: Ctx, who: string) => {
+  const u = c.db.users[who]
+  if (!u) return
+  u.cancels = (u.cancels ?? 0) + 1
+  u.cancelTimes = [...(u.cancelTimes ?? []), c.now].slice(-10)
+  const recent = u.cancelTimes.filter((x) => c.now - x < LATE_PAUSE.within).length
+  const until = c.now + (recent >= LATE_PAUSE.after ? LATE_PAUSE.week : LATE_PAUSE.day)
+  u.lateUntil = until
+  if (!u.pausedUntil || u.pausedUntil < until) u.pausedUntil = until
 }
 const ban = (c: Ctx, who: string, why: string) => {
   const u = c.db.users[who]
@@ -567,6 +669,7 @@ const storyView = (c: Ctx, s: Story, rec: ReturnType<typeof records>): StoryView
     mine: s.reactions[c.id] ?? null,
     canHide: s.by === c.id || t.seated.includes(c.id),
     next: next ? { id: next.id, title: next.title, at: next.at } : null,
+    replies: (s.replies ?? []).filter((r) => c.db.users[r.by] && !apart(c.db, c.id, r.by)).length,
   }
 }
 const storyFor = (c: Ctx, id: unknown) => {
@@ -576,6 +679,27 @@ const storyFor = (c: Ctx, id: unknown) => {
   if (apart(c.db, c.id, s.by) || (t.womenOnly && c.db.users[c.id]?.gender !== 'woman' && !t.seated.includes(c.id))) throw new Nope('gone')
   return { s, t }
 }
+
+/** Does a table match someone's "tell me when" alert? */
+const matches = (t: Table, a: Alert & { city: City }) =>
+  t.city === a.city && (!a.dishes.length || a.dishes.includes(t.dish)) && (!a.areas.length || a.areas.includes(t.area))
+/** What people said about you after meals: counted notes and a few lines, never who. */
+const feedbackFor = (c: Ctx, id: string) => {
+  const notes: Record<string, number> = {}
+  const lines: { text: string; at: number }[] = []
+  for (const t of Object.values(c.db.tables)) {
+    for (const [from, about] of Object.entries(t.feedback ?? {})) {
+      const f = about[id]
+      if (!f || from === id || apart(c.db, id, from)) continue
+      for (const n of f.notes) notes[n] = (notes[n] ?? 0) + 1
+      if (f.text) lines.push({ text: f.text, at: t.at })
+    }
+  }
+  return { notes, lines: lines.sort((a, b) => b.at - a.at).slice(0, 5).map((x) => x.text) }
+}
+/** Who can be @mentioned under a post: its author, the people at that meal, and whoever replied. */
+const threadPeople = (c: Ctx, s: Story, t: Table) =>
+  [...new Set([s.by, ...t.seated, ...(s.replies ?? []).map((r) => r.by)])].filter((p) => p !== c.id && c.db.users[p] && !apart(c.db, c.id, p))
 
 export const actions = {
   me(c: Ctx) {
@@ -593,16 +717,80 @@ export const actions = {
       followers: Object.values(c.db.users).filter((o) => o.id !== u.id && !o.banned && o.following?.includes(u.id) && !apart(c.db, u.id, o.id)).length,
       passport: passport(c, u.id),
       bank: u.bank ?? null,
+      pauseWhy: !paused ? null : u.lateUntil && u.lateUntil >= paused ? ('late' as const) : ('absent' as const),
+      /** Late cancels in the last month: the third in a month means a week off. */
+      lateRecent: (u.cancelTimes ?? []).filter((x) => c.now - x < LATE_PAUSE.within).length,
+      notices: u.notices ?? [],
+      alert: u.alert ?? null,
+      /** Open tables that match the alert and opened after it was set. */
+      alertTables: u.alert
+        ? Object.values(c.db.tables).filter((t) => (t.opened ?? 0) >= u.alert!.since && t.at > c.now && t.seated.length < t.seats && !t.seated.includes(u.id) && visible(c, t) && matches(t, u.alert!)).map((t) => t.id)
+        : [],
+      feedback: feedbackFor(c, u.id),
+      email: u.email ?? null,
     }
   },
+  /**
+   * Start proving an email address. Real accounts get the code by email from the email
+   * edge function, which keeps these same rules; the demo has no mail, so it hands the code back.
+   */
+  emailCode(c: Ctx, a: { email: string }) {
+    const u = me(c)
+    const email = typeof a?.email === 'string' ? a.email.trim().toLowerCase() : ''
+    if (email.length > 254 || !EMAIL.test(email)) throw new Nope('bad-input')
+    if (Object.values(c.db.users).some((x) => x.id !== u.id && x.email === email)) throw new Nope('taken')
+    if (u.emailCode && c.now - u.emailCode.at < 60_000) throw new Nope('too-fast')
+    const code = String(100000 + Math.floor(Math.random() * 900000))
+    u.emailCode = { email, code, at: c.now, tries: 0 }
+    return { email, demo: code }
+  },
+  emailVerify(c: Ctx, a: { code: string }) {
+    const u = me(c)
+    const x = u.emailCode
+    if (!x || c.now - x.at > EMAIL_CODE_TTL || x.tries >= 5) throw new Nope('code-expired')
+    if (a?.code !== x.code) {
+      x.tries++
+      throw new Nope('wrong-code')
+    }
+    u.email = x.email
+    u.emailCode = null
+    return { email: x.email }
+  },
+  /** Clear the "your table was called off" notes once read. */
+  seen(c: Ctx) {
+    me(c).notices = []
+  },
+  /** "Tell me when a table like this opens", or null to stop. */
+  alert(c: Ctx, a: { city?: City; dishes?: Dish[]; areas?: string[] }) {
+    const u = me(c)
+    if (!a || a.city === undefined) {
+      u.alert = null
+      return
+    }
+    const city = one(a.city, cities)
+    u.alert = { city, dishes: some(a.dishes ?? [], dishes), areas: some(a.areas ?? [], areas[city] as readonly string[]), since: c.now }
+  },
   save(c: Ctx, a: ProfileInput) {
-    const p = profile(a, c.now)
+    const p: Omit<Profile, 'username'> = profile(a, c.now)
     const old = c.db.users[c.id]
     if (old?.banned) throw new Nope('banned')
     if (!old && a.agreed !== true) throw new Nope('agree-first')
     // Women-only tables rely on this answer, so it can't be switched later.
     if (old && old.gender !== p.gender) throw new Nope('bad-input')
-    c.db.users[c.id] = { ...old, ...p, id: c.id, blocked: old?.blocked ?? [], cancels: old?.cancels ?? 0 }
+    let username = old?.username ?? freeUsername(c.db, handle(p.name), c.id)
+    if (a.username !== undefined && a.username !== '') {
+      if (typeof a.username !== 'string') throw new Nope('bad-input')
+      username = a.username.trim().toLowerCase()
+      if (!USERNAME.test(username)) throw new Nope('bad-input')
+      if (Object.values(c.db.users).some((u) => u.id !== c.id && u.username === username)) throw new Nope('taken')
+    }
+    c.db.users[c.id] = { ...old, ...p, username, id: c.id, blocked: old?.blocked ?? [], cancels: old?.cancels ?? 0 }
+  },
+  /** Is this username free? For the profile form, as you type. */
+  nameFree(c: Ctx, a: { username: string }) {
+    me(c)
+    const u = typeof a?.username === 'string' ? a.username.toLowerCase() : ''
+    return { free: USERNAME.test(u) && !Object.values(c.db.users).some((x) => x.id !== c.id && x.username === u) }
   },
   /** Your own bank details for VietQR, or null to remove them. */
   bank(c: Ctx, a: { bank: Bank | null }) {
@@ -670,7 +858,7 @@ export const actions = {
     const at = whole(a.at, 0, Number.MAX_SAFE_INTEGER)
     if (at < c.now + 15 * 60_000) throw new Nope('past')
     if (at > c.now + 30 * DAY) throw new Nope('bad-input')
-    if (busy(c, c.id, at)) throw new Nope('clash')
+    free(c, c.id, at)
     if (Object.values(c.db.tables).filter((t) => t.host === c.id && t.at > c.now).length >= 5) throw new Nope('too-many')
     const womenOnly = a.womenOnly === true
     if (womenOnly && c.db.users[c.id].gender !== 'woman') throw new Nope('bad-input')
@@ -687,8 +875,9 @@ export const actions = {
       amount: pay === 'treat' ? 0 : whole(a.amount, 10_000, 5_000_000),
       question: screen(text(a.question, 3, 120), false).text,
       lang: a.lang === undefined ? 'vi' : one(a.lang, tableLangs),
+      vibe: a.vibe === undefined || a.vibe === null ? null : one(a.vibe, vibes),
       ...placeOf(a, city),
-      seated: [c.id], confirmed: [c.id], asks: [], chat: [], thanks: {},
+      seated: [c.id], confirmed: [c.id], asks: [], chat: [], thanks: {}, opened: c.now,
     }
     return { id }
   },
@@ -697,17 +886,20 @@ export const actions = {
     active(c)
     const t = find(c, a?.id)
     const answer = screen(text(a.answer, 1, 200), false).text
-    if (c.now >= t.at) throw new Nope('past')
+    // Asks close an hour before: the host has no time left to answer.
+    if (c.now >= t.at - ASK_CUTOFF) throw new Nope('past')
+    // A request that ran out can be sent again.
+    t.asks = t.asks.filter((x) => !((x.from === c.id || x.plus === c.id) && expired(c, x, t)))
     const plus = a.plus ?? null
     const there = (p: string) => t.seated.includes(p) || t.asks.some((x) => x.from === p || x.plus === p)
     if (there(c.id)) throw new Nope('bad-input')
-    if (busy(c, c.id, t.at)) throw new Nope('clash')
+    free(c, c.id, t.at)
     if (plus !== null) {
       // Only a food friend, who can come, and who could see this table themselves.
       if (!friendsOf(c.db, c.id).includes(plus) || there(plus) || t.seats - 1 < 2) throw new Nope('bad-input')
       const u = c.db.users[plus]
       if ((u.pausedUntil && u.pausedUntil > c.now) || (t.womenOnly && u.gender !== 'woman') || t.seated.some((o) => apart(c.db, o, plus))) throw new Nope('bad-input')
-      if (busy(c, plus, t.at)) throw new Nope('clash')
+      free(c, plus, t.at)
     }
     t.asks.push({ from: c.id, answer, at: c.now, state: 'waiting', plus })
   },
@@ -717,6 +909,8 @@ export const actions = {
     if (c.now >= t.at) throw new Nope('past')
     const ask = t.asks.find((x) => x.from === a.person && x.state !== 'declined')
     if (!ask) throw new Nope('gone')
+    // Unanswered for a day, or too close to the meal: the request has run out.
+    if (expired(c, ask, t)) throw new Nope('past')
     if (a.yes !== true) {
       ask.state = 'declined'
       return
@@ -749,21 +943,32 @@ export const actions = {
       at = whole(a.at, 0, Number.MAX_SAFE_INTEGER)
       if (at < c.now + 15 * 60_000) throw new Nope('past')
       if (at > c.now + 30 * DAY) throw new Nope('bad-input')
-      if (busy(c, c.id, at, t.id)) throw new Nope('clash')
+      free(c, c.id, at, t.id)
     }
     Object.assign(t, { title, question, seats, lang, at })
     refill(c, t)
   },
-  /** Take back a request, give up a seat, or, as the host, call the meal off. */
-  leave(c: Ctx, a: { id: string }) {
+  /** Take back a request, give up a seat, or, as the host, call the meal off and say why. */
+  leave(c: Ctx, a: { id: string; reason?: CancelReason; note?: string }) {
     const t = find(c, a?.id)
     if (c.now >= t.at) throw new Nope('past')
     if (t.host === c.id) {
-      // Calling off a table people are counting on, on the day, shows like a late cancel.
-      if (t.seated.length > 1 && t.at - c.now < DAY) c.db.users[c.id].cancels = (c.db.users[c.id].cancels ?? 0) + 1
+      const reason = a.reason === undefined ? 'other' : one(a.reason, cancelReasons)
+      const note = a.note === undefined || a.note === '' ? '' : screen(text(a.note, 0, 200), false).text
+      const guests = t.seated.length > 1
+      // Calling off a table people are counting on: on the day it shows, and within four hours it pauses you too.
+      if (guests && t.at - c.now < LATE_CANCEL) lateCancel(c, c.id)
+      else if (guests && t.at - c.now < DAY) c.db.users[c.id].cancels = (c.db.users[c.id].cancels ?? 0) + 1
+      // Everyone who had a seat or was waiting for one hears why.
+      const told = [...t.seated, ...t.asks.filter((x) => x.state !== 'declined').flatMap((x) => [x.from, ...(x.plus ? [x.plus] : [])])].filter((p) => p !== c.id)
+      for (const p of new Set(told)) {
+        const u = c.db.users[p]
+        if (!u) continue
+        u.notices = [...(u.notices ?? []), { id: newId(c.now), title: t.title, at: t.at, host: c.db.users[c.id].name, reason, note, when: c.now }].slice(-10)
+      }
       delete c.db.tables[t.id]
     } else if (t.seated.includes(c.id)) {
-      if (t.at - c.now < LATE_CANCEL) c.db.users[c.id].cancels = (c.db.users[c.id].cancels ?? 0) + 1
+      if (t.at - c.now < LATE_CANCEL) lateCancel(c, c.id)
       leaveTable(c, t, c.id)
       refill(c, t)
     } else if (t.asks.some((x) => (x.from === c.id || x.plus === c.id) && x.state !== 'declined')) leaveTable(c, t, c.id)
@@ -774,9 +979,9 @@ export const actions = {
     if (t.host !== c.id) throw new Nope('not-yours')
     let at = t.at + 7 * DAY
     while (at < c.now + 15 * 60_000) at += 7 * DAY
-    const { dish, title, city, area, place, address, seats, pay, amount, womenOnly, question, lang, placeId, lat, lng } = t
+    const { dish, title, city, area, place, address, seats, pay, amount, womenOnly, question, lang, placeId, lat, lng, vibe } = t
     return actions.host(c, {
-      dish, title, city, area, place, address: address || place, at, seats, pay, amount, womenOnly, question, lang: lang ?? 'vi',
+      dish, title, city, area, place, address: address || place, at, seats, pay, amount, womenOnly, question, lang: lang ?? 'vi', vibe: vibe ?? null,
       // A week on, the coordinates may already be gone; the place id stays.
       placeId: lat == null ? null : (placeId ?? null), lat: lat ?? null, lng: lng ?? null,
     })
@@ -880,6 +1085,17 @@ export const actions = {
     mine[a.person] = sticker
     if (mine[a.person] === 'absent') judge(c, a.person)
   },
+  /** Private feedback besides the sticker: a few notes and an optional line. Only the person it's about sees it, without names. */
+  feedback(c: Ctx, a: { id: string; person: string; notes: string[]; text?: string }) {
+    const t = atTable(c, a?.id)
+    if (c.now < t.at + MEAL || a.person === c.id || !t.seated.includes(a.person)) throw new Nope('bad-input')
+    const mine = ((t.feedback ??= {})[c.id] ??= {})
+    if (mine[a.person]) throw new Nope('bad-input')
+    const notes = some(a.notes, t.host === a.person ? hostNotes : guestNotes)
+    const line = a.text === undefined || a.text === '' ? '' : screen(text(a.text, 0, 300), false).text
+    if (!notes.length && !line) throw new Nope('bad-input')
+    mine[a.person] = { notes, text: line }
+  },
 
   /** Report someone you can see at a table. They are blocked both ways at once. */
   report(c: Ctx, a: { id: string; person: string; why: string }) {
@@ -916,10 +1132,12 @@ export const actions = {
         }
         t.chat = t.chat.filter((m) => m.from !== c.id)
         delete t.thanks[c.id]
+        if (t.feedback) delete t.feedback[c.id]
         if (t.spots) delete t.spots[c.id]
       }
     }
     c.db.stories = c.db.stories.filter((s) => s.by !== c.id)
+    for (const s of c.db.stories) if (s.replies) s.replies = s.replies.filter((r) => r.by !== c.id)
     for (const u of Object.values(c.db.users)) {
       if (u.again?.includes(c.id)) u.again = u.again.filter((o) => o !== c.id)
       if (u.following?.includes(c.id)) u.following = u.following.filter((o) => o !== c.id)
@@ -946,6 +1164,48 @@ export const actions = {
     }
     return out
   },
+  /**
+   * Search posts and people, like Threads: "#tag" finds posts with a hashtag starting so (#lau finds #lẩuthái),
+   * "@name" finds people by username and their posts, anything else matches
+   * captions, table titles, names and usernames. With nothing typed, it lists
+   * the hashtags used most this week.
+   */
+  search(c: Ctx, a: { city: City; q: string }): SearchView {
+    me(c)
+    const city = one(a?.city, cities)
+    const q = (typeof a?.q === 'string' ? a.q : '').trim().toLowerCase().slice(0, 60)
+    const rec = records(c)
+    const seen = c.db.stories.filter((s) => {
+      if (c.db.tables[s.table]?.city !== city) return false
+      try {
+        storyFor(c, s.id)
+        return true
+      } catch {
+        return false
+      }
+    })
+    const n: Record<string, number> = {}
+    for (const s of seen) for (const h of hashtags(s.caption)) n[h] = (n[h] ?? 0) + 1
+    const tags = Object.entries(n).sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(([tag, posts]) => ({ tag, posts }))
+    if (!q || q === '#' || q === '@') return { posts: [], people: [], tags: tags.slice(0, 10) }
+    const word = fold(q.replace(/^[#@]/, ''))
+    const who = Object.values(c.db.users).filter((u) => {
+      if (u.banned || (u.id !== c.id && apart(c.db, c.id, u.id))) return false
+      const name = (u.username ?? '').toLowerCase()
+      return q.startsWith('@') ? name.startsWith(word) : q.startsWith('#') ? false : name.includes(word) || fold(u.name).includes(word)
+    })
+    const ids = new Set(who.map((u) => u.id))
+    const posts = seen.filter((s) => {
+      if (q.startsWith('#')) return hashtags(s.caption).some((h) => fold(h).startsWith(word))
+      if (q.startsWith('@')) return ids.has(s.by)
+      return fold(s.caption).includes(word) || fold(c.db.tables[s.table].title).includes(word) || ids.has(s.by)
+    })
+    return {
+      posts: posts.sort((x, y) => y.at - x.at).slice(0, 60).map((s) => storyView(c, s, rec)),
+      people: who.sort((x, y) => (x.username ?? '').localeCompare(y.username ?? '')).slice(0, 30).map((u) => person(c, u.id, rec)),
+      tags: tags.filter((x) => fold(x.tag).startsWith(word)).slice(0, 10),
+    }
+  },
   /** One photo per person per meal, from the start of the meal until a day after it. */
   post(c: Ctx, a: { id: string; photo: string; caption: string }) {
     active(c)
@@ -969,6 +1229,37 @@ export const actions = {
     const { s, t } = storyFor(c, a?.story)
     if (s.by !== c.id && !t.seated.includes(c.id)) throw new Nope('not-yours')
     s.hiddenBy.push(c.id)
+  },
+  /** A post with its replies, Threads style. */
+  thread(c: Ctx, a: { story: string }): Thread {
+    me(c)
+    const { s, t } = storyFor(c, a?.story)
+    const rec = records(c)
+    return {
+      story: storyView(c, s, rec),
+      replies: (s.replies ?? []).filter((r) => c.db.users[r.by] && !apart(c.db, c.id, r.by)).map((r) => ({ id: r.id, text: r.text, at: r.at, author: person(c, r.by, rec), mine: r.by === c.id })),
+      people: threadPeople(c, s, t).map((p) => person(c, p, rec)),
+    }
+  },
+  /** Reply under a post. @name mentions someone who can see it. */
+  reply(c: Ctx, a: { story: string; text: string; mentions?: string[] }) {
+    active(c)
+    const { s } = storyFor(c, a?.story)
+    const replies = (s.replies ??= [])
+    if (replies.filter((r) => r.by === c.id && c.now - r.at < 10_000).length >= 3) throw new Nope('too-fast')
+    if (replies.length >= 200) throw new Nope('too-many')
+    const id = newId(c.now)
+    replies.push({ id, by: c.id, text: screen(text(a.text, 1, 300), false).text, at: c.now })
+    return { id }
+  },
+  /** Take a reply down: your own, or any under your post. */
+  unreply(c: Ctx, a: { story: string; reply: string }) {
+    me(c)
+    const { s } = storyFor(c, a?.story)
+    const r = (s.replies ?? []).find((x) => x.id === a.reply)
+    if (!r) throw new Nope('gone')
+    if (r.by !== c.id && s.by !== c.id) throw new Nope('not-yours')
+    s.replies = (s.replies ?? []).filter((x) => x !== r)
   },
   /** Hidden for you at once, and for everyone after three reports. */
   reportStory(c: Ctx, a: { story: string; why: string }) {
@@ -1013,7 +1304,7 @@ export type Result<K extends Action> = ReturnType<Actions[K]>
 export type Me = Result<'me'>
 
 /** Actions that only read, so nothing needs saving or announcing afterwards. */
-export const reads: readonly Action[] = ['me', 'tables', 'table', 'reports', 'stories']
+export const reads: readonly Action[] = ['me', 'tables', 'table', 'reports', 'stories', 'thread', 'nameFree', 'search']
 
 export const run = <K extends Action>(db: Db, id: string, now: number, action: K, args: Args<K>): Result<K> => {
   if (!Object.hasOwn(actions, action)) throw new Nope('bad-input')

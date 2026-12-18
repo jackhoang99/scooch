@@ -1,8 +1,8 @@
 import { router } from 'expo-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { colors, diets, dishes, languages, mascots, mbtis, signs } from '../shared/core'
+import { USERNAME, colors, diets, dishes, handle, languages, mascots, mbtis, signs } from '../shared/core'
 import type { Gender, Profile } from '../shared/core'
 import { cities } from '../shared/places'
 import { dishArt, mascotArt } from './art'
@@ -19,7 +19,7 @@ const flip = <X,>(list: X[], x: X) => (list.includes(x) ? list.filter((y) => y !
 const STEPS = 6
 /** Like Hinge: three written prompts make a profile people can start a chat from. */
 const PROMPT_SLOTS = 3
-type Draft = Omit<Profile, 'gender'> & { gender?: Gender }
+type Draft = Omit<Profile, 'gender' | 'username'> & { gender?: Gender }
 const blank: Draft = {
   name: '', mascot: 'cat', color: 'red', birthYear: 0, city: 'Sài Gòn', foods: [], diets: [], talk: 2, languages: ['vi'], prompts: [], work: '',
   home: '', sign: '', mbti: '', spice: 0, drinks: 0, picks: [],
@@ -37,12 +37,28 @@ export function ProfileForm({ onBack, onSaved }: { onBack: () => void; onSaved?:
   const [year, setYear] = useState(me ? String(me.birthYear) : '')
   const set = (more: Partial<Draft>) => setP((old) => ({ ...old, ...more }))
   const [agreed, setAgreed] = useState(false)
+  // The username follows the name until it's typed in by hand.
+  const [username, setUsername] = useState(me?.username ?? '')
+  const [ownName, setOwnName] = useState(!!me)
+  const shown = ownName ? username : handle(p.name.trim() || 'friend')
+  const [free, setFree] = useState<boolean | null>(null)
+  useEffect(() => {
+    setFree(null)
+    if (!USERNAME.test(shown) || shown === me?.username) return setFree(USERNAME.test(shown) ? true : null)
+    let on = true
+    // Asked once typing pauses. Before there's a profile, the server takes care of a clash on saving.
+    const id = setTimeout(() => {
+      if (!me) return setFree(true)
+      call('nameFree', { username: shown }).then((r) => on && setFree(r.free), () => on && setFree(null))
+    }, 400)
+    return () => (on = false, clearTimeout(id))
+  }, [shown, me, call])
   // Which prompt slot the picker is choosing for, if it is open.
   const [picking, setPicking] = useState<number | null>(null)
   // The slot whose prompt was just chosen: its answer box opens the keyboard straight away.
   const [fresh, setFresh] = useState<number | null>(null)
   const ok = [
-    p.name.trim().length > 0,
+    p.name.trim().length > 0 && USERNAME.test(shown) && free !== false,
     /^\d{4}$/.test(year) && !!p.gender,
     p.foods.length > 0,
     p.languages.length > 0,
@@ -60,6 +76,7 @@ export function ProfileForm({ onBack, onSaved }: { onBack: () => void; onSaved?:
       name, mascot, color, city, foods, diets: d, talk, gender: gender!, birthYear: Number(year), languages: l,
       prompts: pr.map((x) => ({ ...x, a: x.a.trim() })), work: work.trim(), home: home.trim(), sign, mbti, spice, drinks, picks,
       agreed: me ? undefined : agreed,
+      username: shown,
     }
     if (await go(() => call('save', saved))) onSaved?.()
   }
@@ -99,6 +116,20 @@ export function ProfileForm({ onBack, onSaved }: { onBack: () => void; onSaved?:
               <Pic art={mascotArt[p.mascot]} size={118} style={{ position: 'absolute', top: 12 }} />
             </View>
             <Field label={t('Mọi người gọi bạn là', 'People call you')} value={p.name} onChangeText={(name) => set({ name })} maxLength={20} autoComplete="given-name" />
+            <Field
+              label={t('Tên người dùng', 'Username')}
+              value={shown}
+              onChangeText={(u) => (setOwnName(true), setUsername(u.toLowerCase().replace(/[^a-z0-9._]/g, '')))}
+              maxLength={20}
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="username"
+              note={
+                !USERNAME.test(shown) ? t('2–20 ký tự: chữ thường, số, dấu chấm hoặc gạch dưới.', '2–20 characters: lowercase letters, numbers, dots or underscores.')
+                : free === false ? t(`@${shown} đã có người dùng. Thử tên khác nhé.`, `@${shown} is taken. Try another.`)
+                : t(`Mọi người thấy bạn là @${shown}, để phân biệt với người trùng tên.`, `People see you as @${shown}, so you’re never mixed up with someone of the same name.`)
+              }
+            />
             <View style={s.grid}>
               {mascots.map((m) => (
                 <Pressable key={m} onPress={() => set({ mascot: m })} accessibilityRole="button" accessibilityLabel={m} accessibilityState={{ selected: p.mascot === m }} style={[s.mascot, p.mascot === m && { borderColor: c.ink }]}>
