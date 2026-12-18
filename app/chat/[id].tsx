@@ -3,13 +3,13 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { looksLikeContact } from '../../shared/core'
+import { HERE_FROM, looksLikeContact } from '../../shared/core'
 import type { Message, Person } from '../../shared/core'
 import { extra, mascotArt } from '../../src/art'
 import { buzz } from '../../src/AskSheet'
-import { ArrowLeftIcon, CopyIcon, FlagIcon, PaperPlaneRightIcon } from '../../src/icons'
+import { ArrowLeftIcon, CaretDownIcon, CopyIcon, FlagIcon, PaperPlaneRightIcon } from '../../src/icons'
 import { dismissMode, useKeyboardOpen } from '../../src/keyboard'
-import { Appear, Loading } from '../../src/motion'
+import { Appear, Loading, Pop } from '../../src/motion'
 import { troubleWords, useData, useDo, useStore } from '../../src/store'
 import { c, sheet } from '../../src/theme'
 import { Btn, Input, Pic, Round, Sheet, T } from '../../src/ui'
@@ -19,7 +19,7 @@ import { clockTime, day, when } from '../../src/when'
 import { cards, prompts } from '../../src/words'
 
 export default function Chat() {
-  const { id } = useLocalSearchParams<{ id: string }>()
+  const { id, dice } = useLocalSearchParams<{ id: string; dice?: string }>()
   const { t, lang, me, call } = useStore()
   const { go, busy } = useDo()
   const { top, bottom } = useSafeAreaInsets()
@@ -37,13 +37,34 @@ export default function Chat() {
   useEffect(() => {
     if (lastAt) markRead(id, lastAt)
   }, [id, lastAt])
+  // The list is upside down, so 0 is the newest message.
+  const list = useRef<FlatList<Row>>(null)
+  const up = useRef(false)
+  const [away, setAway] = useState(false)
+  const [unseen, setUnseen] = useState(0)
   // Someone else just wrote while you're here: two soft notes. Your own messages make their sound when you send.
   const heard = useRef(opened)
   useEffect(() => {
     if (!last || last.at <= heard.current) return
     heard.current = last.at
     if (last.from !== me?.id) play('receive')
+    // Scrolled up reading older messages: count what's new instead of yanking you down.
+    if (up.current && last.from !== me?.id) setUnseen((n) => n + 1)
   }, [last, me?.id])
+  // Opened from the live table's Icebreaker: draw a question straight away, once.
+  const drew = useRef(false)
+  const loaded = !!x?.chat
+  useEffect(() => {
+    if (dice !== '1' || !loaded || drew.current) return
+    drew.current = true
+    setTimeout(() => draw(), 350)
+  }, [dice, loaded]) // eslint-disable-line react-hooks/exhaustive-deps
+  const scrolled = (y: number) => {
+    up.current = y > 240
+    if (up.current !== away) setAway(up.current)
+    if (!up.current && unseen) setUnseen(0)
+  }
+  const newest = () => list.current?.scrollToOffset({ offset: 0, animated: true })
   if (problem)
     return (
       <View style={[s.gone, { paddingTop: top }]}>
@@ -68,6 +89,7 @@ export default function Chat() {
     setCareful(false)
     setText('')
     play('send')
+    newest()
     if (!(await go(() => call('say', { id, text: now })))) setText((later) => later || now)
   }
   // Until you've said something, offer openers: a hello, and a reply to each table mate's first prompt.
@@ -80,6 +102,23 @@ export default function Chat() {
       return [`💬 ${p.name}: ${a}`, t(`${p.name} ơi, đọc "${t(...prompts[q]).toLowerCase()}: ${a}" xong tò mò quá, kể thêm đi!`, `${p.name}, I saw “${t(...prompts[q]).toLowerCase()}: ${a}”. Tell me more!`)]
     }),
   ]
+  // From an hour and a half before until half an hour in, one tap tells the table where you are, even from the back of a Grab bike.
+  const soon = Date.now() >= x.at - 90 * 60_000 && Date.now() <= x.at + 30 * 60_000
+  const onTheWay: [label: string, text: string][] = [
+    [t('🛵 Đang tới', '🛵 On my way'), t('Mình đang trên đường tới 🛵', 'On my way 🛵')],
+    [t('⏱ Trễ 10 phút', '⏱ 10 min late'), t('Mình tới trễ khoảng 10 phút nha, xin lỗi cả bàn!', 'Running about 10 minutes late, sorry everyone!')],
+    [t('📍 Tới rồi', '📍 I’m here'), t('Mình tới rồi nè 📍', 'I’m here 📍')],
+  ]
+  // Once the meal has started, "I'm here" is the one people want, so it goes first.
+  if (Date.now() >= x.at) onTheWay.unshift(onTheWay.pop()!)
+  const quick = (line: string, here = false) => {
+    play('send')
+    void go(async () => {
+      await call('say', { id, text: line })
+      // "I'm here" checks you in too, once the table is open for it.
+      if (here && Date.now() >= x.at - HERE_FROM) await call('here', { id }).catch(() => {})
+    })
+  }
   const reportIt = async (m: Message) => {
     if (await go(() => call('report', { id, person: m.from, why: `Chat: ${m.text}`.slice(0, 500) }))) {
       setHeld(null)
@@ -101,6 +140,9 @@ export default function Chat() {
         </View>
       </View>
       <FlatList
+        ref={list}
+        onScroll={(e) => scrolled(e.nativeEvent.contentOffset.y)}
+        scrollEventThrottle={64}
         inverted={x.chat.length > 0}
         data={rows(x.chat).reverse()}
         keyExtractor={(r) => r.key}
@@ -124,10 +166,20 @@ export default function Chat() {
           </View>
         }
       />
-      {quiet && !text && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={s.starters} keyboardShouldPersistTaps="handled">
-          {starters.map(([label, line]) => (
-            <Pressable key={label} onPress={() => setText(line)} accessibilityRole="button" style={({ pressed }) => [s.starter, pressed && { transform: [{ scale: 0.96 }] }]}>
+      {away && (
+        <View style={s.jumpRow} pointerEvents="box-none">
+          <Pop when={unseen} big={1.15}>
+            <Pressable onPress={newest} accessibilityRole="button" accessibilityLabel={unseen ? t(`${unseen} tin mới`, `${unseen} new ${unseen === 1 ? 'message' : 'messages'}`) : t('Xuống tin mới nhất', 'Go to the newest message')} style={({ pressed }) => [s.jump, pressed && { transform: [{ scale: 0.94 }] }]}>
+              {unseen > 0 && <T kind="bold" color={c.white} style={{ fontSize: 14 }}>{t(`${unseen} tin mới`, `${unseen} new`)}</T>}
+              <CaretDownIcon size={18} color={c.white} weight="bold" />
+            </Pressable>
+          </Pop>
+        </View>
+      )}
+      {(soon || quiet) && !text && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={s.starters} keyboardShouldPersistTaps="handled">
+          {(soon ? onTheWay : starters).map(([label, line]) => (
+            <Pressable key={label} onPress={() => (soon ? quick(line, line === t('Mình tới rồi nè 📍', 'I’m here 📍')) : setText(line))} disabled={soon && busy} accessibilityRole="button" accessibilityHint={soon ? t('Gửi ngay cho cả bàn', 'Sends to the table straight away') : undefined} style={({ pressed }) => [s.starter, pressed && { transform: [{ scale: 0.96 }] }]}>
               <T kind="bold" numberOfLines={1} style={{ fontSize: 14, lineHeight: 20, maxWidth: 240 }}>{label}</T>
             </Pressable>
           ))}
@@ -230,6 +282,8 @@ const s = sheet(() => ({
   faces: { flexDirection: 'row', alignItems: 'center' },
   mini: { width: 34, height: 34, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: c.white },
   starters: { gap: 8, paddingHorizontal: 12, paddingBottom: 10 },
+  jumpRow: { height: 0, alignItems: 'center', zIndex: 2 },
+  jump: { position: 'absolute', bottom: 12, flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, minWidth: 40, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 20, backgroundColor: c.ink, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
   starter: { backgroundColor: c.white, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1.5, borderColor: c.line },
   empty: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 10 },
   input: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.white, padding: 10, borderTopWidth: 2, borderColor: c.line },

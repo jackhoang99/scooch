@@ -9,7 +9,7 @@ import { T } from './ui'
 export type Pin = Spot & { id: string; label: string; /** Drawn as a number in a circle; the label is then only read out. */ count?: number; color?: string; onPress?: () => void }
 /** A circle saying "somewhere around here", for places that stay hidden. */
 export type Ring = Spot & { id: string; radius: number; color?: string }
-export type MapProps = { pins: Pin[]; rings?: Ring[]; center: Spot; height: number; showsMe?: boolean; label: string }
+export type MapProps = { pins: Pin[]; rings?: Ring[]; center: Spot; height: number; showsMe?: boolean; label: string; /** Doesn't pan or zoom, so a page or sheet around it still scrolls. */ still?: boolean }
 
 // iPhone draws Apple's map: Google's iOS map froze the table page into a white screen
 // (its name-tag pins redraw nonstop). Android keeps Google's.
@@ -35,7 +35,7 @@ const edges = (r: Ring): Spot[] => {
   return [{ lat: r.lat + lat, lng: r.lng + lng }, { lat: r.lat - lat, lng: r.lng - lng }]
 }
 
-export function Map({ pins, rings = [], center, height, showsMe, label }: MapProps) {
+export function Map({ pins, rings = [], center, height, showsMe, label, still }: MapProps) {
   // The map is heavy: let the page slide in first, then draw it.
   const [ready, setReady] = useState(false)
   useEffect(() => {
@@ -53,6 +53,8 @@ export function Map({ pins, rings = [], center, height, showsMe, label }: MapPro
         toolbarEnabled={false}
         rotateEnabled={false}
         pitchEnabled={false}
+        scrollEnabled={!still}
+        zoomEnabled={!still}
       >
         {rings.map((r) => (
           <Circle key={r.id} center={{ latitude: r.lat, longitude: r.lng }} radius={r.radius} fillColor={(r.color ?? c.ink) + '33'} strokeColor={r.color ?? c.ink} strokeWidth={2} />

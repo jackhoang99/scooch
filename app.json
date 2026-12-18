@@ -69,6 +69,12 @@
         }
       ],
       [
+        "expo-widgets",
+        {
+          "groupIdentifier": "group.com.jackhoang99.scooch"
+        }
+      ],
+      [
         "expo-location",
         {
           "locationWhenInUsePermission": "Scooch uses your location to show how far tables are, and, only when you choose, to show your table where you are on your way to the meal."

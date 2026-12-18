@@ -135,7 +135,15 @@ export type Table = Plan & {
   paid?: string[]
   /** People at the table sharing where they are, by person. */
   spots?: Record<string, Here>
+  /** Who checked in at the table, and when. */
+  arrived?: Record<string, number>
+  /** When the meal was planned, if the host ended it early. `at` then moves back so the meal's two hours end when it was ended. */
+  planned?: number
+  /** Photos people at the table added, kept for them with the table. */
+  album?: Photo[]
 }
+/** A photo in a table's album. */
+export type Photo = { id: string; by: string; photo: string; at: number }
 export type Story = {
   id: string
   table: string
@@ -196,6 +204,14 @@ export type TableView = Omit<Plan, 'place' | 'address' | 'placeId' | 'lat' | 'ln
   plus: string | null
   /** You follow this table's host. */
   followed: boolean
+  /** Who checked in at the table. Only people at the table see it. Missing from a server or saved copy older than check-ins. */
+  arrived?: string[]
+  /** When the meal ends: two hours after it starts, or earlier if the host ended it. */
+  ends?: number
+  /** The host ended it early. */
+  ended?: boolean
+  /** The table's shared photos, oldest first. Only people at the table see them. Missing from older servers. */
+  album?: Photo[]
 }
 /** One meal that happened, as the person who was there remembers it. */
 export type Eaten = { id: string; dish: Dish; city: City; area: string; place: string; at: number; hosted: boolean; lang: TableLang; people: number }
@@ -245,6 +261,13 @@ export const STORY_KEEP = 7 * DAY
 export const SHARE_FROM = HOUR
 /** A shared spot older than this is stale, so it stops showing. */
 export const SPOT_FRESH = 15 * 60_000
+/** Checking in works from half an hour before the meal until it ends. */
+/** When a table's meal ends, for the app: the server's answer, or two hours after the start. */
+export const endOf = (x: { at: number; ends?: number }) => x.ends ?? x.at + MEAL
+export const HERE_FROM = 60 * 60_000
+/** Photos go in the album from the start of the meal until a week after, up to this many each. */
+export const ALBUM_ADD = 7 * DAY
+export const ALBUM_MAX = 12
 /** No-show rules: a warning first, then a pause, then the account closes. */
 export const FLAKE = { pauseAfter: 5, pauseRate: 0.2, pauseDays: 14, banAfter: 6, banRate: 0.34 }
 
@@ -392,7 +415,7 @@ const passport = (c: Ctx, id: string): Passport => {
     if (missed(said.filter((x) => x === 'absent').length, t.seated.length - 1)) continue
     dishesEaten.add(t.dish)
     areasSeen.add(t.area)
-    history.push({ id: t.id, dish: t.dish, city: t.city, area: t.area, place: t.place, at: t.at, hosted: t.host === id, lang: t.lang ?? 'vi', people: t.seated.length })
+    history.push({ id: t.id, dish: t.dish, city: t.city, area: t.area, place: t.place, at: t.planned ?? t.at, hosted: t.host === id, lang: t.lang ?? 'vi', people: t.seated.length })
     for (const o of t.seated) if (o !== id && c.db.users[o] && !apart(c.db, id, o)) met[o] = (met[o] ?? 0) + 1
   }
   const [topId, meals] = Object.entries(met).sort((a, b) => b[1] - a[1])[0] ?? []
@@ -425,7 +448,7 @@ const busy = (c: Ctx, who: string, at: number, except?: string) =>
 const isOpen = (db: Db, city: City) => !db.openCities || db.openCities.includes(city)
 
 const view = (c: Ctx, t: Table, rec = records(c)): TableView => {
-  const { place, address, placeId, lat, lng, spots, seated, asks, chat, thanks, host, confirmed, paid, ...open } = t
+  const { place, address, placeId, lat, lng, spots, seated, asks, chat, thanks, host, confirmed, paid, arrived, album, planned, ...open } = t
   const inside = seated.includes(c.id)
   const over = c.now >= t.at + MEAL
   const around = inside && sharingOpen(c, t)
@@ -434,6 +457,10 @@ const view = (c: Ctx, t: Table, rec = records(c)): TableView => {
   const friends = friendsOf(c.db, c.id)
   return {
     ...open,
+    // Ending early moves `at` back; people still see the time it was planned for.
+    at: planned ?? t.at,
+    ends: t.at + MEAL,
+    ended: planned !== undefined,
     lang: t.lang ?? 'vi',
     host: person(c, host, rec),
     people: seated.map((id) => person(c, id, rec)),
@@ -466,6 +493,8 @@ const view = (c: Ctx, t: Table, rec = records(c)): TableView => {
     paid: inside ? (paid ?? []).filter((id) => seated.includes(id)) : [],
     plus: mineAsk?.from === c.id ? (mineAsk.plus ?? null) : null,
     followed: host !== c.id && !!c.db.users[c.id]?.following?.includes(host),
+    arrived: inside ? Object.keys(arrived ?? {}).filter((id) => seated.includes(id)) : [],
+    album: inside ? (album ?? []).filter((x) => seated.includes(x.by) || x.by === host) : [],
   }
 }
 
@@ -767,6 +796,50 @@ export const actions = {
     if (c.now >= t.at) throw new Nope('past')
     t.confirmed = [...new Set([...(t.confirmed ?? []), c.id])]
   },
+  /**
+   * "I'm here": check in at the table, from half an hour before until the meal ends.
+   * The host can check in someone whose phone died. Nobody who checked in can be marked as a no-show.
+   */
+  here(c: Ctx, a: { id: string; person?: string }) {
+    const t = atTable(c, a?.id)
+    const who = a.person === undefined || a.person === c.id ? c.id : a.person
+    if (who !== c.id && t.host !== c.id) throw new Nope('not-yours')
+    if (!t.seated.includes(who)) throw new Nope('bad-input')
+    if (c.now < t.at - HERE_FROM || c.now >= t.at + MEAL) throw new Nope('past')
+    t.arrived = { ...t.arrived, [who]: t.arrived?.[who] ?? c.now }
+    t.confirmed = [...new Set([...(t.confirmed ?? []), who])]
+  },
+  /**
+   * The host ends the meal early, once it has started: everyone gets the wrap-up and the stickers now.
+   * Every rule about "after the meal" counts from when it ends, so the start moves back to two hours ago.
+   */
+  end(c: Ctx, a: { id: string }) {
+    const t = atTable(c, a?.id)
+    if (t.host !== c.id) throw new Nope('not-yours')
+    if (c.now < t.at || c.now >= t.at + MEAL) throw new Nope('past')
+    t.planned = t.planned ?? t.at
+    t.at = c.now - MEAL
+  },
+  /** Add photos to the table's album: everyone at the table sees them, for good. */
+  addPhotos(c: Ctx, a: { id: string; photos: string[] }) {
+    active(c)
+    const t = atTable(c, a?.id)
+    if (c.now < t.at || c.now > t.at + MEAL + ALBUM_ADD) throw new Nope('past')
+    if (!Array.isArray(a.photos) || a.photos.length < 1 || a.photos.length > ALBUM_MAX) throw new Nope('bad-input')
+    const mine = (t.album ?? []).filter((x) => x.by === c.id).length
+    if (mine + a.photos.length > ALBUM_MAX) throw new Nope('too-many')
+    const added = a.photos.map((p, i) => ({ id: newId(c.now + i), by: c.id, photo: text(p, 1, 400), at: c.now }))
+    t.album = [...(t.album ?? []), ...added]
+    return { ids: added.map((x) => x.id) }
+  },
+  /** Take a photo out of the album: your own, or any of them if you're the host. */
+  unphoto(c: Ctx, a: { id: string; photo: string }) {
+    const t = atTable(c, a?.id)
+    const x = (t.album ?? []).find((y) => y.id === a.photo)
+    if (!x) throw new Nope('gone')
+    if (x.by !== c.id && t.host !== c.id) throw new Nope('not-yours')
+    t.album = (t.album ?? []).filter((y) => y !== x)
+  },
   /** Running late tells the whole table, from half an hour before to half an hour after. */
   late(c: Ctx, a: { id: string; minutes: number }) {
     const t = atTable(c, a?.id)
@@ -802,7 +875,9 @@ export const actions = {
     if (c.now < t.at + MEAL || a.person === c.id || !t.seated.includes(a.person)) throw new Nope('bad-input')
     const mine = (t.thanks[c.id] ??= {})
     if (mine[a.person]) throw new Nope('bad-input')
-    mine[a.person] = one(a.sticker, [...stickers, 'absent'] as const)
+    const sticker = one(a.sticker, [...stickers, 'absent'] as const)
+    if (sticker === 'absent' && t.arrived?.[a.person]) throw new Nope('bad-input')
+    mine[a.person] = sticker
     if (mine[a.person] === 'absent') judge(c, a.person)
   },
 

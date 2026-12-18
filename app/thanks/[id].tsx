@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { stickers } from '../../shared/core'
 import { buzz } from '../../src/AskSheet'
 import { extra, mascotArt, stickerArt } from '../../src/art'
-import { XIcon } from '../../src/icons'
+import { ImagesIcon, XIcon } from '../../src/icons'
 import { Confetti, Loading } from '../../src/motion'
 import { useData, useDo, useStore } from '../../src/store'
 import { Stool } from '../../src/TableArt'
@@ -92,7 +92,11 @@ export default function Thanks() {
             <T kind="small" color={want ? c.white : c.ink} style={{ opacity: 0.75 }}>{t('Chỉ khi cả hai cùng chọn, hai bạn mới thành bạn ăn. Không ai biết ai không chọn.', 'You only become food friends if you both pick each other. Nobody learns who didn’t.')}</T>
           </Pressable>
           <View style={{ flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap' }}>
-            <Btn tone="plain" label={t(`${p.name} không tới`, `${p.name} didn’t come`)} disabled={busy} onPress={() => give('absent')} style={{ minHeight: 44 }} />
+            {x.arrived?.includes(p.id) ? (
+              <T kind="small" color={c.soft} style={{ textAlign: 'center' }}>{t(`${p.name} đã điểm danh ở bàn`, `${p.name} checked in at the table`)}</T>
+            ) : (
+              <Btn tone="plain" label={t(`${p.name} không tới`, `${p.name} didn’t come`)} disabled={busy} onPress={() => give('absent')} style={{ minHeight: 44 }} />
+            )}
             <Btn tone="plain" label={t('Có gì không ổn?', 'Something felt off?')} disabled={busy} onPress={() => setOff(true)} style={{ minHeight: 44 }} />
           </View>
           <Sheet open={off} onClose={() => (setOff(false), setWhy(''))}>
@@ -111,7 +115,15 @@ export default function Thanks() {
         <View style={s.done}>
           <Pic art={extra.party} size={120} />
           <T kind="big" style={{ textAlign: 'center' }}>{t('Xong! Hẹn bữa sau', 'All done. Until the next one')}</T>
-          <Btn label={t('Về lại kèo', 'Back to plans')} onPress={close} />
+          {x.album ? (
+            <>
+              <T color={c.soft} style={{ textAlign: 'center' }}>{t('Có ảnh đẹp? Thêm vào album của bàn, chỉ người trong bàn thấy.', 'Got good photos? Add them to the table’s album. Only the table sees them.')}</T>
+              <Btn icon={<ImagesIcon size={20} color={c.white} weight="fill" />} label={t('Mở album của bàn', 'Open the table’s album')} onPress={() => router.replace(`/table/${id}`)} />
+              <Btn tone="plain" label={t('Về lại kèo', 'Back to plans')} onPress={close} />
+            </>
+          ) : (
+            <Btn label={t('Về lại kèo', 'Back to plans')} onPress={close} />
+          )}
           <Confetti play={total.current > 0 ? id : null} />
         </View>
       )}

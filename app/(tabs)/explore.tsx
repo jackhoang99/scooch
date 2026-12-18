@@ -1,17 +1,21 @@
 import { router } from 'expo-router'
 import { useRef, useState } from 'react'
-import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native'
+import { Pressable, RefreshControl, StyleSheet, View } from 'react-native'
+import type { FlatList } from 'react-native'
+import Animated from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { STORY_POST, reactions } from '../../shared/core'
+import { MEAL, STORY_POST, endOf, reactions } from '../../shared/core'
 import type { Dish, Reaction, StoryView } from '../../shared/core'
 import { buzz } from '../../src/AskSheet'
 import { dishArt, extra, mascotArt } from '../../src/art'
 import { CameraIcon } from '../../src/icons'
 import { usePhotoUrls } from '../../src/photos'
 import { useData, useDo, usePull, useStore } from '../../src/store'
+import { Head, useScrolled } from '../../src/Head'
+import { useTop } from '../../src/top'
 import { c, sheet } from '../../src/theme'
 import { Bone } from '../../src/motion'
-import { Brow, Btn, Chip, Chips, Field, Pic, Sheet, Stuck, T } from '../../src/ui'
+import { Btn, Chip, Chips, Field, Pic, Sheet, Stuck, T } from '../../src/ui'
 import { ago, when } from '../../src/when'
 import { reactionEmoji } from '../../src/words'
 import { StoryRow, StoryViewer, groupStories, useSeen } from '../../src/Stories'
@@ -22,6 +26,8 @@ import { useFrame } from '../../src/frame'
 export default function Explore() {
   const { me, t, lang } = useStore()
   const { top } = useSafeAreaInsets()
+  const { y, onScroll } = useScrolled()
+  const list = useTop<FlatList<StoryView>>('explore')
   const { data, problem } = useData('stories', { city: me!.city })
   const urls = usePhotoUrls(data?.map((x) => x.photo) ?? [])
   const [menu, setMenu] = useState<StoryView | null>(null)
@@ -35,13 +41,16 @@ export default function Explore() {
   const { data: tables } = useData('tables', { city: me!.city })
   // Meals you were at that can still get a photo: from the start until a day after, one each.
   const postable = (tables?.mine ?? []).filter(
-    (x) => x.where && Date.now() >= x.at && Date.now() <= x.at + STORY_POST && !data?.some((st) => st.author.id === me!.id && st.table.id === x.id),
+    (x) => x.where && Date.now() >= x.at && Date.now() <= endOf(x) + STORY_POST - MEAL && !data?.some((st) => st.author.id === me!.id && st.table.id === x.id),
   )
   const add = () => (postable.length === 1 ? router.push(`/post/${postable[0].id}`) : setPosting(true))
   return (
     <View style={{ flex: 1 }}>
-      <FlatList
+      <Animated.FlatList
+        ref={list}
         data={data ?? []}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         keyExtractor={(x) => x.id}
         initialNumToRender={2}
         maxToRenderPerBatch={3}
@@ -76,7 +85,7 @@ export default function Explore() {
           </View>
         }
       />
-      <Brow />
+      <Head y={y} title={t('Ăn gì tuần này', 'Eaten this week')} />
       <StoryViewer
         key={watching ?? 'shut'}
         groups={watching === null ? live : groups.map((g) => ({ ...g, stories: g.stories.map((x) => data?.find((y) => y.id === x.id) ?? x) }))}
@@ -161,7 +170,7 @@ function Story({ story: x, url, onMenu }: { story: StoryView; url?: string; onMe
   )
 }
 
-function StoryMenu({ story: x, onClose }: { story: StoryView | null; onClose: () => void }) {
+export function StoryMenu({ story: x, onClose }: { story: StoryView | null; onClose: () => void }) {
   const { t, call, me } = useStore()
   const { go, busy } = useDo()
   const [why, setWhy] = useState('')

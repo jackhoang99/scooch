@@ -498,3 +498,101 @@ test('following a host and editing a table', async () => {
   await ok('khanh', 'report', { id, person: users.gia, why: 'After the meal: made me uncomfortable' })
   assert.deepEqual((await ok('khanh', 'table', { id })).toThank, [])
 })
+
+test('push notifications for asking, saying no, dropping out and after the meal', async () => {
+  for (const n of ['lan', 'minh', 'nga', 'oanh']) {
+    await signUp(n)
+    await ok(n, 'save', who(n[0].toUpperCase() + n.slice(1)))
+    await ok(n, 'push', { token: `ExponentPushToken[${n}0000000000]`, lang: 'en' })
+  }
+  /** The titles of pushes queued for someone since the test started. */
+  const start = (await db.query('select coalesce(max(id), 0) as n from net.http_request_queue')).rows[0].n
+  const sent = async (n: string) =>
+    (await db.query(`select m->>'title' as t from net.http_request_queue q, jsonb_array_elements(convert_from(q.body, 'utf8')::jsonb) m where q.id > $1 and m->>'to' = $2`, [start, `ExponentPushToken[${n}0000000000]`])).rows.map((r) => r.t)
+
+  const { id } = await ok('lan', 'host', plan({ at: Date.now() + 30 * HOUR, seats: 2 }))
+  await ok('minh', 'ask', { id, answer: 'hungry' })
+  await ok('nga', 'ask', { id, answer: 'me too' })
+  await ok('oanh', 'ask', { id, answer: 'me three' })
+  assert.ok((await sent('lan')).includes('Minh asked for a seat at your table'))
+
+  await ok('lan', 'decide', { id, person: users.oanh, yes: false })
+  assert.deepEqual(await sent('oanh'), ['Not this time. Plenty of other tables are open'])
+
+  await ok('lan', 'decide', { id, person: users.minh, yes: true })
+  await ok('minh', 'leave', { id })
+  assert.ok((await sent('lan')).includes('Minh can’t make it anymore'))
+  // Nga takes the stool Minh left, then the meal happens.
+  await ok('lan', 'decide', { id, person: users.nga, yes: true })
+
+  await shift(id, Date.now() - 4 * HOUR)
+  await db.query('select public.remind()')
+  await db.query('select public.remind()')
+  assert.deepEqual((await sent('nga')).filter((t) => t.startsWith('How was')), ['How was it? Hand out stickers and post your photo'])
+})
+
+test('the host ends the meal early', async () => {
+  for (const n of ['tam', 'uyen']) {
+    await signUp(n)
+    await ok(n, 'save', who(n[0].toUpperCase() + n.slice(1)))
+    await ok(n, 'push', { token: `ExponentPushToken[${n}0000000000]`, lang: 'en' })
+  }
+  const start = (await db.query('select coalesce(max(id), 0) as n from net.http_request_queue')).rows[0].n
+  const { id } = await ok('tam', 'host', plan({ at: Date.now() + 10 * HOUR }))
+  await ok('uyen', 'ask', { id, answer: 'hungry' })
+  await ok('tam', 'decide', { id, person: users.uyen, yes: true })
+  await nope('tam', 'end', { id }, 'past')
+  const planned = Date.now() - 30 * 60_000
+  await shift(id, planned)
+  await nope('uyen', 'end', { id }, 'not-yours')
+  await ok('tam', 'end', { id })
+  const t = await ok('uyen', 'table', { id })
+  assert.equal(t.over, true)
+  assert.equal(t.ended, true)
+  assert.ok(Math.abs(t.at - planned) < 1000)
+  assert.ok(Math.abs(t.ends - Date.now()) < 60_000)
+  assert.deepEqual(t.toThank, [users.tam])
+  const pushed = (await db.query(`select m->>'title' as t from net.http_request_queue q, jsonb_array_elements(convert_from(q.body, 'utf8')::jsonb) m where q.id > $1 and m->>'to' = $2`, [start, 'ExponentPushToken[uyen0000000000]'])).rows.map((r: { t: string }) => r.t)
+  assert.ok(pushed.includes('That’s a wrap! Hand out stickers to the table'))
+  await nope('tam', 'end', { id }, 'past')
+})
+
+test('checking in and the table album', async () => {
+  for (const n of ['phuong', 'quan', 'son']) {
+    await signUp(n)
+    await ok(n, 'save', who(n[0].toUpperCase() + n.slice(1)))
+  }
+  const { id } = await ok('phuong', 'host', plan({ at: Date.now() + 10 * HOUR, seats: 3 }))
+  await ok('quan', 'ask', { id, answer: 'hungry' })
+  await ok('phuong', 'decide', { id, person: users.quan, yes: true })
+  await nope('quan', 'here', { id }, 'past')
+  await shift(id, Date.now() + 70 * 60_000)
+  await nope('quan', 'here', { id }, 'past')
+  await shift(id, Date.now() + 50 * 60_000)
+  await ok('quan', 'here', { id })
+  await nope('son', 'here', { id }, 'not-yours')
+  assert.deepEqual((await ok('phuong', 'table', { id })).arrived, [users.quan])
+  assert.deepEqual((await ok('son', 'table', { id })).arrived, [])
+
+  await nope('quan', 'add_photos', { id, photos: [`${users.quan}/a.jpg`] }, 'past')
+  await shift(id, Date.now() - 30 * 60_000)
+  await nope('quan', 'add_photos', { id, photos: [`${users.phuong}/a.jpg`] }, 'bad-input')
+  const { ids } = await ok('quan', 'add_photos', { id, photos: [`${users.quan}/a.jpg`, `${users.quan}/b.jpg`] })
+  await nope('quan', 'add_photos', { id, photos: Array.from({ length: 11 }, (_, i) => `${users.quan}/${i}.jpg`) }, 'too-many')
+  await nope('son', 'add_photos', { id, photos: [`${users.son}/a.jpg`] }, 'not-yours')
+  assert.deepEqual((await ok('phuong', 'table', { id })).album.map((x: { photo: string }) => x.photo), [`${users.quan}/a.jpg`, `${users.quan}/b.jpg`])
+  assert.deepEqual((await ok('son', 'table', { id })).album, [])
+  // People at the table can open the photos; others can't.
+  const see = async (n: string, path: string) =>
+    (await db.query(`select set_config('request.jwt.claims', $1, true), set_config('role', 'authenticated', true); `, [JSON.stringify({ sub: users[n], role: 'authenticated' })]),
+    (await db.query('select public.can_see_photo($1) as ok', [path]).finally(() => db.query('reset role'))).rows[0].ok)
+  assert.equal(await see('phuong', `${users.quan}/a.jpg`), true)
+  assert.equal(await see('son', `${users.quan}/a.jpg`), false)
+  await ok('phuong', 'unphoto', { id, photo: ids[0] })
+  await nope('quan', 'unphoto', { id, photo: ids[0] }, 'gone')
+  assert.equal((await ok('quan', 'table', { id })).album.length, 1)
+
+  await shift(id, Date.now() - 3 * HOUR)
+  await nope('phuong', 'thank', { id, person: users.quan, sticker: 'absent' }, 'bad-input')
+  await ok('phuong', 'thank', { id, person: users.quan, sticker: 'joy' })
+})

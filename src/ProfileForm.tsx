@@ -1,6 +1,6 @@
 import { router } from 'expo-router'
 import { useState } from 'react'
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { colors, diets, dishes, languages, mascots, mbtis, signs } from '../shared/core'
 import type { Gender, Profile } from '../shared/core'
@@ -11,7 +11,7 @@ import { Strength } from './Strength'
 import { useDo, useStore } from './store'
 import { Stool } from './TableArt'
 import { c, sheet } from './theme'
-import { dismissMode, useKeyboardOpen } from './keyboard'
+import { dismissMode, useKeepInView, useKeyboardOpen } from './keyboard'
 import { Btn, Chip, Chips, Field, Pic, Round, Sheet, T } from './ui'
 import { dietName, dishName, drinkName, languageName, pairs, promptGroups, prompts, signName, spiceName, talkName } from './words'
 
@@ -31,6 +31,7 @@ export function ProfileForm({ onBack, onSaved }: { onBack: () => void; onSaved?:
   const { go, busy } = useDo()
   const { top, bottom } = useSafeAreaInsets()
   const typing = useKeyboardOpen()
+  const keep = useKeepInView()
   const [step, setStep] = useState(0)
   const [p, setP] = useState<Draft>(() => (me ? { ...blank, ...me } : blank))
   const [year, setYear] = useState(me ? String(me.birthYear) : '')
@@ -38,6 +39,8 @@ export function ProfileForm({ onBack, onSaved }: { onBack: () => void; onSaved?:
   const [agreed, setAgreed] = useState(false)
   // Which prompt slot the picker is choosing for, if it is open.
   const [picking, setPicking] = useState<number | null>(null)
+  // The slot whose prompt was just chosen: its answer box opens the keyboard straight away.
+  const [fresh, setFresh] = useState<number | null>(null)
   const ok = [
     p.name.trim().length > 0,
     /^\d{4}$/.test(year) && !!p.gender,
@@ -66,8 +69,12 @@ export function ProfileForm({ onBack, onSaved }: { onBack: () => void; onSaved?:
     const list = [...p.prompts]
     if (picking < list.length) list[picking] = { q, a: list[picking].a }
     else list.push({ q, a: '' })
-    set({ prompts: list })
     setPicking(null)
+    // Once the list has slid away, the answer box appears and opens the keyboard: one movement at a time.
+    setTimeout(() => {
+      set({ prompts: list })
+      setFresh(picking)
+    }, 380)
   }
   const pick = (q: number, a: 0 | 1) => {
     const had = p.picks.find((x) => x.q === q)
@@ -75,14 +82,15 @@ export function ProfileForm({ onBack, onSaved }: { onBack: () => void; onSaved?:
   }
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.paper }}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? undefined : 'height'} style={{ flex: 1, backgroundColor: c.paper }}>
       <View style={[s.top, { paddingTop: top + 10 }]}>
         <Round label={t('Quay lại', 'Back')} onPress={() => (step ? setStep(step - 1) : onBack())}><ArrowLeftIcon size={22} color={c.ink} weight="bold" /></Round>
         <View style={s.dots} accessibilityLabel={t(`Bước ${step + 1} trên ${STEPS}`, `Step ${step + 1} of ${STEPS}`)}>
           {Array.from({ length: STEPS }, (_, i) => <View key={i} style={[s.dot, i <= step && { backgroundColor: c.ink }]} />)}
         </View>
       </View>
-      <ScrollView key={step} keyboardShouldPersistTaps="handled" keyboardDismissMode={dismissMode} contentContainerStyle={s.in}>
+      {/* On iPhone the list makes room for the keyboard itself and keeps the box you're typing in above it. */}
+      <ScrollView key={step} {...keep} keyboardShouldPersistTaps="handled" keyboardDismissMode={dismissMode} contentContainerStyle={s.in}>
         {step === 0 && (
           <>
             <T kind="big">{t('Bạn là ai trong bàn?', 'Who are you at the table?')}</T>
@@ -108,7 +116,12 @@ export function ProfileForm({ onBack, onSaved }: { onBack: () => void; onSaved?:
         {step === 1 && (
           <>
             <T kind="big">{t('Đôi dòng cho an toàn', 'A few things for safety')}</T>
-            <Field label={t('Năm sinh', 'Birth year')} value={year} onChangeText={(y) => setYear(y.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={4} note={t(`Dành cho người sinh năm ${oldest} trở về trước. Người khác thấy năm sinh của bạn.`, `For people born in ${oldest} or earlier. Others can see your birth year.`)} />
+            <Field label={t('Năm sinh', 'Birth year')} value={year} onChangeText={(y) => {
+              const d = y.replace(/\D/g, '')
+              setYear(d)
+              // The number pad has no Done key: put it away once the year is complete.
+              if (d.length === 4) Keyboard.dismiss()
+            }} keyboardType="number-pad" maxLength={4} note={t(`Dành cho người sinh năm ${oldest} trở về trước. Người khác thấy năm sinh của bạn.`, `For people born in ${oldest} or earlier. Others can see your birth year.`)} />
             <Group title={t('Giới tính', 'Gender')} note={t('Chỉ dùng cho bàn dành riêng cho nữ, không hiện trên hồ sơ và không đổi được sau này.', 'Only used for women-only tables. It isn’t shown on your profile and can’t be changed later.')}>
               {([['woman', 'Nữ', 'Woman'], ['man', 'Nam', 'Man'], ['other', 'Khác', 'Another']] as const).map(([g, vi, en]) => (
                 <Chip key={g} label={t(vi, en)} on={p.gender === g} onPress={() => !me && set({ gender: g })} style={me && p.gender !== g ? { opacity: 0.4 } : undefined} />
@@ -219,7 +232,7 @@ export function ProfileForm({ onBack, onSaved }: { onBack: () => void; onSaved?:
                     </Pressable>
                     <Round label={t('Bỏ câu này', 'Remove this prompt')} onPress={() => set({ prompts: p.prompts.filter((_, j) => j !== i) })} style={{ width: 36, height: 36, backgroundColor: c.paper }}><XIcon size={16} color={c.ink} weight="bold" /></Round>
                   </View>
-                  <Field label={t('Câu trả lời của bạn', 'Your answer')} value={x.a} onChangeText={(a) => set({ prompts: p.prompts.map((y, j) => (j === i ? { ...y, a } : y)) })} maxLength={120} multiline style={s.answer} note={`${x.a.length}/120`} />
+                  <Field label={t('Câu trả lời của bạn', 'Your answer')} value={x.a} onChangeText={(a) => set({ prompts: p.prompts.map((y, j) => (j === i ? { ...y, a } : y)) })} autoFocus={fresh === i && !x.a} maxLength={120} multiline style={s.answer} note={`${x.a.length}/120`} />
                 </View>
               )
             })}

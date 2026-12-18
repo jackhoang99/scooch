@@ -1,8 +1,12 @@
 import * as Haptics from 'expo-haptics'
 import { play } from './sound'
-import { useImperativeHandle, useLayoutEffect, useMemo, useRef } from 'react'
+import { useEffect, useImperativeHandle, useRef } from 'react'
 import type { ReactNode, Ref } from 'react'
-import { Animated, PanResponder, StyleSheet, View } from 'react-native'
+import { StyleSheet } from 'react-native'
+import { Gesture, GestureDetector } from 'react-native-gesture-handler'
+import Animated, { interpolate, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
+import type { SharedValue } from 'react-native-reanimated'
+import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets'
 import { c, display, sheet } from './theme'
 
 export type DeckHandle = {
@@ -26,101 +30,162 @@ type Props<T> = {
 }
 
 const tick = () => void Haptics.selectionAsync().catch(() => {})
+const thud = (dir: number) => {
+  void Haptics.impactAsync(dir === 1 ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light).catch(() => {})
+  play('swipe')
+}
+const BACK = { damping: 16, stiffness: 180 }
 
-/** One card at a time, swiped right or left, with the next one waiting underneath. */
+/**
+ * One card at a time, swiped right or left, with the next one waiting underneath.
+ * Everything moves on the phone's animation thread, so a busy moment in the app
+ * (a sound starting, the next card being drawn) can't make a swipe stutter. Each
+ * card keeps its own position, so the one underneath steps up without a jump.
+ */
 export function Deck<T>({ items, keyOf, render, onSwipe, width, height, yes, no, ref }: Props<T>) {
-  const pos = useRef(new Animated.ValueXY()).current
-  const busy = useRef(false)
+  // How far the top card has gone, 0 to 1: the card underneath grows into place as it does.
+  const gone = useSharedValue(0)
+  const fling = useRef<((dir: 1 | -1) => void) | null>(null)
   const back = useRef(false)
-  const past = useRef(false)
-  const top = items[0]
-  const topKey = top ? keyOf(top) : ''
+  useImperativeHandle(ref, () => ({ swipe: (dir) => fling.current?.(dir), rewind: () => void (back.current = true) }))
+  const shown = items.slice(0, 2)
+  return (
+    <Animated.View style={{ width, height }}>
+      {shown
+        .map((x, i) => (
+          <Card
+            key={keyOf(x)}
+            top={i === 0}
+            gone={gone}
+            width={width}
+            yes={yes}
+            no={no}
+            fromLeft={i === 0 && back.current ? ((back.current = false), true) : false}
+            onGone={(dir) => onSwipe(x, dir)}
+            flingRef={i === 0 ? fling : undefined}
+          >
+            {render(x)}
+          </Card>
+        ))
+        .reverse()}
+    </Animated.View>
+  )
+}
+
+function Card({ top, gone, width, yes, no, fromLeft, onGone, flingRef, children }: {
+  top: boolean
+  gone: SharedValue<number>
+  width: number
+  yes: string
+  no: string
+  fromLeft: boolean
+  onGone: (dir: 1 | -1) => void
+  flingRef?: React.RefObject<((dir: 1 | -1) => void) | null>
+  children: ReactNode
+}) {
+  const x = useSharedValue(fromLeft ? -width * 1.3 : 0)
+  const y = useSharedValue(fromLeft ? 40 : 0)
+  const busy = useSharedValue(false)
+  const past = useSharedValue(false)
   const far = width * 0.28
+  const latest = useRef(onGone)
+  latest.current = onGone
 
-  // A new card on top starts in the middle, or slides back in after a rewind.
-  useLayoutEffect(() => {
-    busy.current = false
-    if (back.current) {
-      back.current = false
-      pos.setValue({ x: -width * 1.3, y: 40 })
-      Animated.spring(pos, { toValue: { x: 0, y: 0 }, friction: 7, tension: 50, useNativeDriver: false }).start()
-    } else pos.setValue({ x: 0, y: 0 })
-  }, [topKey, pos, width])
+  // Stepping up to the top: this card now drives how far "gone" is, starting from here.
+  useEffect(() => {
+    if (!top) return
+    gone.value = 0
+    if (fromLeft) {
+      x.value = withSpring(0, BACK)
+      y.value = withSpring(0, BACK)
+    }
+  }, [top, fromLeft, gone, x, y])
 
-  const settle = () => Animated.spring(pos, { toValue: { x: 0, y: 0 }, friction: 6, tension: 60, useNativeDriver: false }).start()
-
-  const fly = (dir: 1 | -1, vy = 0) => {
-    if (!top || busy.current) return
-    busy.current = true
-    void Haptics.impactAsync(dir === 1 ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light).catch(() => {})
-    play('swipe')
-    Animated.timing(pos, { toValue: { x: dir * width * 1.5, y: vy * 120 }, duration: 240, useNativeDriver: false }).start(() => {
-      onSwipe(top, dir)
-      // If the parent kept the card, it comes back rather than staying off screen.
-      setTimeout(() => {
-        if (busy.current) {
-          busy.current = false
-          settle()
-        }
-      }, 120)
-    })
+  // The parent normally takes a swiped card away. If it kept it, the card comes back.
+  const done = (dir: 1 | -1) => {
+    latest.current(dir)
+    setTimeout(() => {
+      if (!busy.value) return
+      busy.value = false
+      x.value = withSpring(0, BACK)
+      y.value = withSpring(0, BACK)
+    }, 160)
   }
 
-  useImperativeHandle(ref, () => ({ swipe: fly, rewind: () => void (back.current = true) }))
-  // The drag handlers are made once, so they reach the current card and callbacks through this.
-  const latest = useRef(fly)
-  useLayoutEffect(() => {
-    latest.current = fly
+  const fly = (dir: 1 | -1, vy = 0) => {
+    'worklet'
+    if (busy.value) return
+    busy.value = true
+    scheduleOnRN(thud, dir)
+    y.value = withTiming(vy * 0.12, { duration: 230 })
+    x.value = withTiming(dir * width * 1.5, { duration: 230 }, (ok) => {
+      if (ok) scheduleOnRN(done, dir)
+    })
+  }
+  useEffect(() => {
+    if (!flingRef) return
+    flingRef.current = (dir) => scheduleOnUI(fly, dir, 0)
   })
 
-  const pan = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy) * 1.2,
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderGrant: () => void (past.current = false),
-        onPanResponderMove: (_, g) => {
-          pos.setValue({ x: g.dx, y: g.dy * 0.35 })
-          const over = Math.abs(g.dx) > far
-          if (over !== past.current) {
-            past.current = over
-            tick()
-          }
-        },
-        onPanResponderRelease: (_, g) => {
-          if (Math.abs(g.dx) > far || Math.abs(g.vx) > 0.8) latest.current(g.dx > 0 ? 1 : -1, g.vy)
-          else settle()
-        },
-        onPanResponderTerminate: () => void Animated.spring(pos, { toValue: { x: 0, y: 0 }, friction: 6, tension: 60, useNativeDriver: false }).start(),
-      }),
-    [pos, far],
-  )
+  const pan = Gesture.Pan()
+    .enabled(top)
+    .activeOffsetX([-8, 8])
+    .failOffsetY([-14, 14])
+    .onStart(() => {
+      past.value = false
+    })
+    .onUpdate((g) => {
+      if (busy.value) return
+      x.value = g.translationX
+      y.value = g.translationY * 0.35
+      const over = Math.abs(g.translationX) > far
+      if (over !== past.value) {
+        past.value = over
+        scheduleOnRN(tick)
+      }
+    })
+    .onEnd((g) => {
+      if (busy.value) return
+      if (Math.abs(g.translationX) > far || Math.abs(g.velocityX) > 800) fly(g.translationX > 0 ? 1 : -1, g.velocityY)
+      else {
+        x.value = withSpring(0, BACK)
+        y.value = withSpring(0, BACK)
+      }
+    })
 
-  const rotate = pos.x.interpolate({ inputRange: [-width, 0, width], outputRange: ['-11deg', '0deg', '11deg'] })
-  const yesOn = pos.x.interpolate({ inputRange: [16, far], outputRange: [0, 1], extrapolate: 'clamp' })
-  const noOn = pos.x.interpolate({ inputRange: [-far, -16], outputRange: [1, 0], extrapolate: 'clamp' })
-  const rise = pos.x.interpolate({ inputRange: [-width, 0, width], outputRange: [1, 0.93, 1], extrapolate: 'clamp' })
-  const lift = pos.x.interpolate({ inputRange: [-width, 0, width], outputRange: [0, 18, 0], extrapolate: 'clamp' })
+  useAnimatedReaction(
+    () => x.value,
+    (v) => {
+      if (top) gone.value = Math.min(1, Math.abs(v) / width)
+    },
+  )
+  const look = useAnimatedStyle(() => {
+    if (top) {
+      // Every property the card underneath sets is set here too, or it would keep the old value after stepping up.
+      return { opacity: 1, transform: [{ translateX: x.value }, { translateY: y.value }, { rotate: `${interpolate(x.value, [-width, 0, width], [-11, 0, 11])}deg` }, { scale: 1 }] }
+    }
+    // Underneath: smaller and lower, growing into place as the top card leaves.
+    return { opacity: interpolate(gone.value, [0, 1], [0.96, 1], 'clamp'), transform: [{ translateX: 0 }, { translateY: interpolate(gone.value, [0, 1], [18, 0], 'clamp') }, { rotate: '0deg' }, { scale: interpolate(gone.value, [0, 1], [0.93, 1], 'clamp') }] }
+  })
+  const yesOn = useAnimatedStyle(() => ({ opacity: interpolate(x.value, [16, far], [0, 1], 'clamp') }))
+  const noOn = useAnimatedStyle(() => ({ opacity: interpolate(x.value, [-far, -16], [1, 0], 'clamp') }))
 
   return (
-    <View style={{ width, height }}>
-      {items[1] && (
-        <Animated.View key={keyOf(items[1])} pointerEvents="none" style={[s.card, { opacity: 0.96, transform: [{ translateY: lift }, { scale: rise }] }]}>
-          {render(items[1])}
-        </Animated.View>
-      )}
-      {top && (
-        <Animated.View key={topKey} {...pan.panHandlers} style={[s.card, s.lifted, { transform: [{ translateX: pos.x }, { translateY: pos.y }, { rotate }] }]}>
-          {render(top)}
-          <Animated.View pointerEvents="none" style={[s.stamp, s.yes, { opacity: yesOn }]}>
-            <Animated.Text style={[s.word, { color: '#0E8A57' }]}>{yes}</Animated.Text>
-          </Animated.View>
-          <Animated.View pointerEvents="none" style={[s.stamp, s.no, { opacity: noOn }]}>
-            <Animated.Text style={[s.word, { color: '#D42A1A' }]}>{no}</Animated.Text>
-          </Animated.View>
-        </Animated.View>
-      )}
-    </View>
+    <GestureDetector gesture={pan}>
+      <Animated.View pointerEvents={top ? 'auto' : 'none'} style={[s.card, top && s.lifted, look]}>
+        {children}
+        {top && (
+          <>
+            <Animated.View pointerEvents="none" style={[s.stamp, s.yes, yesOn]}>
+              <Animated.Text style={[s.word, { color: '#0E8A57' }]}>{yes}</Animated.Text>
+            </Animated.View>
+            <Animated.View pointerEvents="none" style={[s.stamp, s.no, noOn]}>
+              <Animated.Text style={[s.word, { color: '#D42A1A' }]}>{no}</Animated.Text>
+            </Animated.View>
+          </>
+        )}
+      </Animated.View>
+    </GestureDetector>
   )
 }
 

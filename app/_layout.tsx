@@ -18,6 +18,9 @@ import { Stage } from '../src/stage'
 import { Stuck, Trouble } from '../src/ui'
 import { YoureIn } from '../src/YoureIn'
 import { takeWelcome } from '../src/welcome'
+import { Alerts } from '../src/Alerts'
+import { useMealCountdown } from '../src/live'
+import { GestureHandlerRootView } from 'react-native-gesture-handler'
 
 void SplashScreen.preventAutoHideAsync()
 
@@ -26,6 +29,8 @@ export default function Layout() {
   const ready = useCallback(() => void SplashScreen.hideAsync(), [])
   if (!loaded && !failed) return null
   return (
+    // Lets the table cards be swiped on the animation thread.
+    <GestureHandlerRootView style={{ flex: 1 }}>
     <SafeAreaProvider>
       <SchemeProvider>
       <Bar />
@@ -47,6 +52,7 @@ export default function Layout() {
       </StoreProvider>
       </SchemeProvider>
     </SafeAreaProvider>
+    </GestureHandlerRootView>
   )
 }
 
@@ -60,6 +66,7 @@ function Screens() {
   const { me, lost } = useStore()
   const { scheme } = useScheme()
   usePush()
+  useMealCountdown()
   // Right after someone signs up, once: what notifications and the rest are for, then the phone's own questions.
   const id = me?.id
   useEffect(() => {
@@ -90,6 +97,7 @@ function Screens() {
     </Stack>
     {me && <PushAsk />}
     {me && <YoureIn />}
+    {me && <Alerts />}
     </>
   )
 }

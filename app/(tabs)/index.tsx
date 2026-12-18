@@ -2,7 +2,7 @@ import { router } from 'expo-router'
 import { useDeferredValue, useEffect, useRef, useState } from 'react'
 import { FlatList, Keyboard, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import type { Me, TableView } from '../../shared/core'
+import type { Me, StoryView, TableView } from '../../shared/core'
 import { areaMiddle, cityMiddle, cities } from '../../shared/places'
 import { AskSheet } from '../../src/AskSheet'
 import { extra, mascotArt } from '../../src/art'
@@ -13,10 +13,14 @@ import { ArrowCounterClockwiseIcon, CardsIcon, CaretDownIcon, MagnifyingGlassIco
 import { Map } from '../../src/Map'
 import { Appear, Bone, Pulse, Rise } from '../../src/motion'
 import { useData, usePull, useStore } from '../../src/store'
+import { useLive } from '../../src/liveMode'
+import { LiveTable } from '../../src/LiveTable'
+import { StoryMenu } from './explore'
 import { TableArt } from '../../src/TableArt'
 import { Save } from '../../src/Save'
 import { useSaved } from '../../src/saved'
 import { byArea, matches } from '../../src/search'
+import { useTop } from '../../src/top'
 import { c, sheet, body } from '../../src/theme'
 import { Btn, Chip, Chips, Glass, Input, Pic, Round, Sheet, Stuck, T } from '../../src/ui'
 import { gen, money, when } from '../../src/when'
@@ -42,8 +46,24 @@ const filters = {
   english: ['Nói tiếng Anh', 'English OK', (x: TableView) => x.lang !== 'vi'],
 } as const
 type Filter = keyof typeof filters
+/** "Today" and "This weekend" replace each other rather than stacking, which on a weekday would match nothing. */
+const apart = { today: 'weekend', weekend: 'today' } as const
 
-export default function Discover() {
+/** Home: the live table while you're at a meal, otherwise every table to scooch into. */
+export default function Home() {
+  const { table, focused } = useLive()
+  const [menu, setMenu] = useState<StoryView | null>(null)
+  if (focused && table)
+    return (
+      <>
+        <LiveTable table={table} onMenu={setMenu} />
+        <StoryMenu story={menu} onClose={() => setMenu(null)} />
+      </>
+    )
+  return <Discover />
+}
+
+function Discover() {
   const { me, t, lang, say } = useStore()
   const { top } = useSafeAreaInsets()
   const { width } = useFrame()
@@ -60,6 +80,7 @@ export default function Discover() {
   const [mode, setMode] = useState<'cards' | 'list' | 'map'>('cards')
   const mapped = mode === 'map'
   const { pulling, pull } = usePull()
+  const list = useTop<FlatList<TableView>>('index')
   // Tables swiped past this visit, newest last, so the last one can come back.
   const [seen, setSeen] = useState<string[]>([])
   const deck = useRef<DeckHandle>(null)
@@ -116,7 +137,7 @@ export default function Discover() {
             <View style={s.live}>
               <Pulse color="#17A86B" />
               <T kind="small" color={c.soft} numberOfLines={1} accessibilityLabel={t(`Hôm nay có ${data.tonight.tables} bàn, ${data.tonight.people} người`, `Today: ${plural(data.tonight.tables, 'table')}, ${plural(data.tonight.people, 'person', 'people')}`)}>
-                {t(`${data.tonight.tables} bàn · ${data.tonight.people} người`, `${plural(data.tonight.tables, 'table')} · ${plural(data.tonight.people, 'person', 'people')}`)}
+                {t(`Hôm nay có ${data.tonight.tables} bàn`, `${plural(data.tonight.tables, 'table')} today`)}
               </T>
             </View>
           )}
@@ -146,7 +167,7 @@ export default function Discover() {
             style={s.findInput}
           />
           {query !== '' && (
-            <Pressable onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel={t('Xoá chữ', 'Clear search')} hitSlop={8}>
+            <Pressable onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel={t('Xoá chữ', 'Clear search')} hitSlop={14}>
               <XIcon size={18} color={c.soft} weight="bold" />
             </Pressable>
           )}
@@ -157,7 +178,7 @@ export default function Discover() {
         {(savedOnly || data?.open.some((x) => isSaved(x.id))) && <Chip label={t('Đã lưu', 'Saved')} on={savedOnly} onPress={() => setSavedOnly(!savedOnly)} />}
         {(Object.keys(filters) as Filter[])
           .filter((f) => (f !== 'women' || me!.gender === 'woman') && (f !== 'following' || me!.following.length > 0 || me!.friends.length > 0) && (f !== 'likes' || me!.foods.length > 0))
-          .map((f) => <Chip key={f} label={t(filters[f][0], filters[f][1])} on={on.includes(f)} onPress={() => setOn(on.includes(f) ? on.filter((x) => x !== f) : [...on, f])} />)}
+          .map((f) => <Chip key={f} label={t(filters[f][0], filters[f][1])} on={on.includes(f)} onPress={() => setOn(on.includes(f) ? on.filter((x) => x !== f) : [...on.filter((x) => !(f in apart && x === apart[f as keyof typeof apart])), f])} />)}
       </ScrollView>
       <View style={{ flex: 1 }} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
         {!data && problem && <Stuck problem={problem} />}
@@ -192,6 +213,7 @@ export default function Discover() {
         )}
         {height > 0 && shown && data?.cityOpen && mode === 'list' && (
           <FlatList
+            ref={list}
             data={shown}
             keyExtractor={(x) => x.id}
             keyboardShouldPersistTaps="handled"

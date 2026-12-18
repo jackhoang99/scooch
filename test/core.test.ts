@@ -433,3 +433,68 @@ test('reporting someone after the meal takes them off your stickers', () => {
   assert.deepEqual(binh('table', { id }).toThank, ['an'])
   assert.deepEqual(chi('table', { id }).toThank, ['an'])
 })
+
+test('checking in at the table, and nobody who checked in counts as a no-show', () => {
+  const { id } = an('host', plan())
+  sit(id, an, binh, 'binh')
+  sit(id, an, chi, 'chi')
+  nope(() => binh('here', { id }), 'past')
+  nope(() => dung('here', { id }), 'not-yours')
+  // From an hour before: early birds can check in once it's "almost time".
+  clock = now + 3 * HOUR - 70 * 60_000
+  nope(() => binh('here', { id }), 'past')
+  clock = now + 3 * HOUR - 50 * 60_000
+  binh('here', { id })
+  nope(() => binh('here', { id, person: 'chi' }), 'not-yours')
+  // Chi's phone died: the host checks her in.
+  an('here', { id, person: 'chi' })
+  assert.deepEqual(an('table', { id }).arrived!.sort(), ['binh', 'chi'])
+  assert.ok(binh('table', { id }).confirmed.includes('binh'))
+  assert.deepEqual(dung('table', { id }).arrived!, [])
+  clock = now + 3 * HOUR + MEAL + 1
+  nope(() => an('here', { id }), 'past')
+  nope(() => an('thank', { id, person: 'binh', sticker: 'absent' }), 'bad-input')
+  an('thank', { id, person: 'binh', sticker: 'joy' })
+})
+
+test('the table album: only people at the table, up to twelve each, and taking photos out', () => {
+  const { id } = an('host', plan())
+  sit(id, an, binh, 'binh')
+  nope(() => binh('addPhotos', { id, photos: ['binh/a.jpg'] }), 'past')
+  clock = now + 3 * HOUR + 10 * 60_000
+  const { ids } = binh('addPhotos', { id, photos: ['binh/a.jpg', 'binh/b.jpg'] })
+  nope(() => chi('addPhotos', { id, photos: ['chi/a.jpg'] }), 'not-yours')
+  nope(() => binh('addPhotos', { id, photos: Array.from({ length: 11 }, (_, i) => `binh/${i}.jpg`) }), 'too-many')
+  assert.deepEqual(an('table', { id }).album!.map((x) => x.photo), ['binh/a.jpg', 'binh/b.jpg'])
+  assert.deepEqual(chi('table', { id }).album!, [])
+  an('addPhotos', { id, photos: ['an/x.jpg'] })
+  nope(() => binh('unphoto', { id, photo: an('table', { id }).album![2].id }), 'not-yours')
+  an('unphoto', { id, photo: ids[0] })
+  binh('unphoto', { id, photo: ids[1] })
+  assert.deepEqual(binh('table', { id }).album!.map((x) => x.photo), ['an/x.jpg'])
+  // The album stays, but stops taking photos a week after the meal.
+  clock = now + 3 * HOUR + MEAL + 8 * 24 * HOUR
+  nope(() => binh('addPhotos', { id, photos: ['binh/c.jpg'] }), 'past')
+  assert.equal(binh('table', { id }).album!.length, 1)
+})
+
+test('the host can end the meal early, and everything after the meal starts then', () => {
+  const { id } = an('host', plan())
+  sit(id, an, binh, 'binh')
+  const planned = an('table', { id }).at
+  nope(() => an('end', { id }), 'past')
+  clock = planned + 30 * 60_000
+  nope(() => binh('end', { id }), 'not-yours')
+  assert.deepEqual(binh('table', { id }).toThank, [])
+  an('end', { id })
+  const after = binh('table', { id })
+  assert.equal(after.over, true)
+  assert.equal(after.ended, true)
+  // People still see when it was planned for; it ends now.
+  assert.equal(after.at, planned)
+  assert.equal(after.ends, clock)
+  assert.deepEqual(after.toThank, ['an'])
+  binh('thank', { id, person: 'an', sticker: 'joy' })
+  nope(() => an('end', { id }), 'past')
+  nope(() => binh('here', { id }), 'past')
+})

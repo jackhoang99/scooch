@@ -1,6 +1,7 @@
 import { router } from 'expo-router'
 import { useMemo, useState } from 'react'
-import { Pressable, ScrollView, Share, StyleSheet, View } from 'react-native'
+import { Pressable, Share, StyleSheet, View } from 'react-native'
+import Animated from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { areaMiddle, areas, cityMiddle } from '../shared/places'
 import { dishArt } from '../src/art'
@@ -10,8 +11,9 @@ import { ArrowLeftIcon } from '../src/icons'
 import { Map } from '../src/Map'
 import { Passport } from '../src/Passport'
 import { useStore } from '../src/store'
+import { Head, useScrolled } from '../src/Head'
 import { c, sheet } from '../src/theme'
-import { Brow, Btn, Pic, Round, Sheet, T } from '../src/ui'
+import { Btn, Pic, Round, Sheet, T } from '../src/ui'
 import { day } from '../src/when'
 import { dishName, plural } from '../src/words'
 
@@ -22,6 +24,7 @@ const medal = (level: number) => [c.line, c.stool.yellow, c.stool.blue, c.stool.
 export default function Journey() {
   const { me, t, lang } = useStore()
   const { top, bottom } = useSafeAreaInsets()
+  const { y, onScroll } = useScrolled()
   const [open, setOpen] = useState<Badge | null>(null)
   const all = useMemo(
     () => (me ? badges({ city: me.city, passport: me.passport, stickers: me.stickers, friends: me.friends.length, absent: me.absent, lateCancels: me.lateCancels }) : []),
@@ -48,7 +51,7 @@ export default function Journey() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.paper }}>
-      <ScrollView contentContainerStyle={{ paddingTop: top + 10, paddingHorizontal: 18, paddingBottom: bottom + 30, gap: 18 }}>
+      <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={{ paddingTop: top + 10, paddingHorizontal: 18, paddingBottom: bottom + 30, gap: 18 }}>
         <Round label={t('Quay lại', 'Back')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/you'))}><ArrowLeftIcon size={22} color={c.ink} weight="bold" /></Round>
         <T kind="big" accessibilityRole="header">{t('Hành trình của bạn', 'Your journey')}</T>
 
@@ -137,8 +140,8 @@ export default function Journey() {
 
         <Passport passport={me.passport} />
         {h.length > 0 && <Btn label={t('Khoe hành trình', 'Share my journey')} onPress={share} />}
-      </ScrollView>
-      <Brow />
+      </Animated.ScrollView>
+      <Head y={y} title={t('Hành trình của bạn', 'Your journey')} from={110} />
 
       <Sheet open={!!open} onClose={() => setOpen(null)}>
         {open && (open.secret && open.level === 0 ? (

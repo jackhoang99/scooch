@@ -1,4 +1,4 @@
-import { Children, useContext, useEffect, useMemo, useRef } from 'react'
+import { Children, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Platform, Pressable, Animated as RNAnimated, Easing as RNEasing, StyleSheet, View } from 'react-native'
 import type { PressableProps, StyleProp, ViewStyle } from 'react-native'
@@ -218,4 +218,30 @@ export function Loading({ top = 0, tint }: { top?: number; tint?: string }) {
       <Bone style={{ height: 92 }} />
     </View>
   )
+}
+
+/** A background that blends into a new colour instead of jumping, as when the dish changes. Put it first inside a screen. */
+export function Tint({ color }: { color: string }) {
+  const still = useReducedMotion()
+  const look = useAnimatedStyle(() => ({ backgroundColor: still ? color : withTiming(color, { duration: 380, easing: Easing.out(Easing.cubic) }) }))
+  return <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, look]} />
+}
+
+/** A number that counts up to its value the first time it shows, like the totals on a fitness app. Straight to the value when the phone asks for less motion. */
+export function useCount(to: number, ms = 700) {
+  const still = useReducedMotion()
+  const [n, setN] = useState(still ? to : 0)
+  useEffect(() => {
+    if (still || to <= 0) return setN(to)
+    let frame = 0
+    const start = Date.now()
+    const tick = () => {
+      const p = Math.min(1, (Date.now() - start) / ms)
+      setN(Math.round(to * (1 - Math.pow(1 - p, 3))))
+      if (p < 1) frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [to, ms, still])
+  return n
 }

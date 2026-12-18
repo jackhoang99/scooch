@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native'
+import { View } from 'react-native'
 import type { Dish } from '../shared/core'
 import { areaMiddle, metres } from '../shared/places'
 import type { City } from '../shared/places'
@@ -7,16 +7,13 @@ import { searchPlaces } from './google'
 import type { Found } from './google'
 import { howFar } from './here'
 import { Map } from './Map'
+import { PlacePhoto, PlaceSheet, stars } from './PlaceSheet'
 import { troubleOf, useStore } from './store'
 import { c, sheet } from './theme'
 import { Btn, Field, T } from './ui'
 import { dishName } from './words'
 
-/** "★ 4.6 (1.203) · ₫₫" */
-export const stars = (rating: number | null, count: number, price: number | null, lang: 'vi' | 'en') =>
-  [rating !== null ? `★ ${rating.toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} (${count.toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-GB')})` : null, price ? '₫'.repeat(price) : null]
-    .filter(Boolean)
-    .join(' · ')
+export { stars } from './PlaceSheet'
 
 type Props = {
   city: City
@@ -40,6 +37,8 @@ export function PlacePicker({ city, area, dish, picked, onPick, place, setPlace,
   const [byHand, setByHand] = useState(!picked && place !== '')
   // Google didn't answer. The table can still go ahead with a typed address.
   const [down, setDown] = useState(false)
+  // Results open in a sheet over the form, like a maps app.
+  const [showing, setShowing] = useState(false)
 
   // A fresh search to suggest whenever the dish or the neighbourhood changes.
   useEffect(() => {
@@ -51,11 +50,15 @@ export function PlacePicker({ city, area, dish, picked, onPick, place, setPlace,
     if (query.trim().length < 2 || busy) return
     setBusy(true)
     setDown(false)
+    setFound(null)
+    setShowing(true)
     try {
       setFound(await searchPlaces(query.trim(), city, lang))
     } catch (e) {
+      setShowing(false)
       const p = troubleOf(e)
-      if (p === 'offline') setDown(true)
+      // Let the sheet slide away before the message shows under the search.
+      if (p === 'offline') setTimeout(() => setDown(true), 350)
       else say(p)
     } finally {
       setBusy(false)
@@ -72,9 +75,14 @@ export function PlacePicker({ city, area, dish, picked, onPick, place, setPlace,
   if (picked)
     return (
       <View style={s.box}>
-        <T kind="bold">{picked.name}</T>
-        <T color={c.soft}>{picked.address}</T>
-        <T kind="small">{stars(picked.rating, picked.count, picked.price, lang)}{t(' trên Google Maps', ' on Google Maps')}</T>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <PlacePhoto name={picked.photo} width={64} height={64} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <T kind="bold">{picked.name}</T>
+            <T color={c.soft}>{picked.address}</T>
+            <T kind="small">{stars(picked.rating, picked.count, picked.price, lang)}{t(' trên Google Maps', ' on Google Maps')}</T>
+          </View>
+        </View>
         <Map height={150} center={picked} pins={[{ id: picked.placeId, lat: picked.lat, lng: picked.lng, label: picked.name }]} label={t(`Bản đồ: ${picked.name}`, `Map: ${picked.name}`)} />
         {middle && metres(middle, picked) > 2500 && (
           <T kind="small" color={c.danger}>{t(`Quán này cách khu ${area} ${howFar(metres(middle, picked), true)}. Chọn đúng khu để khách tìm cho dễ nhé.`, `This place is ${howFar(metres(middle, picked), true)} from ${area}. Pick the right district so guests can find it.`)}</T>
@@ -104,19 +112,9 @@ export function PlacePicker({ city, area, dish, picked, onPick, place, setPlace,
         note={area ? undefined : t('Chọn khu trước nhé.', 'Pick a district first.')}
       />
       <Btn label={t('Tìm', 'Search')} disabled={!area || query.trim().length < 2 || busy} onPress={search} />
-      {busy && <ActivityIndicator color={c.ink} />}
       {down && <T kind="bold" accessibilityLiveRegion="polite">{t('Google Maps chưa trả lời. Thử lại, hoặc tự nhập tên quán và địa chỉ bên dưới.', 'Google Maps isn’t answering. Try again, or type the name and address in below.')}</T>}
-      {found && found.length === 0 && <T color={c.soft}>{t('Không thấy quán nào. Thử tên khác, hoặc tự nhập.', 'Nothing found. Try another name, or type it in.')}</T>}
-      {found?.map((f) => (
-        <Pressable key={f.placeId} onPress={() => pick(f)} accessibilityRole="button" style={({ pressed }) => [s.row, pressed && { opacity: 0.7 }]}>
-          <View style={{ flex: 1, gap: 2 }}>
-            <T kind="bold">{f.name}</T>
-            <T kind="small" color={c.soft} numberOfLines={1}>{f.address}</T>
-            <T kind="small">{[stars(f.rating, f.count, f.price, lang), middle ? t(`cách ${area} ${howFar(metres(middle, f), true)}`, `${howFar(metres(middle, f), true)} from ${area}`) : null].filter(Boolean).join(' · ')}</T>
-          </View>
-        </Pressable>
-      ))}
-      {found && found.length > 0 && <T kind="small" color={c.soft}>{t('Kết quả và đánh giá từ Google Maps', 'Results and ratings from Google Maps')}</T>}
+      {found && found.length > 0 && !showing && <Btn tone="plain" label={t(`Xem lại ${found.length} quán tìm được`, `See the ${found.length} places found again`)} onPress={() => setShowing(true)} />}
+      <PlaceSheet open={showing} onClose={() => setShowing(false)} query={query.trim()} area={area} found={found} onPick={pick} />
       <Btn tone={down ? 'white' : 'plain'} label={t('Không thấy quán? Tự nhập', 'Not there? Type it in')} onPress={() => setByHand(true)} />
       <T kind="small" color={c.soft}>{t('Chỉ người bạn cho ngồi mới thấy tên quán và địa chỉ. Người khác chỉ thấy khu và số sao.', 'Only people you let in see the name and address. Others see only the district and the stars.')}</T>
     </View>
@@ -125,6 +123,5 @@ export function PlacePicker({ city, area, dish, picked, onPick, place, setPlace,
 
 const s = sheet(() => ({
   box: { backgroundColor: c.white, borderRadius: 22, padding: 16, gap: 8 },
-  row: { backgroundColor: c.white, borderRadius: 18, padding: 14, flexDirection: 'row', borderWidth: 2, borderColor: c.line },
   edge: { borderWidth: 2, borderColor: c.ink },
 }))
