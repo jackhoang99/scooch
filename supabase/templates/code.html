@@ -1,9 +1,13 @@
 <!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><title>Scooch</title></head>
-<!-- The sign-in code Supabase Auth sends. Plain on purpose, like a note from a person: no pictures, colours,
-     links or web addresses, so Gmail has no reason to call it a promotion. The design is for the welcome email. -->
-<body style="font-family:Arial,sans-serif;font-size:16px;line-height:24px">
-<p>Mã đăng nhập Scooch của bạn là / Your Scooch sign-in code is:</p>
-<p style="font-size:28px;line-height:36px"><b>{{ .Token }}</b></p>
-<p>Mã hết hạn sau 1 giờ. Không phải bạn? Cứ bỏ qua thư này.<br>It expires in 1 hour. If this wasn’t you, ignore this email.</p>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Scooch</title></head>
+<!-- The sign-in code Supabase Auth sends. A light touch of Scooch made only of text and one yellow box: no
+     pictures, links, buttons or banners, which is what got the designed version filed under Promotions.
+     Twin of codeEmail in supabase/functions/email/mail.ts. Supabase keeps the old one for up to 10 minutes after a push. -->
+<body style="margin:0;padding:24px 16px;font-family:Arial,sans-serif;font-size:16px;line-height:24px;color:#101A3A">
+<div style="max-width:440px">
+<p style="margin:0 0 20px;font-size:22px;line-height:28px"><b>🐸 scooch</b></p>
+<p style="margin:0 0 12px">Mã đăng nhập của bạn / Your sign-in code:</p>
+<p style="margin:0 0 16px"><span style="display:inline-block;background:#FFC928;border-radius:14px;padding:12px 22px;font-size:30px;line-height:38px;letter-spacing:4px"><b>{{ .Token }}</b></span></p>
+<p style="margin:0;font-size:14px;line-height:21px;color:#51597A">Mã hết hạn sau 1 giờ. Không phải bạn? Cứ bỏ qua thư này.<br>It expires in 1 hour. If this wasn’t you, ignore this email.</p>
+</div>
 </body></html>
