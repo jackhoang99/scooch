@@ -24,7 +24,7 @@ export { NavigationArrowIcon } from 'phosphor-react-native/src/icons/NavigationA
 export { TrophyIcon } from 'phosphor-react-native/src/icons/Trophy'
 export { FireIcon } from 'phosphor-react-native/src/icons/Fire'
 export { StarIcon } from 'phosphor-react-native/src/icons/Star'
-export { ArrowCounterClockwiseIcon } from 'phosphor-react-native/src/icons/ArrowCounterClockwise'
+export { ArrowUUpLeftIcon } from 'phosphor-react-native/src/icons/ArrowUUpLeft'
 export { BriefcaseIcon } from 'phosphor-react-native/src/icons/Briefcase'
 export { ChatsCircleIcon } from 'phosphor-react-native/src/icons/ChatsCircle'
 export { InfoIcon } from 'phosphor-react-native/src/icons/Info'

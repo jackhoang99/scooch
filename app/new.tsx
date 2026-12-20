@@ -1,8 +1,8 @@
 import { router } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { dishes, lengths, pays, tableLangs, vibes } from '../shared/core'
+import { dishes, pays, tableLangs, vibes } from '../shared/core'
 import type { Dish, Pay, TableLang, Vibe } from '../shared/core'
 import { areas, cities } from '../shared/places'
 import { buzz } from '../src/AskSheet'
@@ -20,14 +20,14 @@ import { TableArt } from '../src/TableArt'
 import { Tint } from '../src/motion'
 import { c, sheet } from '../src/theme'
 import { Btn, Chip, Chips, Field, Pic, Round, T } from '../src/ui'
-import { clockTime, day, long, money } from '../src/when'
+import { money } from '../src/when'
+import { WhenPicker, anyFree, atHour, isFree } from '../src/WhenPicker'
 import { dishName, forName, forNote, payName, payNote, tableLangName, vibeName, vibeNote } from '../src/words'
 import { forLook, vibeLook } from '../src/vibes'
 import type { Two } from '../src/words'
 import { useFrame } from '../src/frame'
 
 const DAY = 86400_000
-const hours = [7, 8, 9, 10, 11, 11.5, 12, 12.5, 13, 14, 15, 16, 17, 18, 18.5, 19, 19.5, 20, 20.5, 21, 21.5, 22, 22.5, 23, 23.5]
 const topics: Two[] = [
   ['Ăn trưa, không nói chuyện công việc', 'Lunch, no work talk'], ['Mới chuyển tới thành phố này', 'New in town'], ['Kể chuyện đi làm đầu tiên', 'First job stories'], ['Phim đang chiếu và popcorn', 'Films and popcorn'],
 ]
@@ -43,7 +43,7 @@ export default function New() {
 
 /** Hosting builds a real table as you go: dish, then place, then stools. */
 function Form({ onRestart }: { onRestart: () => void }) {
-  const { t, lang, me, call } = useStore()
+  const { t, me, call } = useStore()
   const { go, busy } = useDo()
   const { top, bottom } = useSafeAreaInsets()
   const typing = useKeyboardOpen()
@@ -59,7 +59,7 @@ function Form({ onRestart }: { onRestart: () => void }) {
   const [place, setPlace] = useState(old?.place ?? '')
   const [address, setAddress] = useState(old?.address ?? '')
   const [google, setGoogle] = useState<Found | null>(null)
-  const [date, setDate] = useState(old?.date ?? days[0])
+  const [date, setDate] = useState(old?.date ?? days.find(anyFree) ?? days[0])
   const [hour, setHour] = useState<number | null>(old?.hour ?? null)
   const [mins, setMins] = useState(old?.mins ?? 120)
   const [title, setTitle] = useState(old?.title ?? '')
@@ -82,19 +82,11 @@ function Form({ onRestart }: { onRestart: () => void }) {
   }, [draft, me!.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const { data: here } = useData('tables', { city })
   const closed = here?.cityOpen === false
-  // Scooch nights: Wednesday and Saturday dinners, Sunday lunch. Everyone looks there first.
-  const nights = days.flatMap((d) => {
-    const w = new Date(d).getDay()
-    const h = w === 3 || w === 6 ? 19 : w === 0 ? 11.5 : null
-    return h !== null && new Date(d).setHours(Math.floor(h), (h % 1) * 60) > Date.now() + 20 * 60_000 ? [[d, h] as const] : []
-  })
-
-  const at = hour === null ? 0 : new Date(date).setHours(Math.floor(hour), (hour % 1) * 60)
-  const free = (h: number) => new Date(date).setHours(Math.floor(h), (h % 1) * 60) > Date.now() + 20 * 60_000
+  const at = hour === null ? 0 : atHour(date, hour)
   const thousand = Number(amount)
   const ok = [
     true,
-    !closed && hour !== null && free(hour) && !!area && place.trim().length >= 2 && address.trim().length >= 5,
+    !closed && hour !== null && isFree(date, hour) && !!area && place.trim().length >= 2 && address.trim().length >= 5,
     title.trim().length >= 3,
     question.trim().length >= 3 && (pay === 'treat' || (thousand >= 10 && thousand <= 5000)),
   ][step]
@@ -151,28 +143,7 @@ function Form({ onRestart }: { onRestart: () => void }) {
 
         {step === 1 && (
           <>
-            {nights.length > 0 && (
-              <View style={{ gap: 8 }}>
-                <T kind="bold">{t('Đêm Scooch: nhiều người tìm bàn nhất', 'Scooch nights: when most people look')}</T>
-                <Chips>
-                  {nights.map(([d, h]) => (
-                    <Chip key={d} label={`${day(d, lang)} ${clockTime(new Date(d).setHours(Math.floor(h), (h % 1) * 60))}`} on={d === date && h === hour} onPress={() => (setDate(d), setHour(h))} />
-                  ))}
-                </Chips>
-              </View>
-            )}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.bleed} contentContainerStyle={s.strip}>
-              {days.map((d) => <Chip key={d} label={day(d, lang)} on={d === date} onPress={() => setDate(d)} />)}
-            </ScrollView>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.bleed} contentContainerStyle={s.strip}>
-              {hours.filter(free).map((h) => <Chip key={h} label={clockTime(new Date(date).setHours(Math.floor(h), (h % 1) * 60))} on={h === hour} onPress={() => setHour(h)} />)}
-              {!hours.some(free) && <T>{t('Hôm nay trễ rồi, chọn ngày khác nhé.', 'Too late for today. Pick another day.')}</T>}
-            </ScrollView>
-            <View style={{ gap: 8 }}>
-              <T kind="bold">{t('Ăn trong bao lâu?', 'How long will it be?')}</T>
-              <Chips>{lengths.map((m) => <Chip key={m} label={long(m * 60_000, lang)} on={m === mins} onPress={() => setMins(m)} />)}</Chips>
-              {hour !== null && <T kind="small" color={c.soft}>{t(`${clockTime(at)} tới khoảng ${clockTime(at + mins * 60_000)}. Xong sớm thì bạn kết thúc bữa ăn lúc nào cũng được.`, `${clockTime(at)} to about ${clockTime(at + mins * 60_000)}. You can end it sooner once it has started.`)}</T>}
-            </View>
+            <WhenPicker days={days} date={date} setDate={setDate} hour={hour} setHour={setHour} mins={mins} setMins={setMins} />
             <Chips>{cities.map((c) => <Chip key={c} label={c} on={c === city} onPress={() => (setCity(c), setArea(''), setGoogle(null))} />)}</Chips>
             {closed ? (
               <T kind="bold">{t(`Scooch chưa mở ở ${city}. Đã có ${here?.waiting ?? 0} người chờ, sắp rồi!`, `Scooch isn’t open in ${city} yet. ${here?.waiting ?? 0} people are waiting, soon!`)}</T>
@@ -240,8 +211,6 @@ const s = sheet(() => ({
   in: { padding: 20, gap: 20 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
   dish: { width: 80, minHeight: 92, borderRadius: 20, backgroundColor: c.white, alignItems: 'center', justifyContent: 'center', paddingVertical: 6, paddingHorizontal: 2, gap: 2 },
-  bleed: { marginHorizontal: -20, flexGrow: 0 },
-  strip: { paddingHorizontal: 20, gap: 8 },
   resume: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.frost, borderRadius: 18, paddingLeft: 14, paddingVertical: 4 },
   count: { flexDirection: 'row', alignItems: 'center', gap: 10 },
 }))

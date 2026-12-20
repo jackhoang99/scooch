@@ -39,7 +39,6 @@ export function PersonCard({ person: p }: { person: Person }) {
     ...(p.sign ? [[<SparkleIcon key="z" size={20} color={c.ink} weight="bold" />, t(...signName[p.sign])] as [ReactNode, string]] : []),
     ...(p.mbti ? [['🧠', p.mbti] as [ReactNode, string]] : []),
   ]
-  const [first, ...rest] = p.prompts
   return (
     <Stagger style={{ gap: 12 }}>
       <View style={[s.hero, { backgroundColor: `${c.stool[p.color]}47` }]}>
@@ -61,6 +60,7 @@ export function PersonCard({ person: p }: { person: Person }) {
           </Fragment>
         ))}
       </ScrollView>
+      <Facts person={p} rate={rate} />
       {shared.length > 0 && (
         <View style={s.prompt}>
           <T kind="bold" color={c.soft} style={{ fontSize: 15 }}>{other ? t('Hai bạn giống nhau', 'You both picked') : t('Chọn một', 'This or that')}</T>
@@ -73,10 +73,7 @@ export function PersonCard({ person: p }: { person: Person }) {
           </View>
         </View>
       )}
-      {first && <Prompt q={t(...prompts[first.q])} a={first.a} />}
-      <Facts person={p} rate={rate} />
-      {rest[0] && <Prompt q={t(...prompts[rest[0].q])} a={rest[0].a} />}
-      {rest.slice(1).map((x) => <Prompt key={x.q} q={t(...prompts[x.q])} a={x.a} />)}
+      {p.prompts.map((x) => <Prompt key={x.q} q={t(...prompts[x.q])} a={x.a} />)}
       {p.foods.length > 0 && (
         <View style={s.prompt}>
           <T kind="bold" color={c.soft} style={{ fontSize: 15 }}>{t('Ăn hoài không chán', 'Could eat every day')}</T>
