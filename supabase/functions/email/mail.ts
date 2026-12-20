@@ -1,6 +1,6 @@
 // The two emails Scooch sends: a code to prove an address, and a welcome once it's proved.
 //
-// The code is plain on purpose: no logo, colours, links or animation, and it comes from its
+// The code is light on purpose: text and one yellow box, no pictures, links or animation, and from its
 // own address, so Gmail has no reason to file it under Promotions. supabase/templates/code.html
 // is its twin for signing in. The code leads the subject, so it shows in the notification.
 //
@@ -45,11 +45,14 @@ export function codeEmail(code: string, name: string, lang: Lang) {
   const vi = lang === 'vi'
   const subject = vi ? `${code} là mã Scooch của bạn` : `${code} is your Scooch code`
   const html = `<!doctype html>
-<html lang="${lang}"><head><meta charset="utf-8"><title>Scooch</title></head>
-<body style="font-family:Arial,sans-serif;font-size:16px;line-height:24px">
-<p>${vi ? `Chào ${esc(name)}, mã xác nhận email của bạn là:` : `Hi ${esc(name)}, your code to confirm this email is:`}</p>
-<p style="font-size:28px;line-height:36px"><b>${code}</b></p>
-<p>${vi ? 'Mã hết hạn sau 10 phút. Không phải bạn? Cứ bỏ qua thư này.' : 'It expires in 10 minutes. If this wasn’t you, ignore this email.'}</p>
+<html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Scooch</title></head>
+<body style="margin:0;padding:24px 16px;font-family:Arial,sans-serif;font-size:16px;line-height:24px;color:${INK}">
+<div style="max-width:440px">
+<p style="margin:0 0 20px;font-size:22px;line-height:28px"><b>🐸 scooch</b></p>
+<p style="margin:0 0 12px">${vi ? `Chào ${esc(name)}, mã xác nhận email của bạn:` : `Hi ${esc(name)}, your code to confirm this email:`}</p>
+<p style="margin:0 0 16px"><span style="display:inline-block;background:${YELLOW};border-radius:14px;padding:12px 22px;font-size:30px;line-height:38px;letter-spacing:4px"><b>${code}</b></span></p>
+<p style="margin:0;font-size:14px;line-height:21px;color:${SOFT}">${vi ? 'Mã hết hạn sau 10 phút. Không phải bạn? Cứ bỏ qua thư này.' : 'It expires in 10 minutes. If this wasn’t you, ignore this email.'}</p>
+</div>
 </body></html>`
   const text = vi
     ? `Chào ${name},\n\nMã Scooch của bạn: ${code}\n\nMã hết hạn sau 10 phút. Đừng đưa mã cho ai.\nKhông phải bạn? Cứ bỏ qua thư này.\n\nĐội Scooch`
