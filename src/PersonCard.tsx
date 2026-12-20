@@ -24,9 +24,9 @@ export function PersonCard({ person: p }: { person: Person }) {
   const { t, lang, me } = useStore()
   const got = stickers.filter((x) => p.stickers[x])
   const title = milestone(p.meals)
-  const theirs = p.picks ?? []
-  const mine = me && me.id !== p.id ? (me.picks ?? []) : []
-  const same = theirs.filter((x) => mine.some((y) => y.q === x.q && y.a === x.a)).length
+  // On someone else, only the picks you share. On your own card, all of yours.
+  const other = !!me && me.id !== p.id
+  const shared = (p.picks ?? []).filter((x) => !other || me.picks?.some((y) => y.q === x.q && y.a === x.a))
   const rate = showUp(p)
   const basics: [ReactNode, string][] = [
     [<CakeIcon key="c" size={20} color={c.ink} weight="bold" />, lang === 'vi' ? gen(p.birthYear, lang) : `Born ${p.birthYear}`],
@@ -61,27 +61,21 @@ export function PersonCard({ person: p }: { person: Person }) {
           </Fragment>
         ))}
       </ScrollView>
-      {first && <Prompt q={t(...prompts[first.q])} a={first.a} />}
-      <Facts person={p} rate={rate} />
-      {rest[0] && <Prompt q={t(...prompts[rest[0].q])} a={rest[0].a} />}
-      {theirs.length > 0 && (
+      {shared.length > 0 && (
         <View style={s.prompt}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <T kind="bold" color={c.soft} style={{ fontSize: 15 }}>{t('Chọn một', 'This or that')}</T>
-            {same > 0 && <View style={s.match}><T kind="bold" color="#FFFFFF" style={{ fontSize: 13, lineHeight: 18 }}>{t(`Giống bạn ${same}/${theirs.length}`, `You match ${same}/${theirs.length}`)}</T></View>}
-          </View>
+          <T kind="bold" color={c.soft} style={{ fontSize: 15 }}>{other ? t('Hai bạn giống nhau', 'You both picked') : t('Chọn một', 'This or that')}</T>
           <View style={s.wrap}>
-            {theirs.map((x) => {
-              const both = mine.some((y) => y.q === x.q && y.a === x.a)
-              return (
-                <View key={x.q} style={[s.pick, both && s.pickBoth]}>
-                  <T kind="bold" color={both ? c.white : c.ink} style={{ fontSize: 14 }}>{(both ? '✓ ' : '') + t(...pairs[x.q][x.a])}</T>
-                </View>
-              )
-            })}
+            {shared.map((x) => (
+              <View key={x.q} style={[s.pick, other && s.pickBoth]}>
+                <T kind="bold" color={other ? c.white : c.ink} style={{ fontSize: 14 }}>{t(...pairs[x.q][x.a])}</T>
+              </View>
+            ))}
           </View>
         </View>
       )}
+      {first && <Prompt q={t(...prompts[first.q])} a={first.a} />}
+      <Facts person={p} rate={rate} />
+      {rest[0] && <Prompt q={t(...prompts[rest[0].q])} a={rest[0].a} />}
       {rest.slice(1).map((x) => <Prompt key={x.q} q={t(...prompts[x.q])} a={x.a} />)}
       {p.foods.length > 0 && (
         <View style={s.prompt}>
@@ -177,7 +171,6 @@ const s = sheet(() => ({
   rule: { width: 1.5, height: 24, backgroundColor: c.line, marginHorizontal: 14 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   prompt: { backgroundColor: c.white, borderRadius: 26, padding: 22, gap: 10 },
-  match: { backgroundColor: '#17A86B', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 3 },
   pick: { backgroundColor: c.well, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8 },
   pickBoth: { backgroundColor: c.ink },
   sticker: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.well, borderRadius: 14, paddingVertical: 5, paddingLeft: 7, paddingRight: 12 },

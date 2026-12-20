@@ -4,7 +4,7 @@ import { router } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Modal, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { MEAL, STORY_POST, endOf } from '../shared/core'
+import { endOf } from '../shared/core'
 
 const DAY = 24 * 3600_000
 import type { TableView } from '../shared/core'
@@ -97,7 +97,6 @@ function WrapCard({ x: brief, onClose }: { x: TableView; onClose: () => void }) 
     // Let this fade away first: iPhones won't open a page over one that's closing.
     setTimeout(() => router.push(to as never), 350)
   }
-  const canPost = Date.now() <= endOf(x) + STORY_POST - MEAL
   return (
     <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
       <View style={[s.back, { paddingTop: top + 24, paddingBottom: bottom + 16 }]}>
@@ -121,7 +120,6 @@ function WrapCard({ x: brief, onClose }: { x: TableView; onClose: () => void }) 
         <View style={{ flex: 1 }} />
         <Rise i={10} style={{ gap: 10, alignSelf: 'stretch' }}>
           {x.toThank.length > 0 && <Btn tone="white" label={t('Tặng sticker cho cả bàn', 'Hand out stickers')} onPress={() => go(`/thanks/${x.id}`)} />}
-          {canPost && <Btn tone={x.toThank.length ? 'plain' : 'white'} label={t('Đăng một ảnh bữa ăn', 'Post a photo of the meal')} onPress={() => go(`/post/${x.id}`)} color={x.toThank.length ? c.white : undefined} />}
           <Btn tone="plain" color="#ffffffb3" label={t('Để sau', 'Later')} onPress={onClose} />
         </Rise>
       </View>

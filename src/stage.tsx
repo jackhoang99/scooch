@@ -3,7 +3,8 @@ import type { ReactNode } from 'react'
 import { Platform } from 'react-native'
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Awake } from './awake'
-import { Trouble } from './ui'
+import { BusyPop } from './BusyPop'
+import { Toast } from './Toast'
 import { useUp } from './up'
 
 /** Pages that slide up over the app as a card. */
@@ -27,7 +28,9 @@ export function Stage({ name, children }: { name: string; children: ReactNode })
     <Awake.Provider value={on}>
       <SafeAreaInsetsContext.Provider value={inner}>
         {children}
-        {up && <Trouble />}
+        {up && on && <Toast />}
+        {/* The "one sec" card for slow taps, on whichever screen is in front. */}
+        {on && <BusyPop />}
       </SafeAreaInsetsContext.Provider>
     </Awake.Provider>
   )

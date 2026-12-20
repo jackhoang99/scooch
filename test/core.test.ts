@@ -61,14 +61,24 @@ test('a full table takes nobody else, and a declined guest cannot ask again', ()
   assert.equal(chi('me').lateCancels, 0)
 })
 
-test('women-only tables do not exist for anyone else', () => {
-  const { id } = an('host', plan({ womenOnly: true }))
-  nope(() => binh('table', { id }), 'gone')
-  nope(() => binh('ask', { id, answer: 'hi' }), 'gone')
-  assert.equal(binh('tables', { city: 'Sài Gòn' }).open.length, 0)
+test('everyone sees a women-only table, only women can ask', () => {
+  const { id } = an('host', plan({ womenOnly: true, lgbtq: true }))
+  assert.equal(binh('table', { id }).womenOnly, true)
+  assert.equal(binh('table', { id }).where, null)
+  // One or the other: women only isn't open to everyone.
+  assert.equal(binh('table', { id }).lgbtq, false)
+  nope(() => binh('ask', { id, answer: 'hi' }), 'women-only')
+  assert.equal(binh('tables', { city: 'Sài Gòn' }).open.length, 1)
   assert.equal(chi('tables', { city: 'Sài Gòn' }).open.length, 1)
   nope(() => binh('save', who('Bình', { gender: 'woman' })), 'bad-input')
   nope(() => binh('host', plan({ womenOnly: true })), 'bad-input')
+})
+
+test('an LGBTQ+ table says so and takes anyone', () => {
+  const { id } = an('host', plan({ lgbtq: true }))
+  assert.equal(binh('table', { id }).lgbtq, true)
+  binh('ask', { id, answer: 'hi' })
+  assert.equal(binh('table', { id }).mine, 'waiting')
 })
 
 test('nobody can be in two places at once', () => {
@@ -234,13 +244,18 @@ test('stories from real meals, reactions, and taking them down', () => {
   assert.deepEqual([v.caption, v.reactions, v.mine, v.canHide, v.next?.id], ['So good', { yum: 1, fire: 1 }, 'yum', false, next.id])
   assert.equal(an('stories', { city: 'Sài Gòn' })[0].canHide, true)
   nope(() => chi('unpost', { story: s.id }), 'not-yours')
+  nope(() => chi('caption', { story: s.id, caption: 'mine now' }), 'not-yours')
+  binh('caption', { story: s.id, caption: 'Even better' })
+  assert.equal(chi('stories', { city: 'Sài Gòn' })[0].caption, 'Even better')
+  binh('caption', { story: s.id, caption: '' })
+  assert.equal(chi('stories', { city: 'Sài Gòn' })[0].caption, '')
   chi('reportStory', { story: s.id, why: 'spam' })
   assert.equal(chi('stories', { city: 'Sài Gòn' }).length, 0)
   assert.equal(dung('stories', { city: 'Sài Gòn' }).length, 1)
   an('unpost', { story: s.id })
   assert.equal(dung('stories', { city: 'Sài Gòn' }).length, 0)
-  clock = now + 30 * HOUR
-  nope(() => an('post', { id, photo: 'late.jpg', caption: '' }), 'past')
+  clock = now + 3 * HOUR + MEAL
+  nope(() => an('post', { id, photo: 'late.jpg', caption: '' }), 'meal-over')
 })
 
 test('cities open one at a time, and tonight is counted', () => {
@@ -270,32 +285,168 @@ test('food friends are mutual and private, and can come along', () => {
   assert.deepEqual(history.map((h) => [h.dish, h.area, h.place, h.hosted, h.people]), [['pho', 'Tân Định', 'Quán Ví Dụ', true, 3]])
 
   const { id: next } = binh('host', plan({ at: clock + 5 * HOUR, seats: 3 }))
-  nope(() => an('ask', { id: next, answer: 'hi', plus: 'dung' }), 'bad-input')
-  an('ask', { id: next, answer: 'hi', plus: 'chi' })
-  assert.equal(chi('table', { id: next }).mine, 'waiting')
-  assert.equal(binh('table', { id: next }).asks[0].plus?.id, 'chi')
-  binh('decide', { id: next, person: 'an', yes: true })
-  assert.deepEqual(binh('table', { id: next }).people.map((p) => p.id), ['binh', 'an', 'chi'])
-  assert.deepEqual(chi('table', { id: next }).friends, ['an'])
+  // Guests come alone; only the host brings a friend.
+  nope(() => an('ask', { id: next, answer: 'hi', plus: 'chi' }), 'bad-input')
+  nope(() => an('invite', { id: next, person: 'chi' }), 'not-yours')
+  nope(() => binh('invite', { id: next, person: 'chi' }), 'gone')
 })
 
-test('a full table waitlists a pair until two stools free up', () => {
+test('no cancelling in the last hour once guests are coming', () => {
+  clock = now
+  const { id } = an('host', plan({ at: now + 5 * HOUR }))
+  sit(id, an, chi, 'chi')
+  const { id: empty } = binh('host', plan({ at: now + 5 * HOUR }))
+  clock = now + 4 * HOUR + 60_000
+  nope(() => an('leave', { id }), 'too-late-cancel')
+  // A guest can still say they're not coming, and a table nobody joined harms nobody.
+  binh('leave', { id: empty })
+  // Handing it over is still the way out.
+  an('offerHost', { id, person: 'chi' }); chi('takeHost', { id, yes: true }); an('leave', { id })
+  assert.equal(chi('table', { id }).people.length, 1)
+})
+
+test('stickers and live location in the chat', () => {
+  clock = now
+  const { id } = an('host', plan({ at: now + 5 * HOUR }))
+  sit(id, an, chi, 'chi')
+  an('say', { id, text: 'heart', kind: 'sticker' })
+  an('say', { id, text: 'pho', kind: 'sticker' })
+  nope(() => an('say', { id, text: 'nope', kind: 'sticker' }), 'bad-input')
+  nope(() => an('say', { id, text: 'live', kind: 'spot' }), 'bad-input')
+  clock = now + 4 * HOUR + 60_000
+  an('spot', { id, lat: 10.79, lng: 106.69 })
+  an('say', { id, text: 'live', kind: 'spot' })
+  assert.deepEqual(chi('table', { id }).chat!.slice(-3).map((m) => [m.kind, m.text]), [['sticker', 'heart'], ['sticker', 'pho'], ['spot', 'live']])
+})
+
+test('asking someone you ate with to be food friends', () => {
+  clock = now
+  for (const u of [db.users.an, db.users.chi]) { u.again = []; u.friendAsks = []; u.blocked = [] }
+  nope(() => an('befriend', { person: 'dung', yes: true }), 'bad-input')
+  const { id } = an('host', plan())
+  sit(id, an, chi, 'chi')
+  clock = now + 3 * HOUR + MEAL + 60_000
+  an('befriend', { person: 'chi', yes: true })
+  assert.deepEqual(chi('me').friendAsks.map((p) => p.id), ['an'])
+  assert.equal(an('me').friends.length, 0)
+  // Taking it back, then being turned down, leave nothing behind.
+  an('befriend', { person: 'chi', yes: false })
+  assert.equal(chi('me').friendAsks.length, 0)
+  an('befriend', { person: 'chi', yes: true })
+  chi('befriend', { person: 'an', yes: false })
+  assert.equal(chi('me').friendAsks.length, 0)
+  an('befriend', { person: 'chi', yes: true })
+  chi('befriend', { person: 'an', yes: true })
+  assert.deepEqual([an('me').friends.map((p) => p.id), chi('me').friends.map((p) => p.id), chi('me').friendAsks], [['chi'], ['an'], []])
+})
+
+test('a host hands the table to a guest, who has to say yes', () => {
+  clock = now
+  const { id } = an('host', plan({ seats: 4, at: now + 30 * HOUR }))
+  sit(id, an, chi, 'chi')
+  nope(() => an('offerHost', { id, person: 'binh' }), 'bad-input')
+  nope(() => chi('offerHost', { id, person: 'chi' }), 'not-yours')
+  an('offerHost', { id, person: 'chi' })
+  assert.equal(chi('table', { id }).heir, 'chi')
+  assert.equal(binh('table', { id }).heir, null)
+  assert.equal(an('table', { id }).mine, 'host')
+  chi('takeHost', { id, yes: false })
+  nope(() => chi('takeHost', { id, yes: true }), 'gone')
+  an('offerHost', { id, person: 'chi' })
+  an('offerHost', { id, person: null })
+  nope(() => chi('takeHost', { id, yes: true }), 'gone')
+  an('offerHost', { id, person: 'chi' })
+  chi('takeHost', { id, yes: true })
+  assert.deepEqual([chi('table', { id }).mine, an('table', { id }).mine, an('table', { id }).host.id, an('table', { id }).people[0].id], ['host', 'seated', 'chi', 'chi'])
+  // The old host can leave now without ending it.
+  an('leave', { id })
+  assert.equal(chi('table', { id }).people.length, 1)
+})
+
+test('a host removes a guest, says why, and a pattern is flagged', () => {
+  clock = now
+  db.reports = []
+  db.removals = []
+  const { id } = an('host', plan({ seats: 4, at: now + 30 * HOUR }))
+  sit(id, an, chi, 'chi')
+  nope(() => chi('remove', { id, person: 'an', reason: 'rude' }), 'not-yours')
+  nope(() => an('remove', { id, person: 'an', reason: 'rude' }), 'bad-input')
+  nope(() => an('remove', { id, person: 'chi', reason: 'nah' as never }), 'bad-input')
+  nope(() => an('remove', { id, person: 'chi', reason: 'other' }), 'bad-input')
+  an('remove', { id, person: 'chi', reason: 'no-answer', note: 'secret words' })
+  assert.equal(chi('table', { id }).mine, 'declined')
+  assert.equal(chi('me').notices.at(-1)?.removed, true)
+  // They hear it happened, never why.
+  assert.equal(JSON.stringify([chi('me'), chi('table', { id })]).includes('secret words'), false)
+  nope(() => chi('ask', { id, answer: 'again?' }), 'bad-input')
+  // Reporting along with it blocks them both.
+  sit(id, an, dung, 'dung')
+  an('remove', { id, person: 'dung', reason: 'unsafe', report: true })
+  assert.deepEqual(db.reports.map((r) => [r.by, r.about]), [['an', 'dung']])
+  assert.equal(db.users.an.blocked.includes('dung'), true)
+  // The third in a month goes to the team, once.
+  for (const n of [3, 4]) {
+    sit(id, an, binh, 'binh')
+    an('remove', { id, person: 'binh', reason: 'plans-changed' })
+    db.tables[id].asks = []
+    assert.equal(db.reports.filter((r) => r.by === 'scooch' && r.about === 'an').length, 1, `after ${n}`)
+  }
+  sit(id, an, binh, 'binh')
+  clock = now + 31 * HOUR
+  nope(() => an('remove', { id, person: 'binh', reason: 'rude' }), 'past')
+  clock = now
+  db.users.an.blocked = []
+})
+
+test('a host invites a food friend, who answers in their chat', () => {
   clock = now
   const { id } = an('host', plan({ seats: 4 }))
   sit(id, an, chi, 'chi')
+  sit(id, an, dung, 'dung')
   clock = now + 6 * HOUR
+  nope(() => an('tell', { person: 'chi', text: 'hi' }), 'gone')
   an('again', { person: 'chi', yes: true }); chi('again', { person: 'an', yes: true })
-  const { id: t } = binh('host', plan({ at: clock + 5 * HOUR, seats: 3 }))
-  sit(t, binh, dung, 'dung')
-  an('ask', { id: t, answer: 'hi', plus: 'chi' })
-  binh('decide', { id: t, person: 'an', yes: true })
-  assert.equal(an('table', { id: t }).mine, 'standby')
-  dung('leave', { id: t })
-  assert.equal(an('table', { id: t }).mine, 'seated')
+  an('again', { person: 'dung', yes: true }); dung('again', { person: 'an', yes: true })
+  an('tell', { person: 'chi', text: 'phở?' })
+  assert.equal(chi('friendChats').find((x) => x.person.id === 'an')?.last?.text, 'phở?')
+  an('tell', { person: 'chi', text: 'heart', kind: 'sticker' })
+  an('tell', { person: 'chi', kind: 'spot', lat: 10.7912345, lng: 106.69 })
+  assert.deepEqual(chi('friendChat', { person: 'an' }).messages.slice(-2).map((m) => [m.kind, m.text, m.spot]), [['sticker', 'heart', null], ['spot', '', { lat: 10.79123, lng: 106.69 }]])
+  nope(() => an('tell', { person: 'chi', text: 'nope', kind: 'sticker' }), 'bad-input')
+  nope(() => an('tell', { person: 'chi', kind: 'spot', lat: 200, lng: 0 }), 'bad-input')
+  nope(() => dung('friendChat', { person: 'chi' }), 'gone')
+
+  const { id: t } = an('host', plan({ at: clock + 30 * HOUR, seats: 2 }))
+  an('invite', { id: t, person: 'chi' })
+  nope(() => an('invite', { id: t, person: 'chi' }), 'bad-input')
+  // Two stools, and the free one is already offered.
+  nope(() => an('invite', { id: t, person: 'dung' }), 'full')
+  assert.equal(an('table', { id: t }).people.length, 1)
+  assert.equal(chi('table', { id: t }).invited, true)
+  assert.equal(dung('table', { id: t }).invited, false)
+  assert.deepEqual(dung('table', { id: t }).invites, [])
+  assert.equal(JSON.stringify(dung('table', { id: t })).includes('"invites":[{'), false)
+  const last = () => chi('friendChat', { person: 'an' }).messages.at(-1)!.invite
+  assert.equal(last()?.state, 'waiting')
+  nope(() => dung('answer', { id: t, yes: true }), 'gone')
+  chi('answer', { id: t, yes: true })
+  assert.equal(last()?.state, 'accepted')
   assert.equal(chi('table', { id: t }).mine, 'seated')
+  assert.equal(an('table', { id: t }).invites?.[0].state, 'accepted')
+  chi('leave', { id: t })
+  assert.equal(last()?.state, 'over')
+  an('invite', { id: t, person: 'dung' })
+  dung('answer', { id: t, yes: false })
+  assert.equal(an('table', { id: t }).invites?.[0].state, 'declined')
+  nope(() => an('invite', { id: t, person: 'dung' }), 'bad-input')
+
+  // Reporting from the chat blocks both and ends it.
+  chi('reportFriend', { person: 'an', why: 'rude' })
+  nope(() => an('friendChat', { person: 'chi' }), 'gone')
+  assert.equal(an('me').friends.some((p) => p.id === 'chi'), false)
 })
 
-test('VietQR pay-back, repeating a table and host call-offs', () => {
+test('VietQR pay-back and host call-offs', () => {
   const { id } = an('host', plan({ pay: 'split' }))
   sit(id, an, binh, 'binh')
   sit(id, an, chi, 'chi')
@@ -308,8 +459,7 @@ test('VietQR pay-back, repeating a table and host call-offs', () => {
   assert.deepEqual(an('table', { id }).paid, ['binh'])
   nope(() => an('paid', { id, yes: true }), 'bad-input')
 
-  const { id: next } = an('repeat', { id })
-  assert.equal(an('table', { id: next }).at, now + 3 * HOUR + 7 * 24 * HOUR)
+  const { id: next } = an('host', plan({ at: now + 7 * 24 * HOUR }))
   an('leave', { id: next }) // nobody else there, a week out
   assert.equal(an('me').lateCancels, 0)
   an('leave', { id }) // guests seated, on the day
@@ -332,12 +482,10 @@ test('a Google Maps place: only seated people learn where it is, and it must be 
   // Typed by hand still works, with no rating.
   const { id: plain } = chi('host', plan({ at: now + 6 * HOUR }))
   assert.equal(chi('table', { id: plain }).rated, false)
-  // A week after the meal the coordinates go; the repeat keeps no stale place.
+  // A week after the meal the coordinates go.
   clock = now + 3 * HOUR + MEAL + 8 * 24 * HOUR
   tidy(db, clock)
   assert.equal(an('table', { id }).where?.lat, null)
-  const { id: next } = an('repeat', { id })
-  assert.equal(an('table', { id: next }).rated, false)
 })
 
 test('sharing where you are: only around the meal, only with the table, and it stops', () => {
@@ -374,28 +522,6 @@ test('the passport remembers each meal for the journey page', () => {
   const [meal] = binh('me').passport.history
   assert.deepEqual([meal.dish, meal.area, meal.hosted, meal.lang, meal.people], ['oc', 'Chợ Lớn', false, 'both', 2])
   assert.equal(an('me').passport.history[0].hosted, true)
-})
-
-test('following a host: private, one way, and gone with a block', () => {
-  nope(() => binh('follow', { person: 'an', yes: true }), 'bad-input') // An has never hosted
-  const { id } = an('host', plan())
-  nope(() => an('follow', { person: 'an', yes: true }), 'bad-input')
-  binh('follow', { person: 'an', yes: true })
-  chi('follow', { person: 'an', yes: true })
-  assert.equal(binh('table', { id }).followed, true)
-  assert.equal(dung('table', { id }).followed, false)
-  assert.equal(an('table', { id }).followed, false)
-  assert.deepEqual(binh('me').following.map((p) => p.id), ['an'])
-  // The host sees how many, never who.
-  assert.equal(an('me').followers, 2)
-  assert.equal(JSON.stringify(an('me')).includes('binh'), false)
-  binh('follow', { person: 'an', yes: false })
-  assert.equal(an('me').followers, 1)
-  // Reporting ends following both ways.
-  sit(id, an, chi, 'chi')
-  an('report', { id, person: 'chi', why: 'rude' })
-  assert.equal(an('me').followers, 0)
-  nope(() => chi('follow', { person: 'an', yes: true }), 'bad-input')
 })
 
 test('the host edits a table, and only moves the time while alone', () => {
@@ -499,6 +625,29 @@ test('the host can end the meal early, and everything after the meal starts then
   nope(() => binh('here', { id }), 'past')
 })
 
+test('the host says how long the meal is, and the end follows', () => {
+  nope(() => an('host', plan({ mins: 45 })), 'bad-input')
+  const { id } = an('host', plan({ mins: 180 }))
+  const edit = { id, title: 'Phở', question: 'Why?', seats: 4, lang: 'vi' as const }
+  nope(() => an('edit', { ...edit, mins: 100 }), 'bad-input')
+  an('edit', { ...edit, mins: 90 })
+  assert.equal(an('table', { id }).mins, 90)
+  an('edit', { ...edit, mins: 180 })
+  sit(id, an, binh, 'binh')
+  nope(() => an('edit', { ...edit, mins: 60 }), 'bad-input')
+  an('edit', { ...edit, mins: 180 })
+  const { at, ends } = an('table', { id })
+  assert.equal(ends, at + 3 * HOUR)
+  clock = at + 2.5 * HOUR
+  assert.equal(binh('table', { id }).over, false)
+  nope(() => binh('thank', { id, person: 'an', sticker: 'joy' }), 'bad-input')
+  // A photo can go up until the meal ends, and not after.
+  binh('post', { id, photo: 'p.jpg', caption: '' })
+  clock = at + 3 * HOUR
+  binh('thank', { id, person: 'an', sticker: 'joy' })
+  nope(() => an('post', { id, photo: 'q.jpg', caption: '' }), 'meal-over')
+})
+
 test('two meals a day at most, four hours apart', () => {
   const day = new Date(2026, 11, 16, 9).getTime()
   const a = an('host', plan({ at: day }))
@@ -597,6 +746,15 @@ test('replies under a post, with @mentions of people who can see it', () => {
   assert.deepEqual(th.replies.map((r) => [r.author.id, r.text]), [['chi', '@binh looks amazing']])
   assert.deepEqual(th.people.map((p) => p.id).sort(), ['binh', 'chi'])
   assert.equal(an('stories', { city: 'Sài Gòn' })[0].replies, 1)
+  const reply = th.replies[0].id
+  an('reactReply', { story, reply, reaction: 'fire' })
+  binh('reactReply', { story, reply, reaction: 'lol' })
+  an('reactReply', { story, reply, reaction: 'lol' })
+  nope(() => an('reactReply', { story, reply, reaction: 'nah' as never }), 'bad-input')
+  nope(() => an('reactReply', { story, reply: 'nope', reaction: 'lol' }), 'gone')
+  assert.deepEqual([an('thread', { story }).replies[0].reactions, an('thread', { story }).replies[0].reacted], [{ lol: 2 }, 'lol'])
+  an('reactReply', { story, reply, reaction: null })
+  assert.deepEqual([an('thread', { story }).replies[0].reactions, an('thread', { story }).replies[0].reacted], [{ lol: 1 }, null])
   nope(() => an('unreply', { story, reply: th.replies[0].id }), 'not-yours')
   binh('unreply', { story, reply: th.replies[0].id })
   assert.equal(an('thread', { story }).replies.length, 0)

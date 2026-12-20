@@ -26,13 +26,13 @@ const blank: Draft = {
 }
 
 /** Six short steps to join, asking about you the way a dating profile does, and the same form again to edit later. */
-export function ProfileForm({ onBack, onSaved }: { onBack: () => void; onSaved?: () => void }) {
+export function ProfileForm({ onBack, onSaved, only }: { onBack: () => void; onSaved?: () => void; /** Just this page of the form, saved from right there. */ only?: number }) {
   const { me, call, t, say } = useStore()
   const { go, busy } = useDo()
   const { top, bottom } = useSafeAreaInsets()
   const typing = useKeyboardOpen()
   const keep = useKeepInView()
-  const [step, setStep] = useState(0)
+  const [step, setStep] = useState(only ?? 0)
   const [p, setP] = useState<Draft>(() => (me ? { ...blank, ...me } : blank))
   const [year, setYear] = useState(me ? String(me.birthYear) : '')
   const set = (more: Partial<Draft>) => setP((old) => ({ ...old, ...more }))
@@ -46,11 +46,10 @@ export function ProfileForm({ onBack, onSaved }: { onBack: () => void; onSaved?:
     setFree(null)
     if (!USERNAME.test(shown) || shown === me?.username) return setFree(USERNAME.test(shown) ? true : null)
     let on = true
-    // Asked once typing pauses. Before there's a profile, the server takes care of a clash on saving.
+    // Asked a beat after each keystroke, during sign-up too, so a taken name shows as you type.
     const id = setTimeout(() => {
-      if (!me) return setFree(true)
       call('nameFree', { username: shown }).then((r) => on && setFree(r.free), () => on && setFree(null))
-    }, 400)
+    }, 200)
     return () => (on = false, clearTimeout(id))
   }, [shown, me, call])
   // Which prompt slot the picker is choosing for, if it is open.
@@ -70,15 +69,16 @@ export function ProfileForm({ onBack, onSaved }: { onBack: () => void; onSaved?:
 
   const next = async () => {
     if (step === 1 && Number(year) > oldest) return say('too-young')
-    if (step < STEPS - 1) return setStep(step + 1)
+    if (step < STEPS - 1 && only === undefined) return setStep(step + 1)
     const { name, mascot, color, city, foods, diets: d, talk, gender, languages: l, prompts: pr, work, home, sign, mbti, spice, drinks, picks } = p
     const saved = {
       name, mascot, color, city, foods, diets: d, talk, gender: gender!, birthYear: Number(year), languages: l,
       prompts: pr.map((x) => ({ ...x, a: x.a.trim() })), work: work.trim(), home: home.trim(), sign, mbti, spice, drinks, picks,
       agreed: me ? undefined : agreed,
-      username: shown,
+      // Left out when it hasn't changed, so saving something else never trips over it.
+      username: shown === me?.username ? undefined : shown,
     }
-    if (await go(() => call('save', saved))) onSaved?.()
+    if (await go(() => call('save', saved), ['Đang lưu hồ sơ…', 'Saving your profile…'])) onSaved?.()
   }
 
   const choose = (q: number) => {
@@ -101,10 +101,10 @@ export function ProfileForm({ onBack, onSaved }: { onBack: () => void; onSaved?:
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? undefined : 'height'} style={{ flex: 1, backgroundColor: c.paper }}>
       <View style={[s.top, { paddingTop: top + 10 }]}>
-        <Round label={t('Quay lại', 'Back')} onPress={() => (step ? setStep(step - 1) : onBack())}><ArrowLeftIcon size={22} color={c.ink} weight="bold" /></Round>
-        <View style={s.dots} accessibilityLabel={t(`Bước ${step + 1} trên ${STEPS}`, `Step ${step + 1} of ${STEPS}`)}>
+        <Round label={t('Quay lại', 'Back')} onPress={() => (step && only === undefined ? setStep(step - 1) : onBack())}><ArrowLeftIcon size={22} color={c.ink} weight="bold" /></Round>
+        {only === undefined && <View style={s.dots} accessibilityLabel={t(`Bước ${step + 1} trên ${STEPS}`, `Step ${step + 1} of ${STEPS}`)}>
           {Array.from({ length: STEPS }, (_, i) => <View key={i} style={[s.dot, i <= step && { backgroundColor: c.ink }]} />)}
-        </View>
+        </View>}
       </View>
       {/* On iPhone the list makes room for the keyboard itself and keeps the box you're typing in above it. */}
       <ScrollView key={step} {...keep} keyboardShouldPersistTaps="handled" keyboardDismissMode={dismissMode} contentContainerStyle={s.in}>
@@ -127,7 +127,8 @@ export function ProfileForm({ onBack, onSaved }: { onBack: () => void; onSaved?:
               note={
                 !USERNAME.test(shown) ? t('2–20 ký tự: chữ thường, số, dấu chấm hoặc gạch dưới.', '2–20 characters: lowercase letters, numbers, dots or underscores.')
                 : free === false ? t(`@${shown} đã có người dùng. Thử tên khác nhé.`, `@${shown} is taken. Try another.`)
-                : t(`Mọi người thấy bạn là @${shown}, để phân biệt với người trùng tên.`, `People see you as @${shown}, so you’re never mixed up with someone of the same name.`)
+                : free === null ? t(`Đang xem @${shown} còn trống không…`, `Checking @${shown}…`)
+                : t(`✓ @${shown} còn trống. Mọi người thấy bạn là @${shown}.`, `✓ @${shown} is free. People see you as @${shown}.`)
               }
             />
             <View style={s.grid}>
@@ -284,7 +285,7 @@ export function ProfileForm({ onBack, onSaved }: { onBack: () => void; onSaved?:
       {/* Out of the way while you type; it's back as soon as the keyboard goes down. */}
       <View style={[{ paddingHorizontal: 22, paddingTop: 10, paddingBottom: bottom + 16 }, typing && s.away]}>
         <Btn
-          label={step === 4 && !p.picks.length ? t('Bỏ qua', 'Skip') : step < STEPS - 1 ? t('Tiếp', 'Next') : me ? t('Lưu', 'Save') : t('Xem bàn nào còn chỗ', 'See who has room')}
+          label={only !== undefined ? t('Lưu', 'Save') : step === 4 && !p.picks.length ? t('Bỏ qua', 'Skip') : step < STEPS - 1 ? t('Tiếp', 'Next') : me ? t('Lưu', 'Save') : t('Xem bàn nào còn chỗ', 'See who has room')}
           onPress={next}
           disabled={!ok || busy}
         />

@@ -2,7 +2,7 @@ import { router } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { dishes, pays, tableLangs, vibes } from '../shared/core'
+import { dishes, lengths, pays, tableLangs, vibes } from '../shared/core'
 import type { Dish, Pay, TableLang, Vibe } from '../shared/core'
 import { areas, cities } from '../shared/places'
 import { buzz } from '../src/AskSheet'
@@ -20,14 +20,14 @@ import { TableArt } from '../src/TableArt'
 import { Tint } from '../src/motion'
 import { c, sheet } from '../src/theme'
 import { Btn, Chip, Chips, Field, Pic, Round, T } from '../src/ui'
-import { clockTime, day, money } from '../src/when'
-import { dishName, payName, payNote, tableLangName, vibeName, vibeNote } from '../src/words'
-import { vibeLook } from '../src/vibes'
+import { clockTime, day, long, money } from '../src/when'
+import { dishName, forName, forNote, payName, payNote, tableLangName, vibeName, vibeNote } from '../src/words'
+import { forLook, vibeLook } from '../src/vibes'
 import type { Two } from '../src/words'
 import { useFrame } from '../src/frame'
 
 const DAY = 86400_000
-const hours = [7, 8, 9, 10, 11, 11.5, 12, 12.5, 13, 14, 15, 16, 17, 18, 18.5, 19, 19.5, 20, 21]
+const hours = [7, 8, 9, 10, 11, 11.5, 12, 12.5, 13, 14, 15, 16, 17, 18, 18.5, 19, 19.5, 20, 20.5, 21, 21.5, 22, 22.5, 23, 23.5]
 const topics: Two[] = [
   ['Ăn trưa, không nói chuyện công việc', 'Lunch, no work talk'], ['Mới chuyển tới thành phố này', 'New in town'], ['Kể chuyện đi làm đầu tiên', 'First job stories'], ['Phim đang chiếu và popcorn', 'Films and popcorn'],
 ]
@@ -61,9 +61,11 @@ function Form({ onRestart }: { onRestart: () => void }) {
   const [google, setGoogle] = useState<Found | null>(null)
   const [date, setDate] = useState(old?.date ?? days[0])
   const [hour, setHour] = useState<number | null>(old?.hour ?? null)
+  const [mins, setMins] = useState(old?.mins ?? 120)
   const [title, setTitle] = useState(old?.title ?? '')
   const [seats, setSeats] = useState(old?.seats ?? 4)
   const [womenOnly, setWomenOnly] = useState(me!.gender === 'woman' && !!old?.womenOnly)
+  const [lgbtq, setLgbtq] = useState(!!old?.lgbtq && !womenOnly)
   const [pay, setPay] = useState<Pay>(old?.pay ?? 'each')
   const [amount, setAmount] = useState(old?.amount ?? '60')
   const [question, setQuestion] = useState(old?.question ?? '')
@@ -71,7 +73,7 @@ function Form({ onRestart }: { onRestart: () => void }) {
   const [vibe, setVibe] = useState<Vibe | null>(old?.vibe ?? null)
   // Kept as you go. A place from Google is left out, since its details aren't ours to store: it gets picked again.
   const draft = JSON.stringify({
-    step, dish, city, area, place: google ? '' : place, address: google ? '' : address, date, hour, title, seats, womenOnly, pay, amount, question, talk, vibe,
+    step, dish, city, area, place: google ? '' : place, address: google ? '' : address, date, hour, title, seats, womenOnly, lgbtq, pay, amount, question, talk, vibe, mins,
   } satisfies Draft)
   const first = useRef(draft)
   const opened = useRef(false)
@@ -104,8 +106,8 @@ function Form({ onRestart }: { onRestart: () => void }) {
     const done = await go(async () => {
       // Only a Google place the host didn't rename keeps its id and coordinates.
       const where = google && google.name.slice(0, 60) === place ? { placeId: google.placeId, lat: google.lat, lng: google.lng } : {}
-      id = (await call('host', { dish, title, city, area, place, address, at, seats, pay, amount: pay === 'treat' ? 0 : Math.round(thousand) * 1000, womenOnly, question, lang: talk, vibe, ...where })).id
-    })
+      id = (await call('host', { dish, title, city, area, place, address, at, seats, pay, amount: pay === 'treat' ? 0 : Math.round(thousand) * 1000, womenOnly, lgbtq, question, lang: talk, vibe, mins, ...where })).id
+    }, ['Đang mở bàn…', 'Opening your table…'])
     if (!done) return
     opened.current = true
     dropDraft()
@@ -166,6 +168,11 @@ function Form({ onRestart }: { onRestart: () => void }) {
               {hours.filter(free).map((h) => <Chip key={h} label={clockTime(new Date(date).setHours(Math.floor(h), (h % 1) * 60))} on={h === hour} onPress={() => setHour(h)} />)}
               {!hours.some(free) && <T>{t('Hôm nay trễ rồi, chọn ngày khác nhé.', 'Too late for today. Pick another day.')}</T>}
             </ScrollView>
+            <View style={{ gap: 8 }}>
+              <T kind="bold">{t('Ăn trong bao lâu?', 'How long will it be?')}</T>
+              <Chips>{lengths.map((m) => <Chip key={m} label={long(m * 60_000, lang)} on={m === mins} onPress={() => setMins(m)} />)}</Chips>
+              {hour !== null && <T kind="small" color={c.soft}>{t(`${clockTime(at)} tới khoảng ${clockTime(at + mins * 60_000)}. Xong sớm thì bạn kết thúc bữa ăn lúc nào cũng được.`, `${clockTime(at)} to about ${clockTime(at + mins * 60_000)}. You can end it sooner once it has started.`)}</T>}
+            </View>
             <Chips>{cities.map((c) => <Chip key={c} label={c} on={c === city} onPress={() => (setCity(c), setArea(''), setGoogle(null))} />)}</Chips>
             {closed ? (
               <T kind="bold">{t(`Scooch chưa mở ở ${city}. Đã có ${here?.waiting ?? 0} người chờ, sắp rồi!`, `Scooch isn’t open in ${city} yet. ${here?.waiting ?? 0} people are waiting, soon!`)}</T>
@@ -194,7 +201,15 @@ function Form({ onRestart }: { onRestart: () => void }) {
               <Chips>{vibes.map((v) => <Chip key={v} label={`${vibeLook[v].emoji} ${t(...vibeName[v])}`} on={v === vibe} onPress={() => setVibe(v === vibe ? null : v)} style={v === vibe ? { backgroundColor: vibeLook[v].color } : undefined} />)}</Chips>
               <T kind="small" color={c.soft}>{vibe ? t(...vibeNote[vibe]) : t('Không bắt buộc. Giúp mọi người biết bàn có hợp với mình không.', 'Optional. Helps people know if the table is for them.')}</T>
             </View>
-            {me!.gender === 'woman' && <Chips><Chip label={t('Chỉ dành cho nữ', 'Women only')} on={womenOnly} onPress={() => setWomenOnly(!womenOnly)} /></Chips>}
+            <View style={{ gap: 8 }}>
+              <T kind="bold">{t('Bàn dành cho ai?', 'Who’s it for?')}</T>
+              <Chips>
+                <Chip label={t('Mọi người', 'Everyone')} on={!womenOnly && !lgbtq} onPress={() => (setWomenOnly(false), setLgbtq(false))} />
+                {me!.gender === 'woman' && <Chip label={t(...forName.women)} look={forLook.women} on={womenOnly} onPress={() => (setWomenOnly(true), setLgbtq(false))} />}
+                <Chip label="LGBTQ+" look={forLook.lgbtq} on={lgbtq} onPress={() => (setLgbtq(true), setWomenOnly(false))} />
+              </Chips>
+              <T kind="small" color={c.soft}>{womenOnly ? t(...forNote.women) : lgbtq ? t(...forNote.lgbtq) : t('Ai cũng xin ngồi được.', 'Anyone can ask to join.')}</T>
+            </View>
           </>
         )}
 

@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect, useState } from 'react'
-import type { TableView } from '../shared/core'
+import type { FriendMessage, TableView } from '../shared/core'
 
 /**
  * When each table's chat was last read on this phone, so Plans and the tab bar
@@ -31,6 +31,12 @@ export const markRead = (table: string, at: number) => {
   listeners.forEach((f) => f())
 }
 
+/** Friend chats keep their marks beside the tables', under a key of their own. */
+export const friendKey = (person: string) => `friend:${person}`
+/** A food friend wrote, or invited you, after you last opened the chat. An invite waiting for you stays marked until you answer. */
+export const unreadFriend = (x: { person: { id: string }; last: FriendMessage | null }) =>
+  loaded && !!x.last && x.last.from === x.person.id && (x.last.at > (marks[friendKey(x.person.id)] ?? 0) || x.last.invite?.state === 'waiting')
+
 /** Re-render whenever a chat is read anywhere in the app. */
 export function useReadMarks() {
   const [, bump] = useState(0)
@@ -39,7 +45,7 @@ export function useReadMarks() {
     listeners.add(f)
     return () => void listeners.delete(f)
   }, [])
-  return { ready: loaded, unread: (x: TableView, me: string | undefined) => unread(x, me) }
+  return { ready: loaded, unread: (x: TableView, me: string | undefined) => unread(x, me), unreadFriend }
 }
 
 /** Someone else wrote after you last opened the chat. */

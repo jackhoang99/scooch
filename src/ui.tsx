@@ -4,7 +4,7 @@ import { play } from './sound'
 import { useUp } from './up'
 import { Image } from 'expo-image'
 import { Children, Fragment, useEffect, useRef, useState } from 'react'
-import type { ComponentRef, ReactNode } from 'react'
+import type { ComponentRef, ComponentType, ReactNode } from 'react'
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import type { PressableProps, StyleProp, TextInputProps, TextProps, TextStyle, ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -20,7 +20,17 @@ type TProps = TextProps & { kind?: 'body' | 'bold' | 'title' | 'big' | 'small'; 
 export const T = ({ kind = 'body', color, style, ...rest }: TProps) => {
   useScheme()
   // Text grows with the phone's own text size, up to what the screens have room for. Headings start out big already.
-  return <Text maxFontSizeMultiplier={kind === 'big' || kind === 'title' ? 1.15 : 1.35} {...rest} style={[s[kind], { color: color ?? c.ink }, style]} />
+  const { fontSize, lineHeight, ...look } = StyleSheet.flatten([s[kind], { color: color ?? c.ink }, style]) as TextStyle
+  return <Text maxFontSizeMultiplier={kind === 'big' || kind === 'title' ? 1.15 : 1.35} {...rest} style={[look, textSize(fontSize ?? 16, lineHeight)]} />
+}
+/**
+ * Every size in the app is written at full size and drawn a little smaller, here and nowhere else.
+ * Text that is already small stays as it is, so it can still be read.
+ */
+const SCALE = 0.88
+const textSize = (size: number, line?: number) => {
+  const to = size <= 12 ? size : Math.max(12, size * SCALE)
+  return { fontSize: to, ...(line ? { lineHeight: (line * to) / size } : {}) }
 }
 
 /** A 3D picture (mascot, dish, object). It floats gently all the time unless `still`. */
@@ -45,10 +55,10 @@ export const Round = ({ label, children, style, ...rest }: Omit<PressableProps, 
   <Press accessibilityRole="button" accessibilityLabel={label} depth={0.88} {...rest} style={[s.round, style]}>{children}</Press>
 )
 
-export const Chip = ({ label, on, onPress, art, style }: { label: string; on?: boolean; onPress: () => void; art?: number; style?: StyleProp<ViewStyle> }) => (
-  <Press accessibilityRole="button" accessibilityState={{ selected: !!on }} depth={0.92} onPress={() => (void Haptics.selectionAsync().catch(() => {}), play('tap'), onPress())} style={[s.chip, on && s.chipOn, style]}>
+export const Chip = ({ label, on, onPress, art, look, style }: { label: string; on?: boolean; onPress: () => void; art?: number; /** A colour of its own, on or off: white words, and a ring and a tick when it's on. */ look?: StyleProp<ViewStyle>; style?: StyleProp<ViewStyle> }) => (
+  <Press accessibilityRole="button" accessibilityState={{ selected: !!on }} depth={0.92} onPress={() => (void Haptics.selectionAsync().catch(() => {}), play('tap'), onPress())} style={[s.chip, on && s.chipOn, look && [look, s.chipRing, on && { borderColor: c.ink }], style]}>
     {art !== undefined && <Pic art={art} size={26} />}
-    <T kind="bold" color={on ? c.white : c.ink} style={{ fontSize: 14 }}>{label}</T>
+    <T kind="bold" color={look ? '#FFFFFF' : on ? c.white : c.ink} style={{ fontSize: 14 }}>{look && on ? `✓ ${label}` : label}</T>
   </Press>
 )
 export const Chips = ({ children }: { children: ReactNode }) => <View style={s.chips}>{children}</View>
@@ -123,6 +133,9 @@ export const Glass = ({ style, children, tint }: { style?: StyleProp<ViewStyle>;
     <View style={[s.glassShape, s.frost, blur, tint ? { backgroundColor: tint } : null, style]}>{children}</View>
   )
 
+/** Things drawn over every open sheet, like the "one sec" card. Registered by their own files, so this one needn't import them. */
+export const sheetLayers: ComponentType[] = []
+
 /** A panel that slides up from the bottom. */
 export function Sheet({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
   const { bottom } = useSafeAreaInsets()
@@ -135,8 +148,8 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
         <View style={s.sheet}>
           <Round label={t('Đóng', 'Close')} onPress={onClose} style={s.close}><XIcon size={18} color={c.ink} weight="bold" /></Round>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 22, paddingTop: 0, paddingBottom: bottom + 22, gap: 16 }}>{children}</ScrollView>
-          <Trouble />
         </View>
+        {sheetLayers.map((L, i) => <L key={i} />)}
       </KeyboardAvoidingView>
     </Modal>
   )
@@ -204,24 +217,8 @@ export function Brow({ color = c.paper }: { color?: string }) {
   return <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: top, backgroundColor: color, opacity: 0.94 }} />
 }
 
-/** One place for whatever just went wrong. It clears itself. */
-export function Trouble() {
-  const { trouble, say, t } = useStore()
-  const { top, bottom } = useSafeAreaInsets()
-  // The keyboard would cover it at the bottom, so it moves up top while you type.
-  const typing = useKeyboardOpen()
-  useEffect(() => {
-    if (!trouble) return
-    const id = setTimeout(() => say(null), 5000)
-    return () => clearTimeout(id)
-  }, [trouble, say])
-  if (!trouble) return null
-  return (
-    <Pressable onPress={() => say(null)} style={[s.trouble, typing ? { top: top + 8 } : { bottom: bottom + 88 }]} accessibilityLiveRegion="assertive" role="alert">
-      <T kind="bold" color="#FFFFFF">{t(...troubleWords[trouble])}</T>
-    </Pressable>
-  )
-}
+/** Text boxes. Phone browsers zoom the page into any box under 16, so the web keeps that. */
+export const INPUT = Platform.OS === 'web' ? 16 : 14
 
 const s = sheet(() => ({
   body: { fontFamily: body, fontSize: 16, lineHeight: 23 },
@@ -235,8 +232,9 @@ const s = sheet(() => ({
   round: { width: 48, height: 48, borderRadius: 24, backgroundColor: c.white, alignItems: 'center', justifyContent: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { minHeight: 44, borderRadius: 14, paddingHorizontal: 14, backgroundColor: c.white, flexDirection: 'row', gap: 6, alignItems: 'center' },
+  chipRing: { borderWidth: 3, borderColor: 'transparent', paddingHorizontal: 12 },
   chipOn: { backgroundColor: c.ink },
-  field: { minHeight: 54, borderRadius: 16, borderWidth: 2, borderColor: c.line, backgroundColor: c.white, paddingHorizontal: 16, paddingVertical: 12, fontFamily: body, fontSize: 16, color: c.ink },
+  field: { minHeight: 54, borderRadius: 16, borderWidth: 2, borderColor: c.line, backgroundColor: c.white, paddingHorizontal: 16, paddingVertical: 12, fontFamily: body, fontSize: INPUT, color: c.ink },
   sheetWrap: { flex: 1, justifyContent: 'flex-end', backgroundColor: c.scrim },
   sheet: { backgroundColor: c.paper, borderTopLeftRadius: 30, borderTopRightRadius: 30, maxHeight: '88%', width: '100%', maxWidth: 480, alignSelf: 'center' },
   close: { alignSelf: 'flex-end', margin: 12, marginBottom: 0, width: 44, height: 44 },
@@ -253,6 +251,5 @@ const s = sheet(() => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingHorizontal: 14, paddingVertical: 10 },
   rowIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   stuck: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18, padding: 28, backgroundColor: c.paper },
-  trouble: { position: 'absolute', left: 16, right: 16, backgroundColor: '#C01F12', borderRadius: 16, padding: 14, zIndex: 50 },
 }))
 const tones = sheet(() => ({ ink: { backgroundColor: c.ink }, white: { backgroundColor: c.white }, plain: { backgroundColor: 'transparent' }, danger: { backgroundColor: c.dangerFill } }))

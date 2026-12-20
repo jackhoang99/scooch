@@ -15,7 +15,8 @@ import { SchemeProvider, useScheme } from '../src/scheme'
 import { StoreProvider, useStore } from '../src/store'
 import { c } from '../src/theme'
 import { Stage } from '../src/stage'
-import { Stuck, Trouble } from '../src/ui'
+import { Toast } from '../src/Toast'
+import { Stuck } from '../src/ui'
 import { YoureIn } from '../src/YoureIn'
 import { takeWelcome } from '../src/welcome'
 import { Alerts } from '../src/Alerts'
@@ -40,13 +41,13 @@ export default function Layout() {
           <View style={{ flex: 1, backgroundColor: c.backdrop }}>
             <View style={{ flex: 1, width: '100%', maxWidth: FRAME, alignSelf: 'center', backgroundColor: c.paper, boxShadow: '0 0 40px #0000002A', overflow: 'hidden' }}>
               <Screens />
-              <Trouble />
+              <Toast />
             </View>
           </View>
         ) : (
           <>
             <Screens />
-            <Trouble />
+            <Toast />
           </>
         )}
       </StoreProvider>
@@ -85,11 +86,14 @@ function Screens() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="table/[id]" />
         <Stack.Screen name="chat/[id]" />
+        <Stack.Screen name="play/[id]" />
+        <Stack.Screen name="friend/[id]" />
         <Stack.Screen name="thread/[id]" />
         <Stack.Screen name="search" />
         <Stack.Screen name="thanks/[id]" options={{ presentation: 'modal' }} />
         <Stack.Screen name="new" options={{ presentation: 'modal' }} />
         <Stack.Screen name="edit" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="settings" />
         <Stack.Screen name="reports" />
         <Stack.Screen name="bank" options={{ presentation: 'modal' }} />
         <Stack.Screen name="email" options={{ presentation: 'modal' }} />

@@ -5,16 +5,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Person, StoryView } from '../shared/core'
 import { ArrowLeftIcon, MagnifyingGlassIcon, XIcon } from '../src/icons'
 import { Bone } from '../src/motion'
-import { PersonCard } from '../src/PersonCard'
+import { PersonSheet } from '../src/PersonSheet'
 import { usePhotoUrls } from '../src/photos'
 import { Face, Post, userOf } from '../src/Post'
 import { useData, useStore } from '../src/store'
 import { body, c, sheet } from '../src/theme'
-import { Round, Sheet, Stuck, T } from '../src/ui'
-import { StoryMenu } from './(tabs)/explore'
+import { INPUT, Round, Stuck, T } from '../src/ui'
+import { StoryMenu } from '../src/PostMenu'
 
 type Tab = 'top' | 'recent' | 'profiles'
-/** Likes and replies, replies counting double: what Top sorts by. */
+/** Likes and replies, a reply counting double: what Top sorts by. */
 const buzzOf = (x: StoryView) => Object.values(x.reactions).reduce((n, k) => n + (k ?? 0), 0) + 2 * (x.replies ?? 0)
 
 /**
@@ -23,12 +23,12 @@ const buzzOf = (x: StoryView) => Object.values(x.reactions).reduce((n, k) => n +
  * Top posts, Recent posts and Profiles.
  */
 export default function Search() {
-  const { q: start } = useLocalSearchParams<{ q?: string }>()
+  const { q: start, tab: first } = useLocalSearchParams<{ q?: string; tab?: Tab }>()
   const { me, t } = useStore()
   const { top, bottom } = useSafeAreaInsets()
   const [text, setText] = useState(start ?? '')
   const [q, setQ] = useState(start ?? '')
-  const [tab, setTab] = useState<Tab>(start?.startsWith('@') ? 'profiles' : 'top')
+  const [tab, setTab] = useState<Tab>(first ?? (start?.startsWith('@') ? 'profiles' : 'top'))
   const [menu, setMenu] = useState<StoryView | null>(null)
   const [person, setPerson] = useState<Person | null>(null)
   // Ask once typing pauses.
@@ -36,12 +36,15 @@ export default function Search() {
     const k = setTimeout(() => setQ(text.trim()), 300)
     return () => clearTimeout(k)
   }, [text])
-  const { data, problem } = useData('search', { city: me!.city, q })
+  const { data: shown, fresh, problem } = useData('search', { city: me!.city, q })
+  // Results from an earlier search never sit under the new words.
+  const data = fresh ? shown : undefined
   const urls = usePhotoUrls(data?.posts.map((x) => x.photo) ?? [])
   const go = (next: string, to?: Tab) => (setText(next), setQ(next), setTab(to ?? (next.startsWith('@') ? 'profiles' : 'top')))
   const back = () => (router.canGoBack() ? router.back() : router.replace('/explore'))
   const empty = !q || q === '#' || q === '@'
-  const posts = data ? (tab === 'top' ? [...data.posts].sort((a, b) => buzzOf(b) - buzzOf(a) || b.at - a.at) : data.posts) : []
+  const found = data?.posts ?? []
+  const posts = tab === 'top' ? [...found].sort((a, b) => buzzOf(b) - buzzOf(a) || b.at - a.at) : found
 
   return (
     <View style={{ flex: 1, backgroundColor: c.white }}>
@@ -129,14 +132,14 @@ export default function Search() {
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
               contentContainerStyle={{ paddingBottom: bottom + 24, maxWidth: 620, width: '100%', alignSelf: 'center' }}
-              renderItem={({ item }) => <Post story={item} url={urls[item.photo]} onMenu={() => setMenu(item)} />}
+              renderItem={({ item }) => <Post story={item} url={urls[item.photo]} onMenu={() => setMenu(item)} onPerson={setPerson} />}
               ListEmptyComponent={<Nothing loading={!data} problem={problem} q={q} />}
             />
           )}
         </>
       )}
       <StoryMenu story={menu} onClose={() => setMenu(null)} />
-      <Sheet open={!!person} onClose={() => setPerson(null)}>{person && <PersonCard person={person} />}</Sheet>
+      <PersonSheet person={person} onClose={() => setPerson(null)} />
     </View>
   )
 }
@@ -151,7 +154,7 @@ function Nothing({ loading, problem, q }: { loading: boolean; problem: Parameter
 const s = sheet(() => ({
   bar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingBottom: 8 },
   box: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 46, paddingHorizontal: 14, borderRadius: 16, backgroundColor: c.well },
-  input: { flex: 1, fontFamily: body, fontSize: 16, color: c.ink, paddingVertical: 0 },
+  input: { flex: 1, fontFamily: body, fontSize: INPUT, color: c.ink, paddingVertical: 0 },
   tabs: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: c.line },
   tab: { flex: 1, alignItems: 'center', paddingVertical: 12, borderBottomWidth: 2, borderBottomColor: 'transparent' },
   tabOn: { borderBottomColor: c.ink },

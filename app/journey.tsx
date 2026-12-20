@@ -53,8 +53,7 @@ export default function Journey() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.paper }}>
-      <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={{ paddingTop: top + 10, paddingHorizontal: 18, paddingBottom: bottom + 30, gap: 18 }}>
-        <Round label={t('Quay lại', 'Back')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/you'))}><ArrowLeftIcon size={22} color={c.ink} weight="bold" /></Round>
+      <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={{ paddingTop: top + 68, paddingHorizontal: 18, paddingBottom: bottom + 30, gap: 18 }}>
         <T kind="big" accessibilityRole="header">{t('Hành trình của bạn', 'Your journey')}</T>
 
         <View style={s.row}>
@@ -152,7 +151,14 @@ export default function Journey() {
         <Passport passport={me.passport} />
         {h.length > 0 && <Btn label={t('Khoe hành trình', 'Share my journey')} onPress={share} />}
       </Animated.ScrollView>
-      <Head y={y} title={t('Hành trình của bạn', 'Your journey')} from={110} />
+      {/* The back button stays put; the title joins it once it has scrolled away. */}
+      <Head
+        y={y}
+        title={t('Hành trình của bạn', 'Your journey')}
+        from={60}
+        left={<Round label={t('Quay lại', 'Back')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/you'))}><ArrowLeftIcon size={22} color={c.ink} weight="bold" /></Round>}
+        right={<View style={{ width: 48 }} />}
+      />
 
       <Sheet open={!!district} onClose={() => setDistrict(null)}>
         {district && (() => {

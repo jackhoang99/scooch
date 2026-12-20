@@ -1,10 +1,11 @@
-import { router } from 'expo-router'
+import { router, useIsFocused } from 'expo-router'
+import { sentAsks } from '../../src/AskSheet'
 import { useDeferredValue, useEffect, useRef, useState } from 'react'
 import { FlatList, Keyboard, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { ASK_CUTOFF, allowed, lasts } from '../../shared/core'
 import type { Me, StoryView, TableView } from '../../shared/core'
 import { areaMiddle, cityMiddle, cities } from '../../shared/places'
-import { AskSheet } from '../../src/AskSheet'
 import { extra, mascotArt } from '../../src/art'
 import { Deck } from '../../src/Deck'
 import type { DeckHandle } from '../../src/Deck'
@@ -15,24 +16,26 @@ import { Appear, Bone, Pulse, Rise } from '../../src/motion'
 import { useData, usePull, useStore } from '../../src/store'
 import { useLive } from '../../src/liveMode'
 import { LiveTable } from '../../src/LiveTable'
-import { StoryMenu } from './explore'
+import { StoryMenu } from '../../src/PostMenu'
 import { TableArt } from '../../src/TableArt'
 import { Save } from '../../src/Save'
 import { useSaved } from '../../src/saved'
 import { byArea, matches } from '../../src/search'
 import { useTop } from '../../src/top'
 import { c, sheet, body } from '../../src/theme'
-import { Btn, Chip, Chips, Glass, Input, Pic, Round, Sheet, Stuck, T } from '../../src/ui'
-import { gen, money, when } from '../../src/when'
+import { INPUT, Btn, Chip, Chips, Glass, Input, Pic, Round, Sheet, Stuck, T } from '../../src/ui'
+import { gen, long, money, when } from '../../src/when'
 import { dishName, payName, plural } from '../../src/words'
 import { useFrame } from '../../src/frame'
-import { VibeFloat, VibeTag, vibeLook } from '../../src/vibes'
+import { ForTag, forLook, VibeFloat, VibeTag, vibeLook } from '../../src/vibes'
 import { AlertButton } from '../../src/TableAlert'
 
 /** Room under the cards for the row of buttons. */
 const ACTIONS = 92
 const filters = {
-  following: ['Đang theo dõi', 'Following', (x: TableView) => x.followed || x.friends.length > 0],
+  women: ['Chỉ nữ', 'Girls only', (x: TableView) => x.womenOnly],
+  lgbtq: ['LGBTQ+', 'LGBTQ+', (x: TableView) => !!x.lgbtq],
+  friends: ['Có bạn ăn', 'Food friends', (x: TableView) => x.friends.length > 0],
   likes: ['Món mình thích', 'Food I like', (x: TableView, me: Me) => me.foods.includes(x.dish)],
   today: ['Hôm nay', 'Today', (x: TableView) => new Date(x.at).toDateString() === new Date().toDateString()],
   weekend: ['Cuối tuần', 'This weekend', (x: TableView) => {
@@ -44,12 +47,11 @@ const filters = {
   }],
   cheap: ['Dưới 70k', 'Under 70k', (x: TableView) => x.amount <= 70_000],
   small: ['Bàn nhỏ', 'Small tables', (x: TableView) => x.seats <= 4],
-  women: ['Chỉ nữ', 'Women only', (x: TableView) => x.womenOnly],
   english: ['Nói tiếng Anh', 'English OK', (x: TableView) => x.lang !== 'vi'],
 } as const
 type Filter = keyof typeof filters
-/** "Today" and "This weekend" replace each other rather than stacking, which on a weekday would match nothing. */
-const apart = { today: 'weekend', weekend: 'today' } as const
+/** "Today" and "This weekend", like "Girls only" and "LGBTQ+", replace each other rather than stacking, which would match nothing. */
+const apart = { today: 'weekend', weekend: 'today', women: 'lgbtq', lgbtq: 'women' } as const
 
 /** Home: the live table while you're at a meal, otherwise every table to scooch into. */
 export default function Home() {
@@ -74,7 +76,6 @@ function Discover() {
   useEffect(() => setCity(me!.city), [me!.city]) // eslint-disable-line react-hooks/exhaustive-deps
   const [picking, setPicking] = useState(false)
   const [on, setOn] = useState<Filter[]>([])
-  const [asking, setAsking] = useState<string | null>(null)
   const [height, setHeight] = useState(0)
   // The district whose tables are listed, after tapping its pin.
   const [district, setDistrict] = useState<string | null>(null)
@@ -96,7 +97,9 @@ function Discover() {
   const looking = useDeferredValue(query)
   const narrowed = on.length > 0 || savedOnly || query.trim() !== ''
   const clear = () => (setOn([]), setSavedOnly(false), setQuery(''), setSearching(false))
-  const filtered = data?.open.filter((x) => on.every((f) => filters[f][2](x, me!)) && (!savedOnly || isSaved(x.id)) && matches(x, looking))
+  // Only tables you can still ask for (asks close an hour before), plus ones you're waiting on.
+  // An ask that ran out or was turned down is done with; it doesn't come back round.
+  const filtered = data?.open.filter((x) => (x.mine === 'none' ? x.at - ASK_CUTOFF > Date.now() : x.mine === 'waiting' || x.mine === 'standby') && on.every((f) => filters[f][2](x, me!)) && (!savedOnly || isSaved(x.id)) && matches(x, looking))
   // Nearest first, by neighbourhood: the real place stays hidden until you have a seat.
   const shown = near && here && filtered ? [...filtered].sort((a, b) => (distanceTo(here, a) ?? Infinity) - (distanceTo(here, b) ?? Infinity)) : filtered
   const inDistrict = district ? (shown ?? []).filter((x) => x.area === district) : []
@@ -105,26 +108,31 @@ function Discover() {
     if (await findMe(true)) setNear(true)
     else say('location')
   }
-  const left = shown?.filter((x) => !seen.includes(x.id)) ?? []
+  // The cards are for deciding, so tables you've already asked for live in Plans instead, and ones you can't join stay in the list and map.
+  const left = shown?.filter((x) => !seen.includes(x.id) && x.mine === 'none' && (allowed(x, me!.gender) || on.includes('women'))) ?? []
   const card = height - ACTIONS
   // Right asks for a stool (or opens a table you can't ask at). Left passes for now.
   const swiped = (x: TableView, dir: 1 | -1) => {
     setSeen((v) => [...v, x.id])
     if (dir === -1) return
-    if (x.mine === 'none' && x.at > Date.now()) setAsking(x.id)
-    else router.push(`/table/${x.id}`)
+    // Right opens the table, to look it over and scooch in from there.
+    pending.current = x.id
+    router.push(`/table/${x.id}`)
   }
   const rewind = () => {
     if (!seen.length) return
     deck.current?.rewind()
     setSeen((v) => v.slice(0, -1))
   }
-  // Closing the question without asking puts the table back on top.
-  const closeAsk = (sent?: boolean) => {
-    const id = asking
-    setAsking(null)
-    if (!sent && id && seen.at(-1) === id) rewind()
-  }
+  // Back from a swiped table without asking: it goes back on top of the cards.
+  const pending = useRef<string | null>(null)
+  const focused = useIsFocused()
+  useEffect(() => {
+    const id = pending.current
+    if (!focused || !id) return
+    pending.current = null
+    if (!sentAsks.has(id) && data?.open.find((x) => x.id === id)?.mine === 'none' && seen.at(-1) === id) rewind()
+  }, [focused]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <View style={{ flex: 1, paddingTop: top + 6 }}>
@@ -179,8 +187,8 @@ function Discover() {
         <Chip label={t('Gần tôi', 'Near me')} on={near && !!here} onPress={nearMe} />
         {(savedOnly || data?.open.some((x) => isSaved(x.id))) && <Chip label={t('Đã lưu', 'Saved')} on={savedOnly} onPress={() => setSavedOnly(!savedOnly)} />}
         {(Object.keys(filters) as Filter[])
-          .filter((f) => (f !== 'women' || me!.gender === 'woman') && (f !== 'following' || me!.following.length > 0 || me!.friends.length > 0) && (f !== 'likes' || me!.foods.length > 0))
-          .map((f) => <Chip key={f} label={t(filters[f][0], filters[f][1])} on={on.includes(f)} onPress={() => setOn(on.includes(f) ? on.filter((x) => x !== f) : [...on.filter((x) => !(f in apart && x === apart[f as keyof typeof apart])), f])} />)}
+          .filter((f) => (f !== 'friends' || me!.friends.length > 0) && (f !== 'likes' || me!.foods.length > 0))
+          .map((f) => <Chip key={f} label={t(filters[f][0], filters[f][1])} look={f === 'women' || f === 'lgbtq' ? forLook[f] : undefined} on={on.includes(f)} onPress={() => setOn(on.includes(f) ? on.filter((x) => x !== f) : [...on.filter((x) => !(f in apart && x === apart[f as keyof typeof apart])), f])} />)}
       </ScrollView>
       <View style={{ flex: 1 }} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
         {!data && problem && <Stuck problem={problem} />}
@@ -248,7 +256,7 @@ function Discover() {
                 yes={t('XIN GHẾ', 'SCOOCH')}
                 no={t('ĐỂ SAU', 'PASS')}
                 onSwipe={swiped}
-                render={(x) => <Card table={x} height={card} width={width - 24} far={distanceTo(here, x)} onAsk={() => setAsking(x.id)} />}
+                render={(x) => <Card table={x} height={card} width={width - 24} far={distanceTo(here, x)} onAsk={() => router.push(`/table/${x.id}?ask=1`)} />}
               />
             ) : (
               <View style={[s.empty, { height: card }]}>
@@ -282,7 +290,6 @@ function Discover() {
           </Appear>
         )}
       </View>
-      <AskSheet table={shown?.find((x) => x.id === asking) ?? null} onClose={closeAsk} />
       <Sheet open={inDistrict.length > 0} onClose={() => setDistrict(null)}>
         <T kind="title">{t(`${inDistrict.length} bàn ở ${district}`, `${plural(inDistrict.length, 'table')} in ${district}`)}</T>
         {/* The sheet slides away before the table opens: iPhones won't do both at once. */}
@@ -312,13 +319,12 @@ function Card({ table: x, height, width, far, onAsk }: { table: TableView; heigh
       <Pressable onPress={open} accessibilityRole="button" accessibilityLabel={`${x.title}. ${when(x.at, lang)}. ${x.area}`} style={StyleSheet.absoluteFill} />
       {x.mine === 'none' && <Save id={x.id} style={s.cardSave} />}
       <View pointerEvents="none" style={[s.tags, x.mine === 'none' && { marginRight: 50 }]}>
+        <ForTag table={x} />
         {x.vibe && <VibeTag vibe={x.vibe} />}
-        <Tag text={when(x.at, lang)} />
+        <Tag text={`${when(x.at, lang)} · ${long(lasts(x), lang, true)}`} />
         {far !== null && <Tag text={howFar(far, true)} />}
         <Tag text={x.pay === 'treat' ? t(...payName.treat) : `${x.pay === 'price' ? '' : '~'}${money(x.amount)}`} />
-        {x.womenOnly && <Tag text={t('Chỉ nữ', 'Women only')} />}
         {x.lang !== 'vi' && <Tag text={x.lang === 'both' ? 'VI ⇄ EN' : 'English'} />}
-        {x.followed && <Tag text={t('🔔 Đang theo dõi', '🔔 Following')} />}
         {x.friends.length > 0 && <Tag text={t(`♥ ${x.friends.length} bạn ăn`, `♥ ${x.friends.length} food ${x.friends.length === 1 ? 'friend' : 'friends'}`)} />}
       </View>
       <View pointerEvents="none"><T kind="big" numberOfLines={height < 520 ? 2 : 3} style={{ fontSize: height < 520 ? 24 : 29, lineHeight: height < 520 ? 33 : 41 }}>{x.title}</T></View>
@@ -386,14 +392,13 @@ function Line({ table: x, far, onOpen }: { table: TableView; far: number | null;
       <Pressable onPress={onOpen ?? (() => (Keyboard.dismiss(), router.push(`/table/${x.id}`)))} accessibilityRole="button" accessibilityLabel={`${x.title}. ${when(x.at, lang)}. ${x.area}`} style={({ pressed }) => [StyleSheet.absoluteFill, { borderRadius: 24 }, pressed && { backgroundColor: '#FFFFFF33' }]} />
       <View pointerEvents="none"><TableArt size={92} dish={x.dish} vibe={x.vibe} people={x.people} seats={x.seats} /></View>
       <View pointerEvents="none" style={{ flex: 1, gap: 3 }}>
-        <T kind="bold" style={{ fontSize: 13.5, lineHeight: 18 }}>{[when(x.at, lang), x.area, far !== null ? howFar(far, true) : null].filter(Boolean).join(' · ')}</T>
+        <T kind="bold" style={{ fontSize: 13.5, lineHeight: 18 }}>{[`${when(x.at, lang)} (${long(lasts(x), lang, true)})`, x.area, far !== null ? howFar(far, true) : null].filter(Boolean).join(' · ')}</T>
         <T kind="title" numberOfLines={2} style={{ fontSize: 17, lineHeight: 25 }}>{x.title}</T>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5 }}>
+          <ForTag table={x} small />
           {x.vibe && <VibeTag vibe={x.vibe} small />}
           <Mini text={x.pay === 'treat' ? t(...payName.treat) : `${x.pay === 'price' ? '' : '~'}${money(x.amount)}`} />
           <Mini text={t(`Còn ${free} ghế`, free === 1 ? '1 stool left' : `${free} stools left`)} />
-          {x.followed && <Mini text={t('🔔 Theo dõi', '🔔 Following')} />}
-          {x.womenOnly && <Mini text={t('Chỉ nữ', 'Women only')} />}
           {x.lang !== 'vi' && <Mini text={x.lang === 'both' ? 'VI ⇄ EN' : 'English'} />}
         </View>
       </View>
@@ -422,7 +427,7 @@ const s = sheet(() => ({
   face: { width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   search: { width: 44, height: 44, borderRadius: 16, backgroundColor: c.white, alignItems: 'center', justifyContent: 'center' },
   find: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 14, marginBottom: 10, backgroundColor: c.white, borderRadius: 16, borderWidth: 2, borderColor: c.line, paddingHorizontal: 14, minHeight: 48 },
-  findInput: { flex: 1, fontFamily: body, fontSize: 16, color: c.ink, paddingVertical: 10, outlineStyle: 'none' } as object,
+  findInput: { flex: 1, fontFamily: body, fontSize: INPUT, color: c.ink, paddingVertical: 10, outlineStyle: 'none' } as object,
   cardSave: { position: 'absolute', top: 16, right: 16, zIndex: 2 },
   modes: { flexDirection: 'row', backgroundColor: c.white, borderRadius: 16, padding: 3, gap: 2 },
   mode: { width: 40, height: 38, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },

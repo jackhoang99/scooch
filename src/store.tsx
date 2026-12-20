@@ -17,7 +17,9 @@ import { dropDraft } from './drafts'
 import { renewing, savedSignIn } from './supabase'
 
 export const isDemo = !supabase
-export type Trouble = Problem | 'offline' | 'location'
+export type Trouble = Problem | 'offline' | 'oops' | 'location' | 'too-late'
+/** The server couldn't be reached, or fell over: worth trying again by itself. */
+const passing = (p: Trouble) => p === 'offline' || p === 'oops'
 type Call = <K extends Action>(action: K, ...args: Args<K> extends undefined ? [] : [Args<K>]) => Promise<Result<K>>
 type AnyCall = (action: Action, args?: unknown) => Promise<unknown>
 
@@ -33,7 +35,8 @@ type Store = {
   /** Just signed in, and still finding out whether this account has a profile. */
   checking: boolean
   call: Call
-  trouble: Trouble | null
+  /** What went wrong last. `n` goes up each time, so the same message twice can be told apart. */
+  trouble: { what: Trouble; n: number } | null
   say: (p: Trouble | null) => void
   /** Load everything again, for pull to refresh. */
   refresh: () => void
@@ -96,7 +99,9 @@ const online: AnyCall = async (action, args) => {
   if (error.code === 'P0001' && isProblem(error.message)) throw new Nope(error.message)
   // Not signed in, so the function isn't ours to call.
   if (error.code === '42501') throw new Nope('sign-in')
-  throw new Error('offline')
+  // An answer with a code came from the server, so the connection is fine and the fault is ours.
+  if (error.code) console.warn(name, error.code, error.message)
+  throw new Error(error.code ? 'oops' : 'offline')
 }
 
 /** The database nudges each person on their own channel, and everyone when tables change. */
@@ -119,10 +124,10 @@ const listen = (id: string): RealtimeChannel[] => {
 
 export const troubleOf = (e: unknown): Trouble => {
   if (e instanceof Nope) return e.problem
-  if (e instanceof Error && (e.message === 'offline' || e.message === 'location')) return e.message
+  if (e instanceof Error && (e.message === 'offline' || e.message === 'oops' || e.message === 'location' || e.message === 'too-late')) return e.message
   // Something we didn't expect. Say so rather than leave a button that does nothing.
   console.warn(e)
-  return 'offline'
+  return 'oops'
 }
 
 export function StoreProvider({ children, onReady }: { children: ReactNode; onReady: () => void }) {
@@ -133,10 +138,10 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
   const [lost, setLost] = useState(false)
   // Coming back to the app draws everything again, since "in 2 hours" may have moved on.
   const [visit, setVisit] = useState(0)
-  const [trouble, setTrouble] = useState<Trouble | null>(null)
+  const [trouble, setTrouble] = useState<Store['trouble']>(null)
   const say = useCallback((p: Trouble | null) => {
     if (p) play('error')
-    setTrouble(p)
+    setTrouble((was) => (p ? { what: p, n: (was?.n ?? 0) + 1 } : null))
   }, [])
   const [user, setUser] = useState<string | null | undefined>(isDemo ? 'me' : undefined)
   const backend = useRef<AnyCall>(null)
@@ -254,7 +259,11 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
       lang, me: me ?? null, trouble, say, refresh: changed, lost: lost && me === undefined,
       signedIn: !!user,
       checking: !!user && !isDemo && meOf !== user && !lost,
-      signOut: async () => void (await supabase?.auth.signOut()),
+      // This phone only. Without a connection nothing is signed out, so say so.
+      signOut: async () => {
+        const gone = await supabase?.auth.signOut({ scope: 'local' })
+        if (gone?.error) throw new Error('offline')
+      },
       setLang: (l) => {
         setLangState(l)
         void AsyncStorage.setItem('scooch-lang', l)
@@ -278,7 +287,7 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
  * is looking at waits until it's back in view. Losing the connection keeps
  * what's already on screen; `problem` is only set when there's nothing to show.
  */
-export function useData<K extends 'tables' | 'table' | 'reports' | 'stories' | 'thread' | 'search'>(action: K, args: Args<K>) {
+export function useData<K extends 'tables' | 'table' | 'reports' | 'stories' | 'thread' | 'search' | 'friendChats' | 'friendChat'>(action: K, args: Args<K>) {
   const { call } = useStore()
   const awake = useContext(Awake)
   const key = JSON.stringify(args)
@@ -307,7 +316,7 @@ export function useData<K extends 'tables' | 'table' | 'reports' | 'stories' | '
           if (!on) return
           const p = troubleOf(e)
           setProblem(p)
-          if (p === 'offline') again = setTimeout(look, 5000)
+          if (passing(p)) again = setTimeout(look, 5000)
         },
       )
     }
@@ -319,21 +328,53 @@ export function useData<K extends 'tables' | 'table' | 'reports' | 'stories' | '
       watchers.delete(look)
     }
   }, [action, key, awake])
-  return { data, problem: data !== undefined && problem === 'offline' ? undefined : problem }
+  // `fresh` is false while the data on screen still answers an earlier question (a search you've since changed).
+  const fresh = got.current.key === `${action}|${key}`
+  return { data, fresh, problem: data !== undefined && problem && passing(problem) ? undefined : problem }
 }
 
 /** Run something once at a time, and show what went wrong if it does. */
+// Work that has run past SLOW, so the little "one sec" popup shows instead of a button that seems stuck.
+const SLOW = 600
+const slowWork = new Map<number, Two | undefined>()
+const slowHeard = new Set<() => void>()
+let slowId = 0
+const tellSlow = () => slowHeard.forEach((f) => f())
+/** Mark something that may take a while; the popup shows only if it does. Words say what's happening. */
+export async function slowly<T>(work: Promise<T>, words?: Two): Promise<T> {
+  const id = ++slowId
+  const k = setTimeout(() => (slowWork.set(id, words), tellSlow()), SLOW)
+  try {
+    return await work
+  } finally {
+    clearTimeout(k)
+    if (slowWork.delete(id)) tellSlow()
+  }
+}
+/** What's running slow right now, if anything, with the latest words to show. */
+export function useSlowWork() {
+  const [, redraw] = useState(0)
+  useEffect(() => {
+    const f = () => redraw((n) => n + 1)
+    slowHeard.add(f)
+    return () => void slowHeard.delete(f)
+  }, [])
+  if (!slowWork.size) return null
+  return { words: [...slowWork.values()].reverse().find(Boolean) }
+}
+
 export function useDo() {
   const { say } = useStore()
   const [busy, setBusy] = useState(false)
   const running = useRef(false)
-  const go = async (f: () => Promise<unknown>) => {
+  /** Run it once at a time; `words` are what the popup says if it takes a while ("Posting your photo…"). */
+  const go = async (f: () => Promise<unknown>, words?: Two) => {
     if (running.current) return false
     running.current = true
     setBusy(true)
     say(null)
     try {
-      await f()
+      await slowly(f(), words)
       return true
     } catch (e) {
       say(troubleOf(e))

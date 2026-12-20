@@ -14,7 +14,11 @@ export type Found = Spot & {
   placeId: string; name: string; address: string; rating: number | null; count: number; price: number | null
   /** Google's name for the place's first photo (or `dish:<dish>` in the demo), and who took it. */
   photo?: string | null; photoBy?: string | null
+  /** A ready address for that photo at thumbnail size, sent along with the search results. */
+  thumb?: string | null
 }
+/** The thumbnail width the places function fetches with search results. */
+const THUMB = 170
 /** What Google says about a place, for a host deciding where to eat. */
 export type Details = {
   placeId: string
@@ -36,8 +40,13 @@ async function ask<T>(body: object): Promise<T> {
 }
 
 /** Restaurants and cafés matching what the host typed, near the city. */
-export const searchPlaces = (text: string, city: City, lang: 'vi' | 'en'): Promise<Found[]> =>
-  supabase ? ask({ kind: 'search', text, city, lang }) : Promise.resolve(demoSearch(text, city, lang))
+export const searchPlaces = async (text: string, city: City, lang: 'vi' | 'en'): Promise<Found[]> => {
+  if (!supabase) return demoSearch(text, city, lang)
+  const found = await ask<Found[]>({ kind: 'search', text, city, lang })
+  // Thumbnails that came with the results are ready at once, for the list and the picked place.
+  for (const f of found) if (f.photo && f.thumb) for (const w of [THUMB, 160]) photos.set(`${f.photo}@${w}`, Promise.resolve(f.thumb))
+  return found
+}
 
 /** The Google rating of a table's place, for anyone who can see the table. */
 export const ratingOf = (table: string, lang: 'vi' | 'en'): Promise<Rating | null> =>

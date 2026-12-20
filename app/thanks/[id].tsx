@@ -9,6 +9,7 @@ import { ImagesIcon, XIcon } from '../../src/icons'
 import { Confetti, Loading } from '../../src/motion'
 import { useData, useDo, useStore } from '../../src/store'
 import { Stool } from '../../src/TableArt'
+import { TableMates } from '../../src/TableMates'
 import { c, sheet } from '../../src/theme'
 import { Btn, Chip, Chips, Field, Pic, Round, Sheet, Stuck, T } from '../../src/ui'
 import { noteName, softNotes, stickerName } from '../../src/words'
@@ -132,6 +133,7 @@ export default function Thanks() {
         <View style={s.done}>
           <Pic art={extra.party} size={120} />
           <T kind="big" style={{ textAlign: 'center' }}>{t('Xong! Hẹn bữa sau', 'All done. Until the next one')}</T>
+          <TableMates table={x} />
           {x.album ? (
             <>
               <T color={c.soft} style={{ textAlign: 'center' }}>{t('Có ảnh đẹp? Thêm vào album của bàn, chỉ người trong bàn thấy.', 'Got good photos? Add them to the table’s album. Only the table sees them.')}</T>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ComponentRef } from 'react'
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native'
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native'
 import type { TextInput } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { checkEmail } from '../shared/emailCheck'
@@ -29,13 +29,6 @@ export function EmailSignIn({ onBack }: { onBack: () => void }) {
   const [busy, setBusy] = useState(false)
   const [wrong, setWrong] = useState<string | null>(null)
   const box = useRef<ComponentRef<typeof TextInput>>(null)
-  // The envelope folds away while the keyboard is up, so the checks under the box stay in sight.
-  const [typing, setTyping] = useState(false)
-  useEffect(() => {
-    const up = Keyboard.addListener('keyboardWillShow', () => setTyping(true))
-    const down = Keyboard.addListener('keyboardWillHide', () => setTyping(false))
-    return () => (up.remove(), down.remove())
-  }, [])
   // Checked only when you press send; typing again clears what was said.
   const check = checkEmail(email)
   const addr = check.ok ? check.address : email.trim().toLowerCase()
@@ -57,22 +50,28 @@ export function EmailSignIn({ onBack }: { onBack: () => void }) {
     return () => clearTimeout(id)
   }, [left])
 
+  // Straight to the code screen, like Slack and Notion: the email goes in the background (it can
+  // take a few seconds), the frog pops out once it's sent, and a failure brings you back with why.
+  const [sending, setSending] = useState(false)
   const send = async () => {
     const to = sentTo ?? addr
-    setBusy(true)
+    const first = !sentTo
+    setSending(true)
     setWrong(null)
+    setSentTo(to)
+    setCode('')
+    if (first) setTimeout(() => box.current?.focus(), 350)
     const { error } = await supabase!.auth.signInWithOtp({ email: to, options: { shouldCreateUser: true } })
-    setBusy(false)
-    if (error)
+    setSending(false)
+    if (error) {
+      if (first) setSentTo(null)
       return setWrong(
         error.status === 429
           ? t('Gửi nhiều quá rồi. Đợi một chút rồi thử lại nhé.', 'That’s a lot of codes. Wait a moment and try again.')
           : t('Chưa gửi được mã. Kiểm tra email rồi thử lại.', 'Couldn’t send the code. Check the address and try again.'),
       )
-    setSentTo(to)
-    setCode('')
+    }
     setLeft(WAIT)
-    setTimeout(() => box.current?.focus(), 350)
   }
   const verify = async (token: string) => {
     setBusy(true)
@@ -100,7 +99,7 @@ export function EmailSignIn({ onBack }: { onBack: () => void }) {
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.in, { paddingBottom: bottom + 24 }]}>
         {!sentTo ? (
           <>
-            {!typing && <View style={s.art}><MailArt sent={false} /></View>}
+            <View style={s.art}><MailArt sent={false} /></View>
             <T kind="big">{t('Email của bạn', 'Your email')}</T>
             <T color={c.soft}>{t('Đội Scooch gửi bạn một mã 6 số để vào. Không cần mật khẩu, và email không hiện trên hồ sơ.', 'The Scooch team emails you a 6-digit code to get in. No password, and your email never shows on your profile.')}</T>
             <View>
@@ -142,13 +141,13 @@ export function EmailSignIn({ onBack }: { onBack: () => void }) {
           </>
         ) : (
           <>
-            <View style={s.art}><MailArt sent /></View>
+            <View style={s.art}><MailArt sent={!sending} sending={sending} /></View>
             <T kind="big">{t('Nhập mã', 'Enter the code')}</T>
-            <T color={c.soft}>{t(`Mã 6 số vừa gửi tới ${sentTo}.`, `We just sent a 6-digit code to ${sentTo}.`)}</T>
+            <T color={c.soft} accessibilityLiveRegion="polite">{sending ? t(`Đang gửi mã 6 số tới ${sentTo}…`, `Sending a 6-digit code to ${sentTo}…`) : t(`Mã 6 số vừa gửi tới ${sentTo}.`, `We just sent a 6-digit code to ${sentTo}.`)}</T>
             <CodeBoxes ref={box} code={code} onChange={type} busy={busy} />
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
               <Btn tone="plain" label={t('Đổi email', 'Change email')} onPress={() => (setSentTo(null), setCode(''), setWrong(null))} style={{ minHeight: 44 }} />
-              <Btn tone="plain" label={left > 0 ? t(`Gửi lại sau ${left}s`, `Resend in ${left}s`) : t('Gửi lại mã', 'Resend code')} disabled={busy || left > 0} onPress={send} style={{ minHeight: 44 }} />
+              <Btn tone="plain" label={sending ? t('Đang gửi…', 'Sending…') : left > 0 ? t(`Gửi lại sau ${left}s`, `Resend in ${left}s`) : t('Gửi lại mã', 'Resend code')} disabled={busy || sending || left > 0} onPress={send} style={{ minHeight: 44 }} />
             </View>
             <T kind="small" color={c.soft}>{t('Không thấy thư? Xem trong mục Quảng cáo hoặc Spam.', 'Can’t see it? Check Promotions or Spam.')}</T>
           </>

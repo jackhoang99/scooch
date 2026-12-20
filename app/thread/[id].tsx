@@ -2,17 +2,19 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import type { Person, StoryView } from '../../shared/core'
+import type { Person, Reaction, StoryView } from '../../shared/core'
 import { buzz } from '../../src/AskSheet'
 import { ArrowLeftIcon, AtIcon, PaperPlaneRightIcon } from '../../src/icons'
 import { Loading } from '../../src/motion'
 import { usePhotoUrls } from '../../src/photos'
 import { Face, Mentions, Post, userOf } from '../../src/Post'
+import { PersonSheet } from '../../src/PersonSheet'
+import { ReactButtons, ReactionChips } from '../../src/Reactions'
 import { useData, useDo, useStore } from '../../src/store'
 import { c, sheet, body } from '../../src/theme'
-import { Btn, Input, Round, Sheet, Stuck, T } from '../../src/ui'
+import { INPUT, Btn, Input, Round, Sheet, Stuck, T } from '../../src/ui'
 import { ago } from '../../src/when'
-import { StoryMenu } from '../(tabs)/explore'
+import { StoryMenu } from '../../src/PostMenu'
 
 /** The @word being typed at the end of the text, if any. */
 const typingAt = (text: string) => /(?:^|\s)@([A-Za-z0-9._]*)$/.exec(text)?.[1]
@@ -31,9 +33,11 @@ export default function Thread() {
   const urls = usePhotoUrls(x ? [x.story.photo] : [])
   const [text, setText] = useState('')
   const [menu, setMenu] = useState<StoryView | null>(null)
+  const [person, setPerson] = useState<Person | null>(null)
   const [mine, setMine] = useState<string | null>(null)
   const back = () => (router.canGoBack() ? router.back() : router.replace('/explore'))
   if (!x) return problem ? <Stuck problem={problem} /> : <Loading top={top} />
+  const reactTo = (reply: string, reaction: Reaction | null) => void go(() => call('reactReply', { story: id, reply, reaction }))
   const word = typingAt(text)
   const suggest = word === undefined ? [] : x.people.filter((p) => userOf(p).startsWith(word.toLowerCase())).slice(0, 5)
   const mention = (p: Person) => setText(text.replace(/@([A-Za-z0-9._]*)$/, `@${userOf(p)} `))
@@ -60,22 +64,26 @@ export default function Thread() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
         contentContainerStyle={{ paddingBottom: 16, maxWidth: 620, width: '100%', alignSelf: 'center' }}
-        ListHeaderComponent={<Post story={x.story} url={urls[x.story.photo]} onMenu={() => setMenu(x.story)} open={false} line={x.replies.length > 0} />}
+        ListHeaderComponent={<Post story={x.story} url={urls[x.story.photo]} onMenu={() => setMenu(x.story)} onPerson={setPerson} open={false} line={x.replies.length > 0} />}
         renderItem={({ item: r, index }) => (
           <Pressable onLongPress={() => (r.mine || x.story.author.id === me?.id) && setMine(r.id)} style={s.reply} accessibilityHint={r.mine ? t('Giữ để xoá', 'Long press to delete') : undefined}>
             <View style={{ alignItems: 'center', width: 40 }}>
-              <Face person={r.author} size={34} />
+              <Pressable onPress={() => setPerson(r.author)} hitSlop={6} accessibilityRole="button" accessibilityLabel={t(`Xem hồ sơ ${r.author.name}`, `See ${r.author.name}’s profile`)}><Face person={r.author} size={34} /></Pressable>
               {index < x.replies.length - 1 && <View style={s.thread} />}
             </View>
             <View style={{ flex: 1, gap: 2 }}>
               <View style={{ flexDirection: 'row', gap: 8 }}>
-                <T kind="bold">{userOf(r.author)}</T>
+                <Pressable onPress={() => setPerson(r.author)} hitSlop={6}><T kind="bold">{userOf(r.author)}</T></Pressable>
                 <T color={c.soft}>{ago(r.at, lang)}</T>
               </View>
               <Mentions text={r.text} />
-              <Pressable onPress={() => setText(`${text ? `${text.trimEnd()} ` : ''}@${userOf(r.author)} `)} hitSlop={8} style={{ alignSelf: 'flex-start', paddingTop: 4 }}>
+              <ReactionChips counts={r.reactions ?? {}} mine={r.reacted ?? null} onReact={(v) => reactTo(r.id, v)} />
+              <View style={s.acts}>
+              <ReactButtons size={18} counts={r.reactions ?? {}} mine={r.reacted ?? null} onReact={(v) => reactTo(r.id, v)} />
+              <Pressable onPress={() => setText(`${text ? `${text.trimEnd()} ` : ''}@${userOf(r.author)} `)} hitSlop={8} style={{ paddingHorizontal: 8 }}>
                 <T kind="small" color={c.soft}>{t('Trả lời', 'Reply')}</T>
               </Pressable>
+              </View>
             </View>
           </Pressable>
         )}
@@ -113,6 +121,7 @@ export default function Thread() {
           <PaperPlaneRightIcon size={18} color={c.white} weight="fill" />
         </Pressable>
       </View>
+      <PersonSheet person={person} onClose={() => setPerson(null)} />
       <StoryMenu story={menu} onClose={() => setMenu(null)} />
       <Sheet open={!!mine} onClose={() => setMine(null)}>
         <T kind="title">{t('Xoá câu trả lời này?', 'Delete this reply?')}</T>
@@ -126,10 +135,11 @@ export default function Thread() {
 const s = sheet(() => ({
   bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: c.line },
   reply: { flexDirection: 'row', gap: 12, paddingHorizontal: 16, paddingTop: 12 },
+  acts: { flexDirection: 'row', alignItems: 'center', marginLeft: -8, zIndex: 5 },
   thread: { flex: 1, width: 2, backgroundColor: c.line, marginTop: 6, borderRadius: 1, minHeight: 12 },
   suggest: { borderTopWidth: 1, borderTopColor: c.line, paddingVertical: 4, backgroundColor: c.white },
   person: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 8 },
   compose: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingTop: 8, borderTopWidth: 1, borderTopColor: c.line, backgroundColor: c.white },
-  input: { flex: 1, fontFamily: body, fontSize: 16, color: c.ink, maxHeight: 110, paddingVertical: 8 },
+  input: { flex: 1, fontFamily: body, fontSize: INPUT, color: c.ink, maxHeight: 110, paddingVertical: 8 },
   send: { width: 36, height: 36, borderRadius: 18, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center' },
 }))

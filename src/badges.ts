@@ -31,7 +31,7 @@ export type Facts = { city: City; passport: Passport; stickers: Partial<Record<S
 
 const hourOf = (at: number) => new Date(at).getHours() + new Date(at).getMinutes() / 60
 const most = (xs: string[]) => Math.max(0, ...Object.values(xs.reduce<Record<string, number>>((n, x) => ((n[x] = (n[x] ?? 0) + 1), n), {})))
-const sweets: Dish[] = ['che', 'trasua', 'caphe']
+const sweets: Dish[] = ['che', 'trasua', 'matcha', 'caphe']
 
 export function badges(f: Facts): Badge[] {
   const h = f.passport.history
@@ -41,7 +41,7 @@ export function badges(f: Facts): Badge[] {
     id, icon, name, how, have, levels, level: levels.filter((l) => have >= l).length, secret,
   })
   return [
-    make('dishes', '🥢', ['Sổ ăn', 'Food passport'], (n) => [`Ăn ${n} món khác nhau`, `Eat ${n} different dishes`], f.passport.dishes.length, [3, 7, dishes.length]),
+    make('dishes', '🥢', ['Thợ săn món', 'Dish hunter'], (n) => [`Ăn ${n} món khác nhau`, `Eat ${n} different dishes`], f.passport.dishes.length, [3, 7, dishes.length]),
     make('areas', '🗺️', [`Dân ${f.city}`, `${f.city} local`], (n) => [`Ăn ở ${n} khu của ${f.city}`, `Eat in ${n} districts of ${f.city}`],
       f.passport.areas.filter((a) => cityAreas.includes(a)).length, [3, 6, cityAreas.length]),
     make('cities', '🛵', ['Đi đâu cũng ăn', 'On the road'], (n) => [`Ăn chung ở ${n} thành phố`, `Share a table in ${n} cities`], new Set(h.map((e) => e.city)).size, [2, 3]),

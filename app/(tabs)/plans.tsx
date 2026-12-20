@@ -5,6 +5,7 @@ import type { ScrollView } from 'react-native'
 import type { ComponentRef } from 'react'
 import Animated from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { lasts } from '../../shared/core'
 import type { TableView } from '../../shared/core'
 import { extra } from '../../src/art'
 import { useData, useDo, usePull, useStore } from '../../src/store'
@@ -17,7 +18,7 @@ import { Head, useScrolled } from '../../src/Head'
 import { useTop } from '../../src/top'
 import { c, sheet } from '../../src/theme'
 import { Btn, Label, Pic, Stuck, T } from '../../src/ui'
-import { when } from '../../src/when'
+import { long, when } from '../../src/when'
 import { reasonName } from '../../src/words'
 
 export default function Plans() {
@@ -114,7 +115,7 @@ function NextUp({ table: x }: { table: TableView }) {
           {left > 0 && <T kind="bold">{t('Còn', 'In')}</T>}
           <T kind="big" numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 30, lineHeight: 44 }} accessibilityLabel={left > 0 ? t(`Còn ${big}`, `In ${big}`) : big}>{big}</T>
           <T kind="title" numberOfLines={2} style={{ fontSize: 18, lineHeight: 26 }}>{x.title}</T>
-          <T kind="small">{`${when(x.at, lang)} · ${x.area}`}</T>
+          <T kind="small">{`${when(x.at, lang)} (${long(lasts(x), lang, true)}) · ${x.area}`}</T>
         </View>
         <TableArt size={128} dish={x.dish} people={x.people} seats={x.seats} />
       </View>
@@ -163,12 +164,12 @@ function CalledOff() {
     <View style={s.off}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Pic art={extra.sleep} size={48} />
-        <T kind="title" style={{ flex: 1, fontSize: 18, lineHeight: 25 }}>{t('Có bàn bị huỷ', 'A table was called off')}</T>
+        <T kind="title" style={{ flex: 1, fontSize: 18, lineHeight: 25 }}>{me!.notices.every((n) => n.removed) ? t('Bạn không còn ghế', 'You lost a stool') : t('Có thay đổi ở bàn của bạn', 'Your plans changed')}</T>
       </View>
       {me!.notices.map((n) => (
         <View key={n.id} style={{ gap: 2 }}>
           <T kind="bold">{n.title} · {when(n.at, lang)}</T>
-          <T color={c.soft}>{t(`${n.host}: ${reasonName[n.reason][0].toLowerCase()}`, `${n.host}: ${reasonName[n.reason][1].toLowerCase()}`)}{n.note ? ` · “${n.note}”` : ''}</T>
+          {n.removed ? <T color={c.soft}>{t('Chủ bàn đã sắp xếp lại và bạn không còn ghế ở bàn này. Còn nhiều bàn khác đang chờ bạn!', 'The host changed who’s coming, and you no longer have a stool. Plenty of other tables would love to have you!')}</T> : <T color={c.soft}>{t(`${n.host}: ${reasonName[n.reason][0].toLowerCase()}`, `${n.host}: ${reasonName[n.reason][1].toLowerCase()}`)}{n.note ? ` · “${n.note}”` : ''}</T>}
         </View>
       ))}
       <View style={{ flexDirection: 'row', gap: 10 }}>

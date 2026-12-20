@@ -7,13 +7,13 @@ import { dishArt } from './art'
 import { placeDetails, usePhotoUrl } from './google'
 import type { Details, Found } from './google'
 import { howFar } from './here'
-import { ArrowLeftIcon, CaretRightIcon, MapPinIcon, StarIcon } from './icons'
+import { ArrowLeftIcon, CaretRightIcon, MagnifyingGlassIcon, MapPinIcon, StarIcon } from './icons'
 import { Map } from './Map'
 import { Appear, Bone, Press, Rise } from './motion'
 import { openLink } from './open'
 import { useStore } from './store'
 import { c, sheet } from './theme'
-import { Btn, Pic, Sheet, T } from './ui'
+import { INPUT, Btn, Input, Pic, Round, Sheet, T } from './ui'
 import { useFrame } from './frame'
 
 /** "★ 4.6 (1.203) · ₫₫" */
@@ -43,6 +43,8 @@ type Props = {
   open: boolean
   onClose: () => void
   query: string
+  setQuery: (s: string) => void
+  onSearch: () => void
   area: string
   found: Found[] | null
   onPick: (f: Found) => void
@@ -52,7 +54,7 @@ type Props = {
  * Search results in a sheet, like a maps app: a photo of each place, then tap one
  * for its photos, opening hours and what people say, or to check it on Google Maps.
  */
-export function PlaceSheet({ open, onClose, query, area, found, onPick }: Props) {
+export function PlaceSheet({ open, onClose, query, setQuery, onSearch, area, found, onPick }: Props) {
   const { t } = useStore()
   const [looking, setLooking] = useState<Found | null>(null)
   // A new search starts back at the list.
@@ -66,7 +68,11 @@ export function PlaceSheet({ open, onClose, query, area, found, onPick }: Props)
         <>
           <View style={{ gap: 2, paddingRight: 44 }}>
             <T kind="title">{t('Quán tìm được', 'Places found')}</T>
-            <T color={c.soft} numberOfLines={1}>{`“${query}” · Google Maps`}</T>
+            <T color={c.soft}>{t('Từ Google Maps', 'From Google Maps')}</T>
+          </View>
+          <View style={s.search}>
+            <Input value={query} onChangeText={setQuery} onSubmitEditing={onSearch} returnKeyType="search" maxLength={80} clearButtonMode="while-editing" placeholder={t('Tên quán hoặc món', 'Restaurant name or dish')} placeholderTextColor={c.soft} accessibilityLabel={t('Tìm quán', 'Search restaurants')} style={s.searchField} />
+            <Round label={t('Tìm', 'Search')} onPress={onSearch} disabled={!found || query.trim().length < 2} style={{ backgroundColor: c.ink }}><MagnifyingGlassIcon size={20} color={c.white} weight="bold" /></Round>
           </View>
           {!found ? (
             [0, 1, 2, 3].map((i) => <Bone key={i} style={{ height: 88, borderRadius: 18 }} />)
@@ -188,6 +194,8 @@ function PlaceView({ f, area, onBack, onPick }: { f: Found; area: string; onBack
 
 const s = sheet(() => ({
   row: { backgroundColor: c.white, borderRadius: 18, padding: 10, flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 2, borderColor: c.line },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  searchField: { flex: 1, minWidth: 0, height: 48, borderRadius: 24, backgroundColor: c.white, borderWidth: 2, borderColor: c.line, paddingHorizontal: 18, fontFamily: 'Lexend_400Regular', fontSize: INPUT, color: c.ink },
   back: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', paddingVertical: 6 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   pill: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, marginLeft: 4 },

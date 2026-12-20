@@ -61,7 +61,7 @@ export function Press({ style, depth = 0.95, onPressIn, onPressOut, children, ..
 
 /**
  * A quick bounce whenever `when` changes to something truthy: a saved bookmark,
- * a follow, a reaction, a badge's new count. The Instagram-heart moment.
+ * a reaction, a badge's new count. The Instagram-heart moment.
  */
 export function Pop({ when, children, style, big = 1.35 }: { when: unknown; children: ReactNode; style?: StyleProp<ViewStyle>; big?: number }) {
   const still = useReducedMotion()

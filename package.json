@@ -64,7 +64,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "check": "tsc --noEmit",
-    "test": "node --test test/core.test.ts test/demo.test.ts test/vietqr.test.ts test/badges.test.ts test/search.test.ts test/when.test.ts",
+    "test": "node --test test/core.test.ts test/demo.test.ts test/vietqr.test.ts test/badges.test.ts test/search.test.ts test/when.test.ts test/games.test.ts",
     "db:push": "supabase db push",
     "test:db": "node --env-file=.env --test test/db.test.ts",
     "test:db:local": "DB_URL=postgresql://postgres:postgres@127.0.0.1:${DB_PORT:-54322}/postgres node --test test/db.test.ts",

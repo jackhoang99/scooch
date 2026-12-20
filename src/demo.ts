@@ -156,7 +156,7 @@ export function makeDemo(saved: string | null, lang: Lang, save: (db: string) =>
       db.tables[id] = {
         id, host: who[0], dish, title: l(vi, en), city, area, at, seats, pay, amount, womenOnly: !!women, question: l(askVi, askEn),
         ...(({ name, address, placeId, lat, lng }) => ({ place: name, address, placeId, lat, lng }))(demoPlace(demoPlaceId(dish, area, i % 6), dish, area, lang)),
-        vibe: sampleVibes[i] ?? null,
+        mins: [120, 90, 180, 60][i % 4], vibe: sampleVibes[i] ?? null, lgbtq: i === 8 || i === 12,
         seated: [...who], confirmed: [who[0]], asks: [], chat: [], thanks: {}, lang: i === 11 ? 'en' : i % 4 === 1 || /practice|co-working/.test(en) ? 'both' : 'vi',
       }
     }
@@ -199,6 +199,32 @@ export function makeDemo(saved: string | null, lang: Lang, save: (db: string) =>
       const lines = [l('Cho mình ngồi ké với, mình đói lắm rồi!', 'Scooch over, I’m starving!'), l('Chủ đề này đúng gu mình luôn.', 'This topic is so me.'), l('Mình biết quán này, gọi món để mình!', 'I know this place, let me order!')]
       for (const [i, g] of guests.filter((_, i) => i % 3 === 1).slice(0, 3).entries()) later(2500 + i * 2500, () => as(g[0], 'ask', { id, answer: lines[i] }))
     }
+    // A friend you ask along says yes if they're free, and friends write back.
+    if (action === 'invite') {
+      const { id, person } = args as Args<'invite'>
+      later(3500, () => {
+        try {
+          as(person, 'answer', { id, yes: true })
+        } catch {
+          // They're already eating somewhere else then.
+          as(person, 'answer', { id, yes: false })
+        }
+      })
+    }
+    if (action === 'befriend' && (args as Args<'befriend'>).yes) {
+      const { person } = args as Args<'befriend'>
+      later(3500, () => as(person, 'befriend', { person: ME, yes: true }))
+    }
+    if (action === 'offerHost') {
+      const { id, person } = args as Args<'offerHost'>
+      if (person) later(3500, () => as(person, 'takeHost', { id, yes: true }))
+    }
+    if (action === 'tell') {
+      const { person } = args as Args<'tell'>
+      const said = (db.dms ?? []).filter((m) => m.from === ME && m.to === person).length
+      const reply = [l('Đi ăn tiếp không? 😋', 'Shall we eat again? 😋'), l('Haha ok luôn!', 'Haha, deal!')][said - 1]
+      if (reply) later(2200, () => as(person, 'tell', { person: ME, text: reply }))
+    }
     if (action === 'post') {
       const { id } = result as { id: string }
       for (const [i, [who]] of people.slice(0, 4).entries()) later(2500 + i * 1800, () => as(who, 'react', { story: id, reaction: reactions[i % reactions.length] }))
@@ -210,7 +236,7 @@ export function makeDemo(saved: string | null, lang: Lang, save: (db: string) =>
       for (const [i, o] of t.seated.filter((p) => p !== ME && db.users[p] && !t.spots?.[p]).slice(0, 3).entries())
         later(1500 + i * 1200, () => as(o, 'spot', { id: t.id, lat: at.lat + (i - 1) * 0.004, lng: at.lng + 0.005 - i * 0.002 }))
     }
-    if (action === 'say' && (args as Args<'say'>).kind !== 'card') {
+    if (action === 'say' && (args as Args<'say'>).kind !== 'card' && (args as Args<'say'>).kind !== 'spot') {
       const t = db.tables[(args as Args<'say'>).id]
       const mine = t.chat.filter((m) => m.from === ME).length
       const other = t.seated.find((s) => s !== ME && db.users[s] && t.chat.at(-2)?.from !== s)

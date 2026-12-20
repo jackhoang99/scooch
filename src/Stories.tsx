@@ -8,11 +8,12 @@ import { reactions } from '../shared/core'
 import type { Dish, Person, Reaction, StoryView } from '../shared/core'
 import { buzz } from './AskSheet'
 import { dishArt, mascotArt } from './art'
-import { PlusIcon, XIcon } from './icons'
+import { LockSimpleIcon, PlusIcon, XIcon } from './icons'
 import { useDo, useStore } from './store'
 import { c, sheet } from './theme'
 import { Pic, T } from './ui'
 import { ago, when } from './when'
+import { Toast } from './Toast'
 import { reactionEmoji } from './words'
 import { useFrame } from './frame'
 import { Pop, Press } from './motion'
@@ -54,17 +55,19 @@ export function useSeen() {
 }
 
 /** The row of faces at the top of Explore. */
-export function StoryRow({ groups, seen, onOpen, onAdd, canAdd }: { groups: Group[]; seen: Set<string>; onOpen: (i: number) => void; onAdd: () => void; canAdd: boolean }) {
+export function StoryRow({ groups, seen, onOpen, onAdd, canAdd, opens }: { /** When posting opens, shown while it's locked. */ opens?: string; groups: Group[]; seen: Set<string>; onOpen: (i: number) => void; /** Posting from a live table. Left out where you can only look. */ onAdd?: () => void; canAdd?: boolean }) {
   const { me, t } = useStore()
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.row}>
-      <Pressable onPress={onAdd} accessibilityRole="button" accessibilityLabel={t('Đăng ảnh bữa ăn', 'Post your meal')} style={s.bubble}>
-        <View style={[s.ring, { borderColor: 'transparent' }]}>
-          <View style={[s.face, { backgroundColor: c.stool[me!.color] }]}><Pic art={mascotArt[me!.mascot]} size={46} /></View>
-          <View style={[s.plus, !canAdd && { backgroundColor: c.soft }]}><PlusIcon size={14} color={c.white} weight="bold" /></View>
-        </View>
-        <T kind="small" numberOfLines={1} style={s.name}>{t('Bữa của bạn', 'Your meal')}</T>
-      </Pressable>
+      {onAdd && (
+        <Pressable onPress={onAdd} accessibilityRole="button" accessibilityLabel={canAdd ? t('Đăng ảnh bữa ăn', 'Post your meal') : t('Chưa đăng ảnh được', 'Posting is locked') + (opens ? `. ${opens}` : '')} style={s.bubble}>
+          <View style={[s.ring, canAdd ? { borderColor: c.ink } : { borderColor: c.soft, borderStyle: 'dashed' }]}>
+            <View style={[s.face, { backgroundColor: c.stool[me!.color] }, !canAdd && { opacity: 0.4 }]}><Pic art={mascotArt[me!.mascot]} size={46} /></View>
+            <View style={[s.plus, !canAdd && { backgroundColor: c.soft }]}>{canAdd ? <PlusIcon size={14} color={c.white} weight="bold" /> : <LockSimpleIcon size={13} color={c.white} weight="fill" />}</View>
+          </View>
+          <T kind="small" numberOfLines={1} color={canAdd ? c.ink : c.soft} style={s.name}>{(!canAdd && opens) || t('Bữa của bạn', 'Your meal')}</T>
+        </Pressable>
+      )}
       {groups.map((g, i) => {
         const fresh = g.stories.some((x) => !seen.has(x.id))
         return (
@@ -81,7 +84,7 @@ export function StoryRow({ groups, seen, onOpen, onAdd, canAdd }: { groups: Grou
 }
 
 /** Full screen, one photo at a time: tap the right side for the next, the left to go back, hold to pause. */
-export function StoryViewer({ groups, start, urls, seen, onSeen, onClose, onMenu }: {
+export function StoryViewer({ groups, start, urls, seen, onSeen, onClose, onMenu, onPerson }: {
   groups: Group[]
   seen: Set<string>
   start: number | null
@@ -89,6 +92,7 @@ export function StoryViewer({ groups, start, urls, seen, onSeen, onClose, onMenu
   onSeen: (id: string) => void
   onClose: () => void
   onMenu: (x: StoryView) => void
+  onPerson: (p: Person) => void
 }) {
   const { t, lang, call } = useStore()
   const { go } = useDo()
@@ -166,11 +170,13 @@ export function StoryViewer({ groups, start, urls, seen, onSeen, onClose, onMenu
                 ))}
               </View>
               <View style={s.head}>
-                <View style={[s.small, { backgroundColor: c.stool[x.author.color] }]}><Pic art={mascotArt[x.author.mascot]} size={26} /></View>
-                <View style={{ flex: 1 }}>
-                  <T kind="bold" color={'#FFFFFF'} numberOfLines={1}>{`${x.author.name}  ·  ${ago(x.at, lang)}`}</T>
-                  <T kind="small" color={'#FFFFFF'} numberOfLines={1} style={{ opacity: 0.85 }}>{`${x.table.title} · ${x.table.area}`}</T>
-                </View>
+                <Pressable onPress={() => (onClose(), onPerson(x.author))} accessibilityRole="button" accessibilityLabel={t(`Xem hồ sơ ${x.author.name}`, `See ${x.author.name}’s profile`)} style={s.author}>
+                  <View style={[s.small, { backgroundColor: c.stool[x.author.color] }]}><Pic art={mascotArt[x.author.mascot]} size={26} /></View>
+                  <View style={{ flex: 1 }}>
+                    <T kind="bold" color={'#FFFFFF'} numberOfLines={1}>{`${x.author.name}  ·  ${ago(x.at, lang)}`}</T>
+                    <T kind="small" color={'#FFFFFF'} numberOfLines={1} style={{ opacity: 0.85 }}>{`${x.table.title} · ${x.table.area}`}</T>
+                  </View>
+                </Pressable>
                 <Pressable onPress={() => (onClose(), onMenu(x))} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('Tuỳ chọn', 'Options')}>
                   <T kind="bold" color={'#FFFFFF'}>•••</T>
                 </Pressable>
@@ -203,6 +209,8 @@ export function StoryViewer({ groups, start, urls, seen, onSeen, onClose, onMenu
           </View>
         </View>
       )}
+      {/* Covers everything, so it carries its own. */}
+      <Toast />
     </Modal>
   )
 }
@@ -222,6 +230,7 @@ const s = sheet(() => ({
   bar: { flex: 1, height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.35)', overflow: 'hidden' },
   fill: { height: 3, backgroundColor: '#FFFFFF' },
   head: { position: 'absolute', top: 24, left: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  author: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   small: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   caption: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 16, paddingTop: 40, backgroundColor: 'rgba(5,7,15,0.4)' },
   foot: { gap: 10, paddingTop: 12, paddingHorizontal: 4 },
