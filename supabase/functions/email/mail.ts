@@ -1,10 +1,12 @@
 // The two emails Scooch sends: a code to prove an address, and a welcome once it's proved.
 //
-// Built the way mail apps need: tables for layout, inline styles, a 600px column,
-// system fonts, and a plain-text copy. The logo is a GIF that hops on its stool, because
-// Gmail and Outlook drop CSS animation; Apple Mail also gets a gentle CSS pop-in on top.
-// Like Slack's and Notion's code emails, the code is in the subject (so it shows in the
-// notification) and big in the body, with when it runs out and what to do if it wasn't you.
+// The code is plain on purpose: no logo, colours, links or animation, and it comes from its
+// own address, so Gmail has no reason to file it under Promotions. supabase/templates/code.html
+// is its twin for signing in. The code leads the subject, so it shows in the notification.
+//
+// The welcome has the full design, built the way mail apps need: tables for layout, inline
+// styles, a 600px column, system fonts, and a plain-text copy. The logo is a GIF that hops on
+// its stool, because Gmail and Outlook drop CSS animation; Apple Mail also gets a gentle pop-in.
 
 type Lang = 'vi' | 'en'
 const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!)
@@ -19,9 +21,8 @@ const frame = (lang: Lang, preview: string, body: string) => `<!doctype html>
   @keyframes rise { from { transform: translateY(12px); opacity: 0 } to { transform: none; opacity: 1 } }
   .pop { animation: pop .7s cubic-bezier(.2,.9,.3,1.3) both }
   .rise { animation: rise .6s .25s ease-out both }
-  .digit { animation: pop .5s cubic-bezier(.2,.9,.3,1.3) both }
-  @media (max-width: 620px) { .col { width: 100% !important } .pad { padding: 24px 20px !important } .digit { width: 38px !important; font-size: 28px !important } }
-  @media (prefers-reduced-motion: reduce) { .pop, .rise, .digit { animation: none !important } }
+  @media (max-width: 620px) { .col { width: 100% !important } .pad { padding: 24px 20px !important } }
+  @media (prefers-reduced-motion: reduce) { .pop, .rise { animation: none !important } }
 </style></head>
 <body style="margin:0;padding:0;background:${PAPER};-webkit-text-size-adjust:100%">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(preview)}&#8203;&zwnj;&nbsp;&#8203;&zwnj;&nbsp;&#8203;&zwnj;&nbsp;</div>
@@ -41,23 +42,15 @@ const frame = (lang: Lang, preview: string, body: string) => `<!doctype html>
 </body></html>`
 
 export function codeEmail(code: string, name: string, lang: Lang) {
-  const digits = code.split('').map((d, i) =>
-    `<td class="digit" style="animation-delay:${0.15 + i * 0.07}s;width:46px;height:60px;background:${PAPER};border-radius:14px;font-size:32px;font-weight:800;text-align:center;font-family:'SF Mono',Menlo,Consolas,monospace;color:${INK}">${d}</td>`,
-  ).join('<td style="width:8px"></td>')
   const vi = lang === 'vi'
-  const subject = vi ? `Mã Scooch của bạn: ${code}` : `Your Scooch code: ${code}`
-  const html = frame(lang, vi ? `Mã ${code} hết hạn sau 10 phút.` : `${code} runs out in 10 minutes.`, `
-  <tr><td class="pad" style="padding:34px 40px 8px" align="center">
-    <div class="rise" style="font-size:26px;line-height:34px;font-weight:800">${vi ? `Chào ${esc(name)}, đây là mã của bạn` : `Hi ${esc(name)}, here’s your code`}</div>
-    <div class="rise" style="font-size:16px;line-height:24px;color:${SOFT};margin-top:8px">${vi ? 'Nhập mã này trong Scooch để xác nhận email.' : 'Enter it in Scooch to confirm your email.'}</div>
-  </td></tr>
-  <tr><td align="center" style="padding:22px 20px 6px">
-    <table role="presentation" cellpadding="0" cellspacing="0"><tr>${digits}</tr></table>
-  </td></tr>
-  <tr><td class="pad" style="padding:14px 40px 30px;font-size:14.5px;line-height:22px;color:${SOFT}" align="center">
-    ${vi ? 'Mã hết hạn sau <b style="color:#101A3A">10 phút</b>. Đừng đưa mã cho ai, kể cả người nói là từ Scooch.' : 'It runs out in <b style="color:#101A3A">10 minutes</b>. Never share it, even with someone who says they’re from Scooch.'}<br><br>
-    ${vi ? 'Không phải bạn? Cứ bỏ qua thư này, sẽ không có gì thay đổi.' : 'Wasn’t you? Just ignore this email and nothing will change.'}
-  </td></tr>`)
+  const subject = vi ? `${code} là mã Scooch của bạn` : `${code} is your Scooch code`
+  const html = `<!doctype html>
+<html lang="${lang}"><head><meta charset="utf-8"><title>Scooch</title></head>
+<body style="font-family:Arial,sans-serif;font-size:16px;line-height:24px">
+<p>${vi ? `Chào ${esc(name)}, mã xác nhận email của bạn là:` : `Hi ${esc(name)}, your code to confirm this email is:`}</p>
+<p style="font-size:28px;line-height:36px"><b>${code}</b></p>
+<p>${vi ? 'Mã hết hạn sau 10 phút. Không phải bạn? Cứ bỏ qua thư này.' : 'It expires in 10 minutes. If this wasn’t you, ignore this email.'}</p>
+</body></html>`
   const text = vi
     ? `Chào ${name},\n\nMã Scooch của bạn: ${code}\n\nMã hết hạn sau 10 phút. Đừng đưa mã cho ai.\nKhông phải bạn? Cứ bỏ qua thư này.\n\nĐội Scooch`
     : `Hi ${name},\n\nYour Scooch code: ${code}\n\nIt runs out in 10 minutes. Never share it.\nWasn’t you? Just ignore this email.\n\nThe Scooch team`

@@ -10,7 +10,7 @@ import { extra, mascotArt } from '../../src/art'
 import { Deck } from '../../src/Deck'
 import type { DeckHandle } from '../../src/Deck'
 import { distanceTo, findMe, howFar, useHere } from '../../src/here'
-import { ArrowCounterClockwiseIcon, CardsIcon, CaretDownIcon, MagnifyingGlassIcon, InfoIcon, ListBulletsIcon, MapPinIcon, MapTrifoldIcon, PlusIcon, XIcon } from '../../src/icons'
+import { ArrowUUpLeftIcon, CardsIcon, CaretDownIcon, MagnifyingGlassIcon, InfoIcon, ListBulletsIcon, MapPinIcon, MapTrifoldIcon, PlusIcon, XIcon } from '../../src/icons'
 import { Map } from '../../src/Map'
 import { Appear, Bone, Pulse, Rise } from '../../src/motion'
 import { useData, usePull, useStore } from '../../src/store'
@@ -275,7 +275,7 @@ function Discover() {
             )}
             <View style={s.actions}>
               <Act label={t('Quay lại bàn trước', 'Bring back the last table')} size={50} disabled={!seen.length} onPress={rewind}>
-                <ArrowCounterClockwiseIcon size={22} color="#E08A00" weight="bold" />
+                <ArrowUUpLeftIcon size={22} color="#E08A00" weight="bold" />
               </Act>
               <Act label={t('Để sau', 'Pass')} size={66} disabled={!left.length} onPress={() => deck.current?.swipe(-1)}>
                 <XIcon size={30} color="#D42A1A" weight="bold" />

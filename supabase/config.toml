@@ -243,10 +243,11 @@ host = "smtp.resend.com"
 port = 465
 user = "resend"
 pass = "env(RESEND_API_KEY)"
-admin_email = "hello@joinscooch.com"
+# Its own address, apart from the designed welcome email, so Gmail judges the codes on their own.
+admin_email = "login@joinscooch.com"
 sender_name = "Scooch"
 
-# The sign-in code, in Scooch's look. New and returning people get the same email.
+# The sign-in code, kept plain so it lands in the main inbox. New and returning people get the same email.
 [auth.email.template.magic_link]
 subject = "{{ .Token }} là mã Scooch của bạn"
 content_path = "./supabase/templates/code.html"
