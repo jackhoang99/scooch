@@ -3,13 +3,14 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { MEAL, STORY_POST, endOf } from '../shared/core'
-import type { StoryView, TableView } from '../shared/core'
+import { endOf } from '../shared/core'
+import type { Person, StoryView, TableView } from '../shared/core'
 import { Album } from './Album'
 import { EndMeal } from './EndMeal'
+import { PersonSheet } from './PersonSheet'
 import { mascotArt } from './art'
 import { buzz } from './AskSheet'
-import { CameraIcon, ChatCircleDotsIcon, DiceFiveIcon, MapPinIcon, NavigationArrowIcon, ShieldCheckIcon } from './icons'
+import { CameraIcon, LockSimpleIcon, ChatCircleDotsIcon, DiceFiveIcon, MapPinIcon, NavigationArrowIcon, ShieldCheckIcon } from './icons'
 import { leaveLive } from './liveMode'
 import { Appear, Confetti, Float, Pop, Press, Pulse, Rise } from './motion'
 import { openLink } from './open'
@@ -20,7 +21,8 @@ import { TableArt } from './TableArt'
 import { c, sheet } from './theme'
 import { unread } from './unread'
 import { Btn, Pic, Sheet, T } from './ui'
-import { timeLeft } from './when'
+import { clockTime, timeLeft } from './when'
+import { PostLocked } from './PostLocked'
 import { useFrame } from './frame'
 
 const RED = '#E8412F'
@@ -54,9 +56,12 @@ export function LiveTable({ table: x, onMenu }: { table: TableView; onMenu: (s: 
   const { seen, mark } = useSeen()
   const groups = groupStories(stories ?? [], seen)
   const [watching, setWatching] = useState<number | null>(null)
+  const [who, setWho] = useState<Person | null>(null)
   const [frozen, setFrozen] = useState(groups)
   const posted = !!stories?.some((y) => y.author.id === me?.id && y.table.id === x.id)
-  const canPost = started && now <= endOf(x) + STORY_POST - MEAL && !posted
+  const canPost = started && now < endOf(x) && !posted
+  const [locked, setLocked] = useState(false)
+  const addPhoto = () => (canPost ? router.push(`/post/${x.id}`) : started ? router.navigate('/explore') : setLocked(true))
 
   const checkIn = () =>
     go(async () => {
@@ -140,8 +145,8 @@ export function LiveTable({ table: x, onMenu }: { table: TableView; onMenu: (s: 
         {/* The things people do at the table, each one tap. */}
         <View style={s.grid}>
           <Tile i={4} color="#FFC928" icon={<ChatCircleDotsIcon size={26} color={c.ink} weight="fill" />} label={t('Trò chuyện', 'Chat')} badge={newChat} onPress={() => router.push(`/chat/${x.id}`)} />
-          <Tile i={5} color="#9DDCFF" icon={<DiceFiveIcon size={26} color={c.ink} weight="fill" />} label={t('Câu hỏi', 'Icebreaker')} onPress={() => router.push(`/chat/${x.id}?dice=1`)} />
-          <Tile i={6} color="#FFB3D1" icon={<CameraIcon size={26} color={c.ink} weight="fill" />} label={posted ? t('Đã đăng', 'Posted') : t('Đăng ảnh', 'Post photo')} onPress={() => (canPost ? router.push(`/post/${x.id}`) : router.navigate('/explore'))} />
+          <Tile i={5} color="#9DDCFF" icon={<DiceFiveIcon size={26} color={c.ink} weight="fill" />} label={t('Phá băng', 'Icebreakers')} onPress={() => router.push(`/play/${x.id}`)} />
+          <Tile i={6} color="#FFB3D1" icon={<CameraIcon size={26} color={c.ink} weight="fill" />} label={posted ? t('Đã đăng', 'Posted') : t('Đăng ảnh', 'Post photo')} locked={started ? undefined : t(`Từ ${clockTime(x.at)}`, `From ${clockTime(x.at)}`)} onPress={addPhoto} />
           <Tile i={7} color="#B8F0C9" icon={<ShieldCheckIcon size={26} color={c.ink} weight="fill" />} label={t('An toàn', 'Safety')} onPress={() => setSafe(true)} />
         </View>
 
@@ -155,20 +160,22 @@ export function LiveTable({ table: x, onMenu }: { table: TableView; onMenu: (s: 
               <Press onPress={() => router.navigate('/explore')} accessibilityRole="link"><T kind="bold" color={c.soft}>{t('Khám phá', 'Explore')}</T></Press>
             </View>
             {groups.length ? (
-              <StoryRow groups={groups} seen={seen} canAdd={canPost} onAdd={() => router.push(`/post/${x.id}`)} onOpen={(i) => (setFrozen(groups), setWatching(i))} />
+              <StoryRow groups={groups} seen={seen} canAdd={canPost} opens={started ? undefined : t(`Từ ${clockTime(x.at)}`, `From ${clockTime(x.at)}`)} onAdd={posted ? undefined : addPhoto} onOpen={(i) => (setFrozen(groups), setWatching(i))} />
             ) : (
               <T color={c.soft}>{t('Chưa có ảnh nào tuần này. Bạn đăng đầu tiên nhé!', 'No photos this week yet. Be the first!')}</T>
             )}
           </View>
         </Rise>
 
+        <PostLocked open={locked} table={x} onClose={() => setLocked(false)} />
         <EndMeal x={x} />
         <Btn tone="plain" label={t('Xem cả Scooch', 'See all of Scooch')} onPress={() => leaveLive(x.id)} />
       </ScrollView>
 
       {/* Keeps the title from sliding under the clock and the notch. */}
       <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: top, backgroundColor: c.paper }} />
-      <StoryViewer key={watching ?? 'shut'} groups={watching === null ? groups : frozen} start={watching} urls={urls} seen={seen} onSeen={mark} onClose={() => setWatching(null)} onMenu={onMenu} />
+      <StoryViewer key={watching ?? 'shut'} groups={watching === null ? groups : frozen} start={watching} urls={urls} seen={seen} onSeen={mark} onClose={() => setWatching(null)} onMenu={onMenu} onPerson={(p) => setTimeout(() => setWho(p), 400)} />
+      <PersonSheet person={who} onClose={() => setWho(null)} />
       <Sheet open={safe} onClose={() => setSafe(false)}>
         <T kind="title">{t('An toàn là trên hết', 'Safety first')}</T>
         <T color={c.soft}>{t('Thấy không ổn thì cứ về. Gặp chuyện khẩn cấp:', 'If something feels off, just leave. In an emergency:')}</T>
@@ -181,12 +188,15 @@ export function LiveTable({ table: x, onMenu }: { table: TableView; onMenu: (s: 
   )
 }
 
-function Tile({ i, color, icon, label, badge, onPress }: { i: number; color: string; icon: ReactNode; label: string; badge?: boolean; onPress: () => void }) {
+function Tile({ i, color, icon, label, badge, locked, onPress }: { i: number; color: string; icon: ReactNode; label: string; badge?: boolean; /** Not open yet, and from when. */ locked?: string; onPress: () => void }) {
   return (
     <Rise i={i} style={s.tileWrap}>
-      <Press onPress={onPress} accessibilityRole="button" accessibilityLabel={label} depth={0.93} style={[s.tile, { backgroundColor: color }]}>
-        {icon}
-        <T kind="bold" style={{ fontSize: 15 }}>{label}</T>
+      <Press onPress={onPress} accessibilityRole="button" accessibilityLabel={locked ? `${label}. ${locked}` : label} depth={0.93} style={[s.tile, { backgroundColor: color }]}>
+        <View style={{ alignSelf: 'stretch', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+          <View style={locked ? { opacity: 0.45 } : undefined}>{icon}</View>
+          {locked && <View style={s.lock}><LockSimpleIcon size={12} color="#101A3A" weight="fill" /><T kind="bold" color="#101A3A" style={{ fontSize: 12.5, lineHeight: 17 }}>{locked}</T></View>}
+        </View>
+        <T kind="bold" style={[{ fontSize: 15 }, locked ? { opacity: 0.6 } : undefined]}>{label}</T>
         {badge && <View style={s.dot} />}
       </Press>
     </Rise>
@@ -194,6 +204,7 @@ function Tile({ i, color, icon, label, badge, onPress }: { i: number; color: str
 }
 
 const s = sheet(() => ({
+  lock: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#FFFFFFB3', borderRadius: 9, paddingHorizontal: 8, paddingVertical: 3 },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   live: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: RED, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
   place: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6, alignSelf: 'flex-start', maxWidth: '100%', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 16, backgroundColor: c.white },

@@ -1,3 +1,4 @@
+import { problemText } from '../../src/words'
 import { Image } from 'expo-image'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
@@ -12,7 +13,7 @@ import { Loading } from '../../src/motion'
 import { Btn, Field, Round, Stuck, T } from '../../src/ui'
 import { useFrame } from '../../src/frame'
 
-/** One photo of the meal, from someone who was there. Table mates can take it down. */
+/** One photo of the meal, from someone who is there, while the meal is on. */
 export default function Post() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const { t, call, me } = useStore()
@@ -34,7 +35,7 @@ export default function Post() {
     const ok = await go(async () => {
       const path = await uploadPhoto(photo!, me!.id)
       await call('post', { id, photo: path, caption })
-    })
+    }, ['Đang đăng ảnh…', 'Posting your photo…'])
     if (ok) {
       buzz('success')
       router.replace('/explore')
@@ -59,8 +60,9 @@ export default function Post() {
           <Btn tone="white" icon={<ImagesIcon size={20} color={c.ink} weight="bold" />} label={t('Thư viện', 'Library')} style={s.half} onPress={() => pick('library')} />
         </View>
         <Field label={t('Vài chữ (không bắt buộc)', 'A few words (optional)')} value={caption} onChangeText={setCaption} maxLength={200} multiline />
-        <T kind="small" color={c.soft}>{t('Mọi người ở thành phố này thấy ảnh trong 7 ngày. Ai ngồi cùng bàn cũng gỡ được.', 'Everyone in this city sees it for 7 days. Anyone from the table can take it down.')}</T>
-        <Btn label={t('Đăng', 'Post')} disabled={!photo || busy} onPress={post} />
+        <T kind="small" color={c.soft}>{t('Mọi người ở thành phố này thấy ảnh trong 7 ngày. Bạn gỡ lúc nào cũng được.', 'Everyone in this city sees it for 7 days. You can delete it any time.')}</T>
+        {x.over && <T kind="bold">{t(...problemText['meal-over'])}</T>}
+        <Btn label={t('Đăng', 'Post')} disabled={!photo || busy || x.over} onPress={post} />
       </ScrollView>
     </KeyboardAvoidingView>
   )

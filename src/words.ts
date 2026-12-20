@@ -1,4 +1,4 @@
-import type { CancelReason, Diet, Dish, GuestNote, HostNote, Language, Pay, Problem, Reaction, Sign, Sticker, TableLang, Vibe } from '../shared/core'
+import type { FriendMessage, RemoveReason, CancelReason, Diet, Dish, GuestNote, HostNote, Language, Pay, Problem, Reaction, Sign, Sticker, TableLang, Vibe } from '../shared/core'
 
 export type Lang = 'vi' | 'en'
 /** Both languages sit side by side in the code, so neither gets forgotten. */
@@ -8,7 +8,7 @@ export const dishName: Record<Dish, Two> = {
   pho: ['Phở, bún', 'Noodle soup'], comtam: ['Cơm tấm', 'Broken rice'], bundau: ['Bún đậu', 'Tofu & noodles'], lau: ['Lẩu', 'Hotpot'],
   nuong: ['Đồ nướng', 'Grill'], oc: ['Ốc', 'Snails'], haisan: ['Hải sản', 'Seafood'], banhxeo: ['Bánh xèo', 'Crispy pancake'],
   banhmi: ['Bánh mì', 'Bánh mì'], xien: ['Xiên que', 'Skewers'], chay: ['Đồ chay', 'Vegetarian'], caphe: ['Cà phê', 'Coffee'],
-  trasua: ['Trà sữa', 'Milk tea'], che: ['Chè, kem', 'Sweet treats'],
+  trasua: ['Trà sữa', 'Milk tea'], matcha: ['Matcha', 'Matcha'], che: ['Chè, kem', 'Sweet treats'],
 }
 export const dietName: Record<Diet, Two> = {
   vegetarian: ['Ăn chay', 'Vegetarian'], 'no-beef': ['Không ăn bò', 'No beef'], 'no-seafood': ['Không hải sản', 'No seafood'],
@@ -27,16 +27,19 @@ export const payNote: Record<Pay, Two> = {
 }
 export const talkName: Record<1 | 2 | 3, Two> = { 1: ['Thích nghe hơn', 'Rather listen'], 2: ['Tuỳ hôm', 'Depends on the day'], 3: ['Nói không ngừng', 'Never stop talking'] }
 
-export const problemText: Record<Problem | 'offline' | 'location', Two> = {
+export const problemText: Record<Problem | 'offline' | 'oops' | 'location' | 'too-late', Two> = {
   'sign-in': ['Bạn cần đăng nhập và tạo hồ sơ trước.', 'Sign in and create your profile first.'],
   'bad-input': ['Có chỗ chưa đúng. Xem lại rồi thử lần nữa nhé.', 'Something in there isn’t right. Check it and try again.'],
   'too-young': ['Scooch dành cho người đã đủ 18 tuổi.', 'Scooch is for people who are already 18.'],
   gone: ['Bàn này không còn nữa.', 'This table is no longer here.'],
   full: ['Bàn vừa kín chỗ mất rồi.', 'The table just filled up.'],
   past: ['Giờ này đã qua hoặc sát quá. Chọn giờ muộn hơn nhé.', 'That time has passed or is too soon. Pick a later one.'],
+  'too-late': ['Trễ mất rồi. Bàn ngừng nhận người 1 tiếng trước giờ ăn.', 'Too late to join. Tables stop taking requests 1 hour before they start.'],
+  'women-only': ['Bàn này chỉ dành cho nữ, nên mình không gửi lời xin ngồi được. Còn nhiều bàn khác nhé!', 'This table is for women only, so your request can’t be sent. Plenty of other tables are open to you!'],
   clash: ['Hai bữa phải cách nhau ít nhất 4 tiếng.', 'Meals need to be at least 4 hours apart from your other plans.'],
+  'meal-over': ['Bữa ăn kết thúc rồi nên không đăng được nữa. Ảnh vẫn thêm được vào album của bàn.', 'The meal is over, so you can’t post it now. You can still add photos to the table’s album.'],
   'day-full': ['Mỗi ngày tối đa 2 bữa thôi. Chọn ngày khác nhé.', 'Two meals a day is the limit. Pick another day.'],
-  taken: ['Đã có người dùng cái này rồi. Chọn cái khác nhé.', 'Someone already has that. Pick another one.'],
+  taken: ['Tên người dùng hoặc email này đã thuộc về một tài khoản Scooch khác. Thử cái khác nhé.', 'That username or email already belongs to another Scooch account. Try a different one.'],
   'wrong-code': ['Mã chưa đúng. Xem lại email nhé.', 'That code isn’t right. Check the email again.'],
   'code-expired': ['Mã đã hết hạn. Gửi mã mới nhé.', 'That code ran out. Send a new one.'],
   'not-yours': ['Chỉ người trong bàn mới làm được việc này.', 'Only people at the table can do that.'],
@@ -47,6 +50,8 @@ export const problemText: Record<Problem | 'offline' | 'location', Two> = {
   'agree-first': ['Đồng ý với quy tắc của Scooch trước nhé.', 'Agree to Scooch’s rules first.'],
   'not-open': ['Scooch chưa mở ở thành phố này. Sắp rồi!', 'Scooch isn’t open in this city yet. Soon!'],
   offline: ['Chưa kết nối được. Kiểm tra mạng rồi thử lại.', 'Can’t connect. Check your internet and try again.'],
+  oops: ['Có lỗi từ phía Scooch, chưa làm được việc này. Thử lại nhé.', 'Something went wrong on our side, so that didn’t go through. Try again.'],
+  'too-late-cancel': ['Còn chưa tới 1 tiếng nên không huỷ bàn được nữa. Nếu bạn không đi được, hãy nhờ người khác làm chủ bàn.', 'It’s less than an hour away, so the table can’t be cancelled. If you can’t make it, ask someone else to host.'],
   location: ['Scooch chưa được xem vị trí. Bật trong Cài đặt của máy nhé.', 'Scooch can’t see your location. Turn it on in your phone’s Settings.'],
 }
 
@@ -68,6 +73,7 @@ export const languageName: Record<Language, Two> = {
   fr: ['Tiếng Pháp', 'French'], de: ['Tiếng Đức', 'German'], es: ['Tiếng Tây Ban Nha', 'Spanish'], th: ['Tiếng Thái', 'Thai'],
 }
 export const tableLangName: Record<TableLang, Two> = { vi: ['Nói tiếng Việt', 'In Vietnamese'], en: ['Nói tiếng Anh', 'In English'], both: ['Trao đổi Việt–Anh', 'Vietnamese–English exchange'] }
+export const reactionName: Record<Reaction, Two> = { yum: ['Ngon quá', 'Yum'], fire: ['Đỉnh', 'Fire'], lol: ['Haha', 'Haha'], love: ['Yêu thích', 'Love'], clap: ['Vỗ tay', 'Clap'] }
 export const reactionEmoji: Record<Reaction, string> = { yum: '😋', fire: '🔥', lol: '😂', love: '❤️', clap: '👏' }
 
 /** Profile prompts. Their order matters: profiles store the number, so new ones go at the end. PROMPTS in shared/core.ts counts them. */
@@ -133,6 +139,13 @@ export const milestone = (meals: number) => [...milestones].reverse().find(([n])
 /** "1 meal", "3 meals": English needs the s, Vietnamese doesn't. */
 export const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`
 
+/** Who a table is for: the label, and what it means for someone thinking of joining. */
+export const forName: Record<'women' | 'lgbtq', Two> = { women: ['Chỉ dành cho nữ', 'Girls only'], lgbtq: ['LGBTQ+', 'LGBTQ+'] }
+export const forNote: Record<'women' | 'lgbtq', Two> = {
+  women: ['Ai cũng thấy bàn này, nhưng chỉ nữ mới xin ngồi được', 'Everyone can see it, but only women can ask to join'],
+  lgbtq: ['Không gian thân thiện với LGBTQ+, ai cũng ngồi cùng được', 'An LGBTQ+ friendly space, and everyone is welcome to join'],
+}
+
 /** A table's vibe: its name and what to expect. */
 export const vibeName: Record<Vibe, Two> = {
   chill: ['Thư giãn', 'Chill'], deep: ['Tâm sự', 'Deep talk'], romantic: ['Lãng mạn', 'Romantic'],
@@ -155,7 +168,15 @@ export const noteName: Record<HostNote | GuestNote, Two> = {
 }
 /** Notes that are about getting better, shown softly. */
 export const softNotes = new Set<string>(['started-late', 'hard-to-find', 'too-loud', 'came-late', 'on-phone', 'talked-over'])
+/** Why a host takes someone off the table. */
+export const removeName: Record<RemoveReason, Two> = {
+  'no-answer': ['Không trả lời tin nhắn', 'Not answering messages'], 'plans-changed': ['Bàn cần ít người hơn', 'I need fewer people'], rude: ['Thô lỗ', 'Rude or disrespectful'],
+  unsafe: ['Thấy không an toàn', 'Made someone feel unsafe'], fake: ['Hồ sơ giả hoặc bán hàng', 'Fake profile or selling'], other: ['Lý do khác', 'Something else'],
+}
 export const reasonName: Record<CancelReason, Two> = {
   sick: ['Mình bị ốm', 'I’m unwell'], emergency: ['Có việc gấp', 'Something urgent came up'], 'place-closed': ['Quán đóng cửa', 'The place is closed'],
   'too-few': ['Chưa đủ người', 'Not enough people'], 'plans-changed': ['Kế hoạch thay đổi', 'My plans changed'], other: ['Lý do khác', 'Something else'],
 }
+
+/** A friend's message in one line, for lists, banners and reports. Never spells out where someone is. */
+export const friendWords = (m: Pick<FriendMessage, 'kind' | 'text'>): Two => (m.kind === 'sticker' ? ['Sticker', 'Sticker'] : m.kind === 'spot' ? ['📍 Vị trí', '📍 Location'] : [m.text, m.text])

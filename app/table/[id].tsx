@@ -2,26 +2,25 @@ import * as ExpoLinking from 'expo-linking'
 import { router, useLocalSearchParams } from 'expo-router'
 import { backToLive } from '../../src/liveMode'
 import { EndMeal } from '../../src/EndMeal'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Pressable, ScrollView, Share, StyleSheet, View } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { HERE_FROM, LATE_CANCEL, MEAL, SHARE_FROM, STORY_POST, cancelReasons, endOf } from '../../shared/core'
+import { ASK_CUTOFF, CANCEL_CUTOFF, allowed, HERE_FROM, LATE_CANCEL, badReasons, cancelReasons, endOf, lasts, removeReasons } from '../../shared/core'
 import { areaMiddle } from '../../shared/places'
-import type { CancelReason, Person } from '../../shared/core'
+import type { CancelReason, Person, RemoveReason } from '../../shared/core'
 import { Album } from '../../src/Album'
 import { Countdown } from '../../src/Countdown'
 import { AskSheet, buzz } from '../../src/AskSheet'
-import { extra, mascotArt } from '../../src/art'
-import { ArrowLeftIcon, BellRingingIcon, CalendarPlusIcon, ChatCircleDotsIcon, CheckIcon, ClockIcon, CoinsIcon, FlagIcon, MapPinIcon, NavigationArrowIcon, PencilSimpleIcon, SealCheckIcon, ShareNetworkIcon, StarIcon, TranslateIcon } from '../../src/icons'
+import { extra, mascotArt, stickerArt } from '../../src/art'
+import { ArrowLeftIcon, CalendarPlusIcon, ChatCircleDotsIcon, CheckIcon, ClockIcon, CoinsIcon, CrownIcon, FlagIcon, MapPinIcon, NavigationArrowIcon, PencilSimpleIcon, SealCheckIcon, ShareNetworkIcon, StarIcon, TranslateIcon, TrashIcon } from '../../src/icons'
 import { calendarLink } from '../../src/calendar'
 import { EditTable } from '../../src/EditTable'
 import { useRating } from '../../src/google'
-import { distanceTo, findMe, howFar, tableSpot, useHere } from '../../src/here'
+import { distanceTo, howFar, tableSpot, useHere } from '../../src/here'
 import { Head, useScrolled } from '../../src/Head'
 import { Map } from '../../src/Map'
-import { offerPush } from '../../src/push'
 import { Confetti, Loading, Pop, Rise } from '../../src/motion'
 import type { Pin } from '../../src/Map'
 import { openLink } from '../../src/open'
@@ -30,24 +29,41 @@ import { stars } from '../../src/PlacePicker'
 import { PersonCard, PersonGlance, reliable } from '../../src/PersonCard'
 import { troubleWords, useData, useDo, useStore } from '../../src/store'
 import { Save } from '../../src/Save'
+import { TableMates } from '../../src/TableMates'
 import { TableArt } from '../../src/TableArt'
 import { c, sheet } from '../../src/theme'
-import { Btn, Chip, Chips, Field, Pic, Round, Sheet, T } from '../../src/ui'
-import { clockTime, gen, money, timeLeft, when } from '../../src/when'
-import { dietName, dishName, payName, reasonName, tableLangName, vibeName, vibeNote } from '../../src/words'
-import { vibeLook } from '../../src/vibes'
+import { Btn, Chip, Chips, Field, Group, Pic, Round, Row, Sheet, T } from '../../src/ui'
+import { clockTime, gen, long, money, timeLeft, when } from '../../src/when'
+import { dietName, dishName, forName, forNote, payName, reasonName, removeName, tableLangName, vibeName, vibeNote } from '../../src/words'
+import { forLook, ForTag, vibeLook } from '../../src/vibes'
 import { useFrame } from '../../src/frame'
 
 export default function TableScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>()
-  const { t, lang, me, call } = useStore()
+  const { id, ask } = useLocalSearchParams<{ id: string; ask?: string }>()
+  const { t, lang, me, call, say } = useStore()
   const { go, busy } = useDo()
   const [cheered, setCheered] = useState(0)
   const { top, bottom } = useSafeAreaInsets()
   const { width, height } = useFrame()
   const { data: x, problem } = useData('table', { id })
+  // Tapped the host's question on a card: the table opens first, then the question pops up over it.
+  const popped = useRef(false)
+  const canAsk = !!x && x.mine === 'none' && !x.invited && allowed(x, me?.gender) && Date.now() < x.at - ASK_CUTOFF
+  useEffect(() => {
+    if (!ask || popped.current || !canAsk) return
+    popped.current = true
+    const k = setTimeout(() => setAsking(true), 450)
+    return () => clearTimeout(k)
+  }, [ask, canAsk])
   const [asking, setAsking] = useState(false)
   const [person, setPerson] = useState<Person | null>(null)
+  // Food friends the host is picking from.
+  const [handing, setHanding] = useState(false)
+  const [inviting, setInviting] = useState(false)
+  // The host taking someone off: why, and whether to report them too.
+  const [removing, setRemoving] = useState(false)
+  const [removeWhy, setRemoveWhy] = useState<RemoveReason | null>(null)
+  const [alsoReport, setAlsoReport] = useState(true)
   const [reporting, setReporting] = useState(false)
   const [why, setWhy] = useState('')
   const [leaving, setLeaving] = useState(false)
@@ -75,6 +91,12 @@ export default function TableScreen() {
     )
 
   const started = Date.now() >= x.at
+  // Asks close an hour before the meal, so the host isn't deciding at the last minute.
+  const closed = Date.now() >= x.at - ASK_CUTOFF
+  // A women-only table, seen by someone else: they can look, not ask.
+  const notForMe = !allowed(x, me?.gender)
+  // Trying for a stool opens the question, or says why it can't.
+  const tryAsk = () => (notForMe ? say('women-only') : Date.now() < x.at - ASK_CUTOFF ? setAsking(true) : say('too-late'))
   const inside = !!x.where
   const shared = x.mine === 'host' ? [] : x.host.foods.filter((f) => me?.foods.includes(f))
   const avoid = [...new Set(x.people.flatMap((p) => p.diets))]
@@ -82,17 +104,29 @@ export default function TableScreen() {
   const tell = () =>
     Share.share({
       message: t(
-        `Mình đi ăn với một nhóm trên Scooch: ${when(x.at, lang)}, ${place}. Tới ${clockTime(x.at + 2 * 3600_000)} mà chưa thấy nhắn thì gọi mình nha.`,
-        `I’m eating with a group from Scooch: ${when(x.at, lang)}, ${place}. If you haven’t heard from me by ${clockTime(x.at + 2 * 3600_000)}, call me.`,
+        `Mình đi ăn với một nhóm trên Scooch: ${when(x.at, lang)}, ${place}. Tới ${clockTime(endOf(x))} mà chưa thấy nhắn thì gọi mình nha.`,
+        `I’m eating with a group from Scooch: ${when(x.at, lang)}, ${place}. If you haven’t heard from me by ${clockTime(endOf(x))}, call me.`,
       ),
     }).catch(() => {})
-  const closePerson = () => (setPerson(null), setReporting(false), setWhy(''), setFull(false))
+  const closePerson = () => (setPerson(null), setRemoving(false), setRemoveWhy(null), setAlsoReport(true), setReporting(false), setWhy(''), setFull(false))
+  const heir = x.heir ? x.people.find((p) => p.id === x.heir) : undefined
+  const canRemove = x.mine === 'host' && !started && !!person && person.id !== me?.id && x.people.some((p) => p.id === person.id)
+  const bad = !!removeWhy && badReasons.includes(removeWhy)
   const free = x.seats - x.people.length
+  // Stools nobody has and nobody has been offered.
+  const room = free - (x.invites ?? []).filter((i) => i.state === 'waiting').length
+  const canInvite = (me?.friends ?? []).filter((f) => !x.people.some((p) => p.id === f.id) && !x.invites?.some((i) => i.person.id === f.id))
+  const answer = async (yes: boolean) => {
+    if ((await go(() => call('answer', { id, yes }), yes ? ['Đang giữ ghế…', 'Saving your stool…'] : undefined)) && yes) buzz('match')
+  }
   const soon = x.at - Date.now()
+  // In the last hour people are on their way, so a table with guests goes ahead.
+  const noCancel = x.mine === 'host' && x.people.length > 1 && soon < CANCEL_CUTOFF
   const iConfirmed = !!me && x.confirmed.includes(me.id)
+  // How late you last said you'd be, so the buttons show it and the same thing isn't sent twice.
+  const told = Number(x.chat?.findLast((m) => m.kind === 'late' && m.from === me?.id)?.text ?? 0)
   const canLate = inside && Math.abs(soon) <= 30 * 60_000
-  const canPost = inside && started && Date.now() <= endOf(x) + STORY_POST - MEAL
-  const canShare = inside && !x.over && Date.now() >= x.at - SHARE_FROM
+  const canPost = inside && started && Date.now() < endOf(x)
   const arrived = x.arrived ?? []
   const canCheckIn = inside && !!x.arrived && Date.now() >= x.at - HERE_FROM && Date.now() <= endOf(x)
   const iArrived = !!me && arrived.includes(me.id)
@@ -122,14 +156,6 @@ export default function TableScreen() {
           ? `https://www.google.com/maps/search/?api=1&query=${x.where.lat},${x.where.lng}${x.where.placeId ? `&query_place_id=${x.where.placeId}` : ''}`
           : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place!)}`),
     )
-  const share = () =>
-    go(async () => {
-      if (x.sharing) return void (await call('spot', { id, off: true }))
-      const at = await findMe(true)
-      if (!at) throw new Error('location')
-      await call('spot', { id, lat: at.lat, lng: at.lng })
-      buzz()
-    })
   // Shared to Zalo or Messenger: what, where roughly, when and how many stools. Never the address.
   const invite = () =>
     Share.share({
@@ -143,26 +169,14 @@ export default function TableScreen() {
     <View style={{ flex: 1, backgroundColor: c.ground[x.dish] }}>
       <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={{ paddingTop: top + 68, paddingHorizontal: 20, paddingBottom: bottom + 110, gap: 18 }}>
         <T kind="big" style={{ fontSize: 30, lineHeight: 43 }} accessibilityRole="header">{x.title}</T>
+        <ForTag table={x} style={{ alignSelf: 'flex-start', marginTop: -8 }} />
         <View style={{ alignItems: 'center' }}>
-          <TableArt size={Math.min(width - 40, height * 0.42)} dish={x.dish} vibe={x.vibe} people={x.people} seats={x.seats} asking={x.mine === 'waiting' ? me : null} onEmpty={x.mine === 'none' && !started ? () => setAsking(true) : undefined} onPerson={(p) => setPerson(x.people.find((y) => y.id === p)!)} here={canCheckIn ? arrived : undefined} />
+          <TableArt size={Math.min(width - 40, height * 0.42)} dish={x.dish} vibe={x.vibe} people={x.people} seats={x.seats} asking={x.mine === 'waiting' ? me : null} onEmpty={x.mine === 'none' && !x.invited && !started ? tryAsk : undefined} onPerson={(p) => setPerson(x.people.find((y) => y.id === p)!)} here={canCheckIn ? arrived : undefined} />
         </View>
 
         {x.mine !== 'host' && (
           <Rise i={1} style={s.box}>
-            <View style={s.line}>
-              <T kind="bold" color={c.soft} style={{ fontSize: 14, flex: 1 }}>{t('Chủ bàn', 'Your host')}</T>
-              <Pressable
-                onPress={() => go(async () => (await call('follow', { person: x.host.id, yes: !x.followed }), x.followed || (buzz(), offerPush('follow'))))}
-                disabled={busy}
-                accessibilityRole="button"
-                accessibilityState={{ selected: x.followed }}
-                accessibilityHint={t('Được báo khi người này mở bàn mới', 'Hear when they open a new table')}
-                style={({ pressed }) => [s.follow, x.followed && { backgroundColor: c.ink }, pressed && { opacity: 0.8 }]}
-              >
-                <Pop when={x.followed} big={1.5}><BellRingingIcon size={17} color={x.followed ? c.white : c.ink} weight={x.followed ? 'fill' : 'bold'} /></Pop>
-                <T kind="bold" color={x.followed ? c.white : c.ink} style={{ fontSize: 14 }}>{x.followed ? t('Đang theo dõi', 'Following') : t('Theo dõi', 'Follow')}</T>
-              </Pressable>
-            </View>
+            <T kind="bold" color={c.soft} style={{ fontSize: 14 }}>{t('Chủ bàn', 'Your host')}</T>
             <PersonGlance person={x.host} onPress={() => setPerson(x.host)} />
             {reliable(x.host) && (
               <View style={s.badge}>
@@ -171,15 +185,16 @@ export default function TableScreen() {
               </View>
             )}
             {!inside && (
-              <Pressable onPress={x.mine === 'none' && !started ? () => setAsking(true) : undefined} disabled={x.mine !== 'none' || started} accessibilityRole="button" style={({ pressed }) => [s.question, pressed && { opacity: 0.85 }]}>
+              <Pressable onPress={x.mine === 'none' && !x.invited && !started ? tryAsk : undefined} disabled={x.mine !== 'none' || x.invited || started} accessibilityRole="button" style={({ pressed }) => [s.question, pressed && { opacity: 0.85 }]}>
                 <T kind="small" color={c.white}>{t(`${x.host.name} hỏi người xin ghế`, `${x.host.name} asks everyone who wants a stool`)}</T>
                 <T kind="title" color={c.white} style={{ fontSize: 20, lineHeight: 29 }}>{x.question}</T>
-                {x.mine === 'none' && !started && <T kind="bold" color={c.white} style={{ opacity: 0.8 }}>{t('Trả lời để xin ngồi ké →', 'Answer it to scooch in →')}</T>}
+                {x.mine === 'none' && !closed && !notForMe && !x.invited && <T kind="bold" color={c.white} style={{ opacity: 0.8 }}>{t('Trả lời để xin ngồi ké →', 'Answer it to scooch in →')}</T>}
               </Pressable>
             )}
           </Rise>
         )}
-        {x.people.filter((p) => p.id !== x.host.id).length > 0 && (
+        {inside && x.over && <TableMates table={x} onPerson={setPerson} />}
+        {x.people.filter((p) => p.id !== x.host.id).length > 0 && !(inside && x.over) && (
           <Rise i={2} style={{ gap: 10 }}>
             <T kind="bold">{t(`Ai đang ngồi (${x.people.length}/${x.seats})`, `Who’s going (${x.people.length}/${x.seats})`)}</T>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
@@ -192,6 +207,47 @@ export default function TableScreen() {
               ))}
             </ScrollView>
           </Rise>
+        )}
+
+        {x.heir === me?.id && !started && (
+          <Rise>
+            <View style={s.box}>
+              <View style={s.line}>
+                <CrownIcon size={28} color="#F4A100" weight="fill" />
+                <T kind="title" style={{ flex: 1, fontSize: 19, lineHeight: 27 }}>{t(`${x.host.name} nhờ bạn làm chủ bàn`, `${x.host.name} wants you to host`)}</T>
+              </View>
+              <T color={c.soft}>{t('Bạn sẽ duyệt người xin ghế, sửa bàn và lo chuyện tới quán.', 'You’d answer requests, edit the table and look after the meal.')}{x.pay === 'treat' ? t(' Bàn này chủ bàn mời, nên bạn sẽ trả tiền cho cả bàn.', ' The host is paying at this table, so the bill would be yours.') : ''}</T>
+              <View style={s.line}>
+                <Btn tone="white" label={t('Không được', 'No, sorry')} disabled={busy} style={[s.half, s.edge]} onPress={() => go(() => call('takeHost', { id, yes: false }))} />
+                <Btn label={t('Để mình lo', 'I’ll host')} disabled={busy} style={s.half} onPress={() => go(async () => (await call('takeHost', { id, yes: true }), buzz('success')))} />
+              </View>
+            </View>
+          </Rise>
+        )}
+        {x.mine === 'host' && !started && (
+          <Group title={t('Quản lý bàn', 'Manage your table')}>
+            <Row icon={<PencilSimpleIcon size={20} color={c.ink} weight="bold" />} label={t('Sửa bàn', 'Edit table')} onPress={() => setEditing(true)} />
+            <Row icon={<CrownIcon size={20} color={c.ink} weight="bold" />} label={t('Nhờ người khác làm chủ', 'Make someone else host')} value={heir ? t(`Chờ ${heir.name}`, `Asked ${heir.name}`) : undefined} onPress={() => setHanding(true)} />
+            <Row danger icon={<TrashIcon size={20} color={c.danger} weight="bold" />} label={t('Huỷ bàn', 'Cancel table')} value={noCancel ? t('Đã quá hạn', 'Too late') : undefined} onPress={() => (noCancel ? say('too-late-cancel') : setLeaving(true))} />
+          </Group>
+        )}
+        {x.mine === 'host' && !started && (
+          <View style={s.box}>
+            <View style={s.line}>
+              <Pic art={stickerArt.heart} size={40} />
+              <View style={{ flex: 1 }}>
+                <T kind="bold">{t('Rủ bạn ăn', 'Invite a food friend')}</T>
+                <T kind="small" color={c.soft}>{t('Bạn ấy chỉ cần nhận lời là có ghế, khỏi trả lời câu hỏi.', 'They just accept and the stool is theirs. No question to answer.')}</T>
+              </View>
+            </View>
+            {(x.invites ?? []).map((i) => (
+              <View key={i.person.id} style={s.line}>
+                <View style={{ flex: 1 }}><PersonMini person={i.person} /></View>
+                <T kind="bold" color={i.state === 'accepted' ? '#17A86B' : c.soft} style={{ fontSize: 14 }}>{i.state === 'accepted' ? t('Đi nha!', 'Coming') : i.state === 'declined' ? t('Không đi được', 'Can’t make it') : t('Đang chờ', 'Waiting')}</T>
+              </View>
+            ))}
+            {room > 0 && <Btn tone="white" style={{ borderWidth: 2, borderColor: c.ink, minHeight: 48 }} label={t('Chọn bạn để rủ', 'Pick a friend')} onPress={() => setInviting(true)} />}
+          </View>
         )}
 
         {x.asks.map((a) => (
@@ -279,20 +335,11 @@ export default function TableScreen() {
         )}
         {canLate && !iArrived && (
           <View style={s.box}>
-            <T kind="bold">{t('Tới trễ? Báo cả bàn một tiếng', 'Running late? Tell the table')}</T>
+            <T kind="bold">{told ? t(`Cả bàn đã biết bạn trễ khoảng ${told} phút`, `The table knows you’re about ${told} min late`) : t('Tới trễ? Báo cả bàn một tiếng', 'Running late? Tell the table')}</T>
+            {told > 0 && <T kind="small" color={c.soft}>{t('Đổi giờ? Chọn số khác.', 'Changed? Pick another time.')}</T>}
             <View style={s.line}>
-              {[10, 20, 30].map((m) => <Btn key={m} tone="white" label={t(`${m} phút`, `${m} min`)} disabled={busy} style={[s.half, s.edge]} onPress={() => go(() => call('late', { id, minutes: m }))} />)}
+              {[10, 20, 30].map((m) => <Btn key={m} tone={told === m ? 'ink' : 'white'} label={`${told === m ? '✓ ' : ''}${t(`${m} phút`, `${m} min`)}`} disabled={busy} accessibilityState={{ selected: told === m }} style={[s.half, s.edge]} onPress={() => told !== m && go(async () => (await call('late', { id, minutes: m }), buzz('success')))} />)}
             </View>
-          </View>
-        )}
-        {canShare && !iArrived && (
-          <View style={s.box}>
-            <T kind="bold">{x.sharing ? t('Bạn đang chia sẻ vị trí với bàn', 'You’re sharing where you are with the table') : t('Đang trên đường? Cho cả bàn biết bạn ở đâu', 'On your way? Let the table see where you are')}</T>
-            <T color={c.soft}>{t('Chỉ người trong bàn thấy, khi app đang mở. Tự tắt khi bữa ăn kết thúc.', 'Only people at this table see it, while the app is open. It stops by itself when the meal ends.')}</T>
-            {x.spots.filter((p) => p.person !== me?.id).length > 0 && (
-              <T>{t('Đang chia sẻ: ', 'Sharing: ') + x.spots.filter((p) => p.person !== me?.id).map((p) => x.people.find((y) => y.id === p.person)?.name ?? '…').join(', ')}</T>
-            )}
-            <Btn tone={x.sharing ? 'white' : 'ink'} style={x.sharing ? s.edge : undefined} icon={<NavigationArrowIcon size={19} color={x.sharing ? c.ink : c.white} weight="fill" />} label={x.sharing ? t('Dừng chia sẻ', 'Stop sharing') : t('Chia sẻ vị trí', 'Share my location')} disabled={busy} onPress={share} />
           </View>
         )}
         {inside && started && x.album && <Album table={x} album={x.album} />}
@@ -309,19 +356,13 @@ export default function TableScreen() {
             <Btn tone="white" style={s.edge} icon={<ShareNetworkIcon size={19} color={c.ink} weight="bold" />} label={t('Gửi bàn này cho người thân', 'Send this table to someone you trust')} onPress={tell} />
           </View>
         )}
-        {x.mine === 'host' && x.over && (
-          <Btn tone="white" label={t('Mở lại bàn này tuần sau', 'Same table next week')} disabled={busy} onPress={() => go(async () => {
-            const r = await call('repeat', { id })
-            buzz('success')
-            router.replace(`/table/${r.id}`)
-          })} />
-        )}
         {canPost && (
           <Btn label={t('Đăng ảnh bữa ăn', 'Post a photo of the meal')} onPress={() => router.push(`/post/${id}`)} />
         )}
 
         <View style={s.box}>
-          <Fact icon={<ClockIcon size={24} color={c.ink} weight="fill" />} head={when(x.at, lang)} text={t(...dishName[x.dish])} />
+          <Fact icon={<ClockIcon size={24} color={c.ink} weight="fill" />} head={`${when(x.at, lang)} – ${clockTime(x.at + lasts(x))}`} text={t(`${t(...dishName[x.dish])} · khoảng ${long(lasts(x), 'vi')}`, `${t(...dishName[x.dish])} · about ${long(lasts(x), 'en')}`)} />
+          {(x.womenOnly || x.lgbtq) && <Fact icon={<View style={[{ width: 24, height: 24, borderRadius: 12 }, forLook[x.womenOnly ? 'women' : 'lgbtq']]} />} head={t(...forName[x.womenOnly ? 'women' : 'lgbtq'])} text={t(...forNote[x.womenOnly ? 'women' : 'lgbtq'])} />}
           {x.vibe && <Fact icon={<View style={[s.vibe, { backgroundColor: vibeLook[x.vibe].color }]}><T style={{ fontSize: 15, lineHeight: 20 }}>{vibeLook[x.vibe].emoji}</T></View>} head={t(...vibeName[x.vibe])} text={t(...vibeNote[x.vibe])} />}
           <Fact icon={<TranslateIcon size={24} color={c.ink} weight="fill" />} head={t(...tableLangName[x.lang])} text={x.lang === 'both' ? t('Nửa Việt nửa Anh, ai cũng tập', 'Half and half, everyone practises') : t('Ngôn ngữ chính của bàn', 'What the table will mostly speak')} />
           {inside && !x.over && (
@@ -359,7 +400,6 @@ export default function TableScreen() {
             )}
             <Tile icon={<ShareNetworkIcon size={22} color={c.ink} weight="bold" />} label={t('Rủ bạn', 'Invite')} onPress={invite} />
             {x.where ? <Tile icon={<MapPinIcon size={22} color={c.ink} weight="bold" />} label={t('Báo người thân', 'Tell someone')} onPress={tell} /> : null}
-            {x.mine === 'host' && !started && <Tile icon={<PencilSimpleIcon size={22} color={c.ink} weight="bold" />} label={t('Sửa bàn', 'Edit')} onPress={() => setEditing(true)} />}
           </View>
         )}
 
@@ -370,7 +410,7 @@ export default function TableScreen() {
             {avoid.length > 0 && <T>{t('Trong bàn có người: ', 'At this table: ') + avoid.map((d) => t(...dietName[d]).toLowerCase()).join(', ')}</T>}
           </View>
         )}
-        {inside && !started && <Btn tone="plain" label={x.mine === 'host' ? t('Huỷ bàn này', 'Call it off') : t('Nhường ghế lại', 'Give up my seat')} onPress={() => setLeaving(true)} />}
+        {x.mine === 'seated' && !started && <Btn tone="plain" label={t('Nhường ghế lại', 'Give up my seat')} onPress={() => setLeaving(true)} />}
       </Animated.ScrollView>
       <Confetti play={cheered || null} />
       {/* The back and save buttons stay put; the title joins them once it has scrolled away. */}
@@ -388,6 +428,14 @@ export default function TableScreen() {
           <Btn label={t('Dán sticker cho cả bàn', 'Hand out stickers')} onPress={() => router.push(`/thanks/${id}`)} />
         ) : inside ? (
           <Btn icon={<ChatCircleDotsIcon size={22} color={c.white} weight="fill" />} label={t('Vào nhóm chat', 'Open the chat')} onPress={() => router.push(`/chat/${id}`)} />
+        ) : x.invited ? (
+          <View style={{ gap: 8 }}>
+            <T kind="bold" style={{ textAlign: 'center' }}>{t(`${x.host.name} rủ bạn vào bàn này`, `${x.host.name} invited you to this table`)}</T>
+            <View style={s.line}>
+              <Btn tone="white" label={t('Từ chối', 'Decline')} disabled={busy} style={s.half} onPress={() => void answer(false)} />
+              <Btn label={t('Đi chứ!', 'Accept')} disabled={busy} style={s.half} onPress={() => void answer(true)} />
+            </View>
+          </View>
         ) : x.mine === 'waiting' ? (
           <View style={{ gap: 6 }}>
             {x.expires && <T kind="small" style={{ textAlign: 'center' }}>{t(`Yêu cầu tự hết hạn sau ${timeLeft(x.expires - Date.now(), lang)} nếu chủ bàn chưa trả lời`, `Your request runs out in ${timeLeft(x.expires - Date.now(), lang)} if the host doesn’t answer`)}</T>}
@@ -402,15 +450,60 @@ export default function TableScreen() {
           <Btn tone="white" label={t('Trong hàng chờ. Rút lại?', 'On the waitlist. Take it back?')} disabled={busy} onPress={() => go(() => call('leave', { id }))} />
         ) : x.mine === 'declined' ? (
           <T kind="bold" style={{ textAlign: 'center' }}>{t('Bàn này chưa hợp. Còn nhiều bàn khác lắm!', 'Not this one. There are plenty of other tables!')}</T>
+        ) : notForMe && !started ? (
+          <View style={{ gap: 8 }}>
+            <View style={{ gap: 2 }}>
+              <T kind="bold" style={{ textAlign: 'center' }}>{t('Bàn này chỉ dành cho nữ', 'This table is for women only')}</T>
+              <T kind="small" style={{ textAlign: 'center' }}>{t('Chủ bàn chỉ nhận nữ, nên bạn không xin ghế được.', 'The host is only taking women, so you can’t ask for a stool.')}</T>
+            </View>
+            <Btn label={t('Xem bàn khác', 'See other tables')} onPress={() => router.dismissTo('/')} />
+          </View>
+        ) : closed ? (
+          <View style={{ gap: 8 }}>
+            <View style={{ gap: 2 }}>
+              <T kind="bold" style={{ textAlign: 'center' }}>{started ? t('Bàn này đã bắt đầu rồi', 'This table has already started') : t('Trễ mất rồi, không xin ghế được nữa', 'Too late to join this table')}</T>
+              <T kind="small" style={{ textAlign: 'center' }}>{t(`Bàn ngừng nhận người 1 tiếng trước giờ ăn, lúc ${clockTime(x.at - ASK_CUTOFF)}.`, `Requests closed at ${clockTime(x.at - ASK_CUTOFF)}, 1 hour before it starts.`)}</T>
+            </View>
+            <Btn label={t('Xem bàn khác', 'See other tables')} onPress={() => router.dismissTo('/')} />
+          </View>
         ) : (
-          <Btn label={free <= 0 ? t('Kín rồi. Xin vào hàng chờ', 'Full. Join the waitlist') : t('Xin ngồi ké', 'Scooch in')} disabled={started} onPress={() => setAsking(true)} />
+          <View style={{ gap: 6 }}>
+            {soon < 4 * 3600_000 && <T kind="small" style={{ textAlign: 'center' }}>{t(`Xin ghế trước ${clockTime(x.at - ASK_CUTOFF)}, 1 tiếng trước giờ ăn`, `Ask before ${clockTime(x.at - ASK_CUTOFF)}, 1 hour before it starts`)}</T>}
+            <Btn label={free <= 0 ? t('Kín rồi. Xin vào hàng chờ', 'Full. Join the waitlist') : t('Xin ngồi ké', 'Scooch in')} onPress={tryAsk} />
+          </View>
         )}
       </View>
 
       <AskSheet table={asking ? x : null} onClose={() => setAsking(false)} />
+      <Sheet open={inviting} onClose={() => setInviting(false)}>
+        <T kind="title">{t('Rủ ai đi cùng?', 'Who’s coming along?')}</T>
+        <T color={c.soft}>{canInvite.length ? t('Bạn ấy nhận thông báo và lời mời trong khung chat của hai bạn.', 'They get a notification, and the invite in your chat together.') : me?.friends.length ? t('Bạn đã rủ hết bạn ăn của mình rồi.', 'You’ve already asked all your food friends.') : t('Bạn chưa có bạn ăn nào. Sau bữa ăn, hai người cùng chọn "Muốn ăn cùng lần nữa" là thành bạn ăn.', 'No food friends yet. After a meal, when two people both pick “I’d eat with them again”, they become food friends.')}</T>
+        {canInvite.map((f) => (
+          <View key={f.id} style={s.line}>
+            <View style={{ flex: 1 }}><PersonMini person={f} /></View>
+            <Btn label={t('Rủ', 'Invite')} disabled={busy || room <= 0} style={{ minHeight: 44, paddingHorizontal: 20 }} onPress={async () => {
+              if (await go(() => call('invite', { id, person: f.id }), ['Đang gửi lời mời…', 'Sending the invite…'])) (buzz('send'), setInviting(false))
+            }} />
+          </View>
+        ))}
+      </Sheet>
+      <Sheet open={handing && x.mine === 'host'} onClose={() => setHanding(false)}>
+        <T kind="title">{t('Ai làm chủ bàn?', 'Who should host?')}</T>
+        <T color={c.soft}>{x.people.length > 1 ? t('Bạn ấy phải đồng ý trước. Sau đó bạn vẫn giữ ghế như một khách.', 'They have to say yes first. After that you keep your stool as a guest.') : t('Chưa có ai khác trong bàn. Khi có khách, bạn có thể nhờ họ làm chủ.', 'Nobody else is at the table yet. Once a guest joins, you can ask them to take over.')}</T>
+        {x.people.filter((p) => p.id !== me?.id).map((p) => (
+          <View key={p.id} style={s.line}>
+            <View style={{ flex: 1 }}><PersonMini person={p} /></View>
+            {x.heir === p.id ? (
+              <Btn tone="white" label={t('Thôi nhờ', 'Take back')} disabled={busy} style={{ minHeight: 44, paddingHorizontal: 16 }} onPress={() => go(() => call('offerHost', { id, person: null }))} />
+            ) : (
+              <Btn label={t('Nhờ', 'Ask')} disabled={busy} style={{ minHeight: 44, paddingHorizontal: 20 }} onPress={async () => { if (await go(() => call('offerHost', { id, person: p.id }))) (buzz('send'), setHanding(false)) }} />
+            )}
+          </View>
+        ))}
+      </Sheet>
       {x.mine === 'host' && <EditTable table={x} open={editing} onClose={() => setEditing(false)} />}
       <Sheet open={leaving} onClose={() => setLeaving(false)}>
-        <T kind="title">{x.mine === 'host' ? t('Huỷ bàn này?', 'Call this table off?') : t('Nhường ghế cho người khác?', 'Give your seat to someone else?')}</T>
+        <T kind="title">{x.mine === 'host' ? t('Huỷ bàn này?', 'Cancel this table?') : t('Nhường ghế cho người khác?', 'Give your seat to someone else?')}</T>
         <T>{x.mine === 'host' ? t('Bàn sẽ biến mất. Mọi người trong bàn và đang xin ghế sẽ nhận được lý do của bạn.', 'The table disappears. Everyone seated or asking hears why.') : t('Muốn quay lại, bạn phải xin chủ bàn lần nữa.', 'To come back, you’d have to ask the host again.')}</T>
         {x.mine === 'host' && (
           <>
@@ -427,14 +520,36 @@ export default function TableScreen() {
             )}</T>
           </View>
         )}
-        <Btn tone="danger" label={x.mine === 'host' ? t('Huỷ bàn', 'Call it off') : t('Nhường ghế', 'Give up my seat')} disabled={busy || (x.mine === 'host' && !reason)} onPress={async () => (await go(() => call('leave', x.mine === 'host' ? { id, reason: reason!, note: note.trim() } : { id }))) && (setLeaving(false), x.mine === 'host' && back())} />
+        <Btn tone="danger" label={x.mine === 'host' ? t('Huỷ bàn', 'Cancel table') : t('Nhường ghế', 'Give up my seat')} disabled={busy || (x.mine === 'host' && !reason)} onPress={async () => (await go(() => call('leave', x.mine === 'host' ? { id, reason: reason!, note: note.trim() } : { id }))) && (setLeaving(false), x.mine === 'host' && back())} />
         <Btn tone="white" label={t('Vẫn đi', 'Still going')} onPress={() => setLeaving(false)} />
+        {x.mine === 'host' && x.people.length > 1 && <Btn tone="plain" label={t('Nhờ người khác làm chủ bàn', 'Make someone else host instead')} onPress={() => (setLeaving(false), setTimeout(() => setHanding(true), 400))} />}
       </Sheet>
       <Sheet open={!!person} onClose={closePerson}>
-        {person && !full && <PersonGlance person={person} />}
-        {person && !full && <Btn tone="white" label={t('Xem hồ sơ đầy đủ', 'See full profile')} onPress={() => setFull(true)} />}
+        {person && !full && !removing && <PersonGlance person={person} />}
+        {person && !full && !removing && <Btn tone="white" label={t('Xem hồ sơ đầy đủ', 'See full profile')} onPress={() => setFull(true)} />}
+        {canRemove && !full && !removing && <Btn tone="plain" label={t('Mời rời bàn', 'Remove from this table')} onPress={() => setRemoving(true)} />}
+        {person && canRemove && removing && (
+          <>
+            <View style={{ gap: 4 }}>
+              <T kind="title">{t(`Mời ${person.name} rời bàn?`, `Remove ${person.name}?`)}</T>
+              <T color={c.soft}>{t(`Vì sao? Chỉ đội Scooch thấy lý do. ${person.name} chỉ được báo là không còn ghế.`, `Why? Only the Scooch team sees the reason. ${person.name} is only told they no longer have a stool.`)}</T>
+            </View>
+            <Chips>{removeReasons.map((r) => <Chip key={r} label={t(...removeName[r])} on={removeWhy === r} onPress={() => setRemoveWhy(r)} />)}</Chips>
+            <Field label={removeWhy === 'other' ? t('Chuyện gì đã xảy ra?', 'What happened?') : t('Kể thêm (không bắt buộc)', 'Tell us more (optional)')} value={why} onChangeText={setWhy} multiline maxLength={300} style={{ minHeight: 64, textAlignVertical: 'top' }} />
+            {bad && <Chip label={`${alsoReport ? '✓ ' : ''}${t('Báo cáo với Scooch và chặn người này', 'Also report to Scooch and block')}`} on={alsoReport} onPress={() => setAlsoReport(!alsoReport)} style={{ alignSelf: 'flex-start' }} />}
+            {soon < LATE_CANCEL && <T kind="bold" color={c.danger}>{t('Còn chưa tới 4 tiếng, có thể bạn ấy đã chuẩn bị đi. Chỉ làm vậy khi thật cần.', 'Less than 4 hours to go, so they may be getting ready. Only do this if you really need to.')}</T>}
+            <T kind="small" color={c.soft}>{t('Mời khách rời bàn nhiều lần thì đội Scooch sẽ xem lại.', 'Removing guests often gets looked at by the Scooch team.')}</T>
+            <Btn
+              tone="danger"
+              label={bad && alsoReport ? t('Mời rời bàn và báo cáo', 'Remove and report') : t('Mời rời bàn', 'Remove')}
+              disabled={busy || !removeWhy || (removeWhy === 'other' && why.trim().length < 3)}
+              onPress={async () => { if (await go(() => call('remove', { id, person: person.id, reason: removeWhy!, note: why.trim(), report: bad && alsoReport }))) closePerson() }}
+            />
+            <Btn tone="white" label={t('Giữ lại', 'Keep them')} onPress={() => (setRemoving(false), setRemoveWhy(null), setWhy(''))} />
+          </>
+        )}
         {person && full && <PersonCard person={person} />}
-        {person && person.id !== me?.id && !reporting && (
+        {person && full && person.id !== me?.id && !reporting && (
           <Btn tone="plain" icon={<FlagIcon size={19} color={c.ink} weight="bold" />} label={t('Báo cáo và chặn', 'Report and block')} onPress={() => setReporting(true)} />
         )}
         {person && reporting && (
@@ -458,6 +573,13 @@ const Tile = ({ icon, label, onPress }: { icon: ReactNode; label: string; onPres
     <View style={s.tileIcon}>{icon}</View>
     <T kind="bold" numberOfLines={2} style={{ fontSize: 12.5, lineHeight: 16, textAlign: 'center' }}>{label}</T>
   </Pressable>
+)
+
+const PersonMini = ({ person: p }: { person: Person }) => (
+  <View style={s.line}>
+    <View style={{ width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: c.stool[p.color] }}><Pic art={mascotArt[p.mascot]} size={32} /></View>
+    <T kind="bold" numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>
+  </View>
 )
 
 const Fact = ({ icon, head, text }: { icon: ReactNode; head: string; text: string }) => (
@@ -484,7 +606,6 @@ const s = sheet(() => ({
   guest: { width: 84, alignItems: 'center', gap: 2, backgroundColor: c.white, borderRadius: 22, paddingVertical: 10, paddingHorizontal: 6 },
   guestFace: { width: 58, height: 58, borderRadius: 20, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
   badge: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: c.goodFill, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6 },
-  follow: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 14, borderWidth: 2, borderColor: c.ink, paddingHorizontal: 12, minHeight: 40 },
   tiles: { flexDirection: 'row', gap: 8 },
   tile: { flex: 1, alignItems: 'center', gap: 6, backgroundColor: c.white, borderRadius: 22, paddingVertical: 12, paddingHorizontal: 4 },
   tileIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: c.well, alignItems: 'center', justifyContent: 'center' },

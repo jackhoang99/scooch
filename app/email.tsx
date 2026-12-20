@@ -51,15 +51,23 @@ export default function Email() {
     return () => clearTimeout(id)
   }, [left])
 
-  const send = () =>
-    go(async () => {
+  // Straight to the code screen while the email goes in the background; a failure brings you back.
+  const [sending, setSending] = useState(false)
+  const send = async () => {
+    const first = !sentTo
+    setSending(true)
+    setSentTo(sentTo ?? email.trim().toLowerCase())
+    setCode('')
+    if (first) setTimeout(() => box.current?.focus(), 350)
+    const ok = await go(async () => {
       const r = await sendCode(email.trim(), lang, call)
       setSentTo(r.email)
       setDemo(r.demo ?? null)
-      setCode('')
       setLeft(WAIT)
-      setTimeout(() => box.current?.focus(), 350)
     })
+    setSending(false)
+    if (!ok && first) setSentTo(null)
+  }
   const verify = (c6: string) =>
     go(async () => {
       try {
@@ -102,14 +110,14 @@ export default function Email() {
           </>
         ) : (
           <>
-            <MailArt sent />
+            <MailArt sent={!sending} sending={sending} />
             <T kind="big">{t('Nhập mã', 'Enter the code')}</T>
-            <T color={c.soft}>{t(`Đã gửi mã 6 số tới ${sentTo}. Mã hết hạn sau 10 phút.`, `We sent a 6-digit code to ${sentTo}. It runs out in 10 minutes.`)}</T>
+            <T color={c.soft} accessibilityLiveRegion="polite">{sending ? t(`Đang gửi mã 6 số tới ${sentTo}…`, `Sending a 6-digit code to ${sentTo}…`) : t(`Đã gửi mã 6 số tới ${sentTo}. Mã hết hạn sau 10 phút.`, `We sent a 6-digit code to ${sentTo}. It runs out in 10 minutes.`)}</T>
             {demo && <View style={s.demo}><T kind="bold">{t(`Bản thử không gửi email thật. Mã của bạn: ${demo}`, `The demo sends no real email. Your code: ${demo}`)}</T></View>}
             <CodeBoxes ref={box} code={code} onChange={type} busy={busy} />
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
               <Btn tone="plain" label={t('Đổi email', 'Change email')} onPress={() => (setSentTo(null), setCode(''))} style={{ minHeight: 44 }} />
-              <Btn tone="plain" label={left > 0 ? t(`Gửi lại sau ${left}s`, `Resend in ${left}s`) : t('Gửi lại mã', 'Resend code')} disabled={busy || left > 0} onPress={send} style={{ minHeight: 44 }} />
+              <Btn tone="plain" label={sending ? t('Đang gửi…', 'Sending…') : left > 0 ? t(`Gửi lại sau ${left}s`, `Resend in ${left}s`) : t('Gửi lại mã', 'Resend code')} disabled={busy || sending || left > 0} onPress={send} style={{ minHeight: 44 }} />
             </View>
             <T kind="small" color={c.soft}>{t('Không thấy thư? Xem trong mục Quảng cáo hoặc Spam.', 'Can’t see it? Check Promotions or Spam.')}</T>
           </>

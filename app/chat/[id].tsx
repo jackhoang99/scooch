@@ -3,29 +3,35 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { HERE_FROM, looksLikeContact } from '../../shared/core'
-import type { Message, Person } from '../../shared/core'
+import { HERE_FROM, endOf, SHARE_FROM, looksLikeContact } from '../../shared/core'
+import type { ChatSticker, Message, Person, TableView } from '../../shared/core'
 import { extra, mascotArt } from '../../src/art'
 import { buzz } from '../../src/AskSheet'
-import { ArrowLeftIcon, CaretDownIcon, CopyIcon, FlagIcon, PaperPlaneRightIcon } from '../../src/icons'
+import { ArrowLeftIcon, CaretDownIcon, CopyIcon, FlagIcon, NavigationArrowIcon, PaperPlaneRightIcon, PlusIcon, StickerIcon } from '../../src/icons'
+import { findMe, howFar } from '../../src/here'
+import { Map } from '../../src/Map'
+import { metres } from '../../shared/places'
 import { dismissMode, useKeyboardOpen } from '../../src/keyboard'
-import { Appear, Loading, Pop } from '../../src/motion'
+import { Appear, Loading, Pop, Pulse } from '../../src/motion'
 import { troubleWords, useData, useDo, useStore } from '../../src/store'
 import { c, sheet } from '../../src/theme'
-import { Btn, Input, Pic, Round, Sheet, T } from '../../src/ui'
+import { INPUT, Btn, Group, Input, Pic, Round, Row, Sheet, T } from '../../src/ui'
 import { play } from '../../src/sound'
+import { StickerGrid, artOf } from '../../src/Stickers'
 import { markRead } from '../../src/unread'
 import { clockTime, day, when } from '../../src/when'
 import { cards, prompts } from '../../src/words'
 
 export default function Chat() {
-  const { id, dice } = useLocalSearchParams<{ id: string; dice?: string }>()
+  const { id } = useLocalSearchParams<{ id: string }>()
   const { t, lang, me, call } = useStore()
   const { go, busy } = useDo()
   const { top, bottom } = useSafeAreaInsets()
   const { data: x, problem } = useData('table', { id })
   const [text, setText] = useState('')
   const typing = useKeyboardOpen()
+  // The "+" menu, then the stickers.
+  const [more, setMore] = useState<'menu' | 'stickers' | null>(null)
   const [careful, setCareful] = useState(false)
   // The message being looked at: what you can do with it first, or straight to reporting it.
   const [held, setHeld] = useState<{ m: Message; reporting: boolean } | null>(null)
@@ -38,7 +44,7 @@ export default function Chat() {
     if (lastAt) markRead(id, lastAt)
   }, [id, lastAt])
   // The list is upside down, so 0 is the newest message.
-  const list = useRef<FlatList<Row>>(null)
+  const list = useRef<FlatList<Line>>(null)
   const up = useRef(false)
   const [away, setAway] = useState(false)
   const [unseen, setUnseen] = useState(0)
@@ -51,14 +57,6 @@ export default function Chat() {
     // Scrolled up reading older messages: count what's new instead of yanking you down.
     if (up.current && last.from !== me?.id) setUnseen((n) => n + 1)
   }, [last, me?.id])
-  // Opened from the live table's Icebreaker: draw a question straight away, once.
-  const drew = useRef(false)
-  const loaded = !!x?.chat
-  useEffect(() => {
-    if (dice !== '1' || !loaded || drew.current) return
-    drew.current = true
-    setTimeout(() => draw(), 350)
-  }, [dice, loaded]) // eslint-disable-line react-hooks/exhaustive-deps
   const scrolled = (y: number) => {
     up.current = y > 240
     if (up.current !== away) setAway(up.current)
@@ -119,6 +117,25 @@ export default function Chat() {
       if (here && Date.now() >= x.at - HERE_FROM) await call('here', { id }).catch(() => {})
     })
   }
+  const stick = (sticker: ChatSticker) => {
+    setMore(null)
+    play('send')
+    newest()
+    void go(() => call('say', { id, text: sticker, kind: 'sticker' }))
+  }
+  // Open from an hour before the meal until it ends, and only while you leave it on.
+  const canShare = Date.now() >= x.at - SHARE_FROM && Date.now() <= endOf(x) && !x.over
+  const share = () => {
+    setMore(null)
+    void go(async () => {
+      const at = await findMe(true)
+      if (!at) throw new Error('location')
+      await call('spot', { id, lat: at.lat, lng: at.lng })
+      await call('say', { id, text: 'live', kind: 'spot' })
+      newest()
+    }, ['Đang tìm vị trí của bạn…', 'Finding where you are…'])
+  }
+  const stopSharing = () => void go(() => call('spot', { id, off: true }))
   const reportIt = async (m: Message) => {
     if (await go(() => call('report', { id, person: m.from, why: `Chat: ${m.text}`.slice(0, 500) }))) {
       setHeld(null)
@@ -154,7 +171,7 @@ export default function Chat() {
             <View style={s.day}><T kind="small" color={c.soft}>{day(r.day, lang)}</T></View>
           ) : (
             <Appear skip={r.m!.at <= opened}>
-              <Bubble message={r.m!} from={x.people.find((p) => p.id === r.m!.from)} mine={r.m!.from === me?.id} first={r.first!} last={r.last!} onWorry={() => setHeld({ m: r.m!, reporting: true })} onHold={() => (buzz(), setHeld({ m: r.m!, reporting: false }))} />
+              <Bubble table={x} onStop={stopSharing} message={r.m!} from={x.people.find((p) => p.id === r.m!.from)} mine={r.m!.from === me?.id} first={r.first!} last={r.last!} onWorry={() => setHeld({ m: r.m!, reporting: true })} onHold={() => (buzz(), setHeld({ m: r.m!, reporting: false }))} />
             </Appear>
           )
         }
@@ -186,10 +203,33 @@ export default function Chat() {
         </ScrollView>
       )}
       <View style={[s.input, { paddingBottom: typing ? 10 : bottom + 10 }]}>
-        <Round label={t('Bốc một câu hỏi', 'Draw a question')} onPress={draw} disabled={busy} style={{ backgroundColor: c.paper }}><Pic art={extra.dice} size={32} /></Round>
+        <Round label={t('Sticker, vị trí và câu hỏi', 'Stickers, location and questions')} onPress={() => setMore('menu')} style={{ backgroundColor: c.paper }}><PlusIcon size={22} color={c.ink} weight="bold" /></Round>
         <Input value={text} onChangeText={setText} onSubmitEditing={() => send()} submitBehavior="submit" returnKeyType="send" maxLength={500} placeholder={t('Nhắn cả bàn', 'Message the table')} placeholderTextColor="#6B7396" accessibilityLabel={t('Nhắn cả bàn', 'Message the table')} style={s.field} />
         <Round label={t('Gửi', 'Send')} onPress={() => send()} disabled={busy || !text.trim()} style={{ backgroundColor: c.ink, opacity: text.trim() ? 1 : 0.35 }}><PaperPlaneRightIcon size={21} color={c.white} weight="fill" /></Round>
       </View>
+      <Sheet open={!!more} onClose={() => setMore(null)}>
+        {more === 'menu' && (
+          <>
+            <T kind="title">{t('Gửi gì đây?', 'What would you like to send?')}</T>
+            <Group>
+              <Row icon={<StickerIcon size={20} color={c.ink} weight="bold" />} label="Sticker" onPress={() => setMore('stickers')} />
+              {x.sharing ? (
+                <Row icon={<NavigationArrowIcon size={20} color={c.ink} weight="fill" />} label={t('Dừng chia sẻ vị trí', 'Stop sharing location')} onPress={() => (setMore(null), stopSharing())} />
+              ) : (
+                <Row icon={<NavigationArrowIcon size={20} color={canShare ? c.ink : c.soft} weight="fill" />} label={t('Vị trí trực tiếp', 'Live location')} value={canShare ? undefined : x.over ? t('Đã ăn xong', 'Meal is over') : t(`Từ ${clockTime(x.at - SHARE_FROM)}`, `From ${clockTime(x.at - SHARE_FROM)}`)} onPress={canShare ? share : undefined} />
+              )}
+              <Row icon={<Pic art={extra.dice} size={26} still />} label={t('Bốc một câu hỏi', 'Draw a question')} onPress={() => (setMore(null), draw())} />
+            </Group>
+            <T kind="small" color={c.soft}>{t('Vị trí chỉ hiện cho người trong bàn khi bạn đang mở app, từ 1 tiếng trước bữa ăn tới khi ăn xong.', 'Only people at this table see your location, while you have the app open, from an hour before the meal until it ends.')}</T>
+          </>
+        )}
+        {more === 'stickers' && (
+          <>
+            <T kind="title">Sticker</T>
+            <StickerGrid onPick={stick} disabled={busy} />
+          </>
+        )}
+      </Sheet>
       <Sheet open={careful} onClose={() => setCareful(false)}>
         <Pic art={extra.shield} size={64} />
         <T kind="title">{t('Gặp nhau rồi hãy đổi Zalo nhé', 'Swap Zalo after you’ve met')}</T>
@@ -202,8 +242,8 @@ export default function Chat() {
         {why && !held.reporting && (
           <>
             <T kind="bold">{why.from === me?.id ? t('Tin của bạn', 'Your message') : (x.people.find((p) => p.id === why.from)?.name ?? t('Đã rời bàn', 'Left the table'))}</T>
-            <T color={c.soft} numberOfLines={6}>{why.text}</T>
-            <Btn icon={<CopyIcon size={19} color={c.white} weight="bold" />} label={t('Chép tin nhắn', 'Copy message')} onPress={() => (void Clipboard.setStringAsync(why.text), setHeld(null))} />
+            {why.kind === 'sticker' ? <Pic art={artOf(why.text) ?? extra.party} size={72} still /> : <T color={c.soft} numberOfLines={6}>{why.text}</T>}
+            {why.kind === 'text' && <Btn icon={<CopyIcon size={19} color={c.white} weight="bold" />} label={t('Chép tin nhắn', 'Copy message')} onPress={() => (void Clipboard.setStringAsync(why.text), setHeld(null))} />}
             {/* Reports only reach people still at the table. */}
             {why.from !== me?.id && x.people.some((p) => p.id === why.from) && (
               <Btn tone="plain" icon={<FlagIcon size={19} color={c.ink} weight="bold" />} label={t('Báo cáo tin này', 'Report this message')} onPress={() => setHeld({ m: why, reporting: true })} />
@@ -213,7 +253,7 @@ export default function Chat() {
         {why && held.reporting && (
           <>
             <T kind="title">{t('Tin này làm bạn khó chịu?', 'Does this bother you?')}</T>
-            <T color={c.soft}>{why.text}</T>
+            {why.kind === 'sticker' ? <Pic art={artOf(why.text) ?? extra.party} size={72} still /> : <T color={c.soft}>{why.text}</T>}
             <T>{t('Báo cáo sẽ chặn hai người với nhau và đưa bạn ra khỏi bàn này.', 'Reporting blocks you from each other and takes you off this table.')}</T>
             <Btn tone="danger" label={t('Báo cáo và chặn', 'Report and block')} disabled={busy} onPress={() => reportIt(why)} />
             <Btn tone="white" label={t('Không sao', 'It’s fine')} onPress={() => setHeld(null)} />
@@ -226,10 +266,10 @@ export default function Chat() {
 
 /** Same person within five minutes reads as one group, like any messenger. */
 const GROUP = 5 * 60_000
-type Row = { key: string; day?: number; m?: Message; first?: boolean; last?: boolean }
+type Line = { key: string; day?: number; m?: Message; first?: boolean; last?: boolean }
 /** Messages in order, with the day written above each new day. */
-const rows = (chat: Message[]): Row[] => {
-  const out: Row[] = []
+const rows = (chat: Message[]): Line[] => {
+  const out: Line[] = []
   chat.forEach((m, i) => {
     const prev = chat[i - 1], next = chat[i + 1]
     if (!prev || new Date(prev.at).toDateString() !== new Date(m.at).toDateString()) out.push({ key: `day-${m.id}`, day: m.at })
@@ -239,7 +279,33 @@ const rows = (chat: Message[]): Row[] => {
   return out
 }
 
-function Bubble({ message: m, from, mine, first, last, onWorry, onHold }: { message: Message; from?: Person; mine: boolean; first: boolean; last: boolean; onWorry: () => void; onHold: () => void }) {
+/** Someone sharing where they are: a map that follows them while it lasts, and a quiet line once it's over. */
+function LiveSpot({ table: x, from, mine, at, onStop }: { table: TableView; from?: Person; mine: boolean; at: number; onStop: () => void }) {
+  const { t } = useStore()
+  const spot = x.spots.find((p) => p.person === from?.id)
+  const name = from?.name ?? '…'
+  const place = x.where?.lat != null && x.where.lng != null ? { lat: x.where.lat, lng: x.where.lng } : null
+  if (!spot) return <View style={s.day}><T kind="small" color={c.soft}>{mine ? t('Bạn đã dừng chia sẻ vị trí', 'You stopped sharing your location') : t(`${name} đã dừng chia sẻ vị trí`, `${name} stopped sharing their location`)} · {clockTime(at)}</T></View>
+  const away = place && metres(spot, place)
+  return (
+    <View style={[s.live, { alignSelf: mine ? 'flex-end' : 'flex-start' }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Pulse color="#17A86B" size={8} />
+        <T kind="bold" style={{ flex: 1 }}>{mine ? t('Bạn đang chia sẻ vị trí', 'You’re sharing your location') : t(`${name} đang chia sẻ vị trí`, `${name} is sharing their location`)}</T>
+      </View>
+      <Map
+        height={150}
+        center={spot}
+        label={t(`Vị trí của ${name}`, `Where ${name} is`)}
+        pins={[...(place ? [{ id: 'place', ...place, label: x.where!.place }] : []), { id: spot.person, lat: spot.lat, lng: spot.lng, label: name, color: from ? c.stool[from.color] : c.ink }]}
+      />
+      <T kind="small" color={c.soft}>{[away !== null && (away < 150 ? t('Đã tới quán', 'At the place') : t(`Cách quán ${howFar(away, false)}`, `${howFar(away, false)} from the place`)), t(`Cập nhật ${clockTime(spot.at ?? at)}`, `Updated ${clockTime(spot.at ?? at)}`)].filter(Boolean).join(' · ')}</T>
+      {mine && <Btn tone="white" label={t('Dừng chia sẻ', 'Stop sharing')} onPress={onStop} style={{ minHeight: 42, borderWidth: 2, borderColor: c.line }} />}
+    </View>
+  )
+}
+
+function Bubble({ table, onStop, message: m, from, mine, first, last, onWorry, onHold }: { table: TableView; onStop: () => void; message: Message; from?: Person; mine: boolean; first: boolean; last: boolean; onWorry: () => void; onHold: () => void }) {
   const { t } = useStore()
   if (m.kind === 'late')
     return (
@@ -253,6 +319,23 @@ function Bubble({ message: m, from, mine, first, last, onWorry, onHold }: { mess
         <Pic art={extra.dice} size={42} />
         <T kind="title" style={{ fontSize: 20, lineHeight: 30, textAlign: 'center' }}>{m.text}</T>
         <T kind="small">{t(`${from?.name ?? '…'} bốc được`, `Drawn by ${from?.name ?? '…'}`)}</T>
+      </View>
+    )
+  if (m.kind === 'spot') {
+    // Sharing twice leaves two messages; only the newest is the live one.
+    const newest = table.chat?.findLast((y) => y.kind === 'spot' && y.from === m.from)
+    return newest?.id === m.id ? <LiveSpot table={table} from={from} mine={mine} at={m.at} onStop={onStop} /> : null
+  }
+  const art = m.kind === 'sticker' ? artOf(m.text) : undefined
+  if (art)
+    return (
+      <View style={[s.said, mine && { flexDirection: 'row-reverse' }, { marginTop: 8 }]}>
+        {!mine && <View style={[s.face, { backgroundColor: c.stool[from?.color ?? 'blue'] }]}>{from && <Pic art={mascotArt[from.mascot]} size={30} />}</View>}
+        <Pressable onLongPress={onHold} accessibilityLabel={t(`${from?.name ?? '…'} gửi một sticker`, `${from?.name ?? '…'} sent a sticker`)} style={{ alignItems: mine ? 'flex-end' : 'flex-start' }}>
+          {!mine && <T kind="bold" style={{ fontSize: 13, lineHeight: 18 }}>{from?.name ?? t('Đã rời bàn', 'Left the table')}</T>}
+          <Pic art={art} size={104} />
+          <T kind="small" color={c.soft} style={{ fontSize: 11.5, lineHeight: 15 }}>{clockTime(m.at)}</T>
+        </Pressable>
       </View>
     )
   return (
@@ -287,13 +370,14 @@ const s = sheet(() => ({
   starter: { backgroundColor: c.white, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1.5, borderColor: c.line },
   empty: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 10 },
   input: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.white, padding: 10, borderTopWidth: 2, borderColor: c.line },
-  field: { flex: 1, minWidth: 0, height: 48, borderRadius: 24, backgroundColor: c.paper, paddingHorizontal: 18, fontFamily: 'Lexend_400Regular', fontSize: 16, color: c.ink },
+  field: { flex: 1, minWidth: 0, height: 48, borderRadius: 24, backgroundColor: c.paper, paddingHorizontal: 18, fontFamily: 'Lexend_400Regular', fontSize: INPUT, color: c.ink },
   said: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   face: { width: 38, height: 38, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   faceGap: { width: 38 },
   mineBubble: { backgroundColor: c.ink, borderBottomRightRadius: 6, borderBottomLeftRadius: 20 },
   day: { alignSelf: 'center', backgroundColor: c.white, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 4, marginVertical: 8 },
   bubble: { maxWidth: '76%', backgroundColor: c.white, borderRadius: 20, borderBottomLeftRadius: 6, paddingHorizontal: 15, paddingVertical: 10 },
+  live: { width: '86%', backgroundColor: c.white, borderRadius: 22, padding: 14, gap: 10, marginVertical: 6 },
   late: { alignSelf: 'center', marginVertical: 6, backgroundColor: c.dangerFill, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 10 },
   worry: { textDecorationLine: 'underline', color: c.danger, marginTop: 4 },
   card: { alignSelf: 'center', width: '88%', backgroundColor: c.ground.comtam, borderRadius: 26, padding: 18, alignItems: 'center', gap: 6, marginVertical: 6 },

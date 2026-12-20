@@ -53,6 +53,7 @@ export function PlacePicker({ city, area, dish, picked, onPick, place, setPlace,
     setFound(null)
     setShowing(true)
     try {
+      // The sheet shows its own grey boxes meanwhile, so no "one sec" card on top of them.
       setFound(await searchPlaces(query.trim(), city, lang))
     } catch (e) {
       setShowing(false)
@@ -114,7 +115,7 @@ export function PlacePicker({ city, area, dish, picked, onPick, place, setPlace,
       <Btn label={t('Tìm', 'Search')} disabled={!area || query.trim().length < 2 || busy} onPress={search} />
       {down && <T kind="bold" accessibilityLiveRegion="polite">{t('Google Maps chưa trả lời. Thử lại, hoặc tự nhập tên quán và địa chỉ bên dưới.', 'Google Maps isn’t answering. Try again, or type the name and address in below.')}</T>}
       {found && found.length > 0 && !showing && <Btn tone="plain" label={t(`Xem lại ${found.length} quán tìm được`, `See the ${found.length} places found again`)} onPress={() => setShowing(true)} />}
-      <PlaceSheet open={showing} onClose={() => setShowing(false)} query={query.trim()} area={area} found={found} onPick={pick} />
+      <PlaceSheet open={showing} onClose={() => setShowing(false)} query={query} setQuery={setQuery} onSearch={search} area={area} found={found} onPick={pick} />
       <Btn tone={down ? 'white' : 'plain'} label={t('Không thấy quán? Tự nhập', 'Not there? Type it in')} onPress={() => setByHand(true)} />
       <T kind="small" color={c.soft}>{t('Chỉ người bạn cho ngồi mới thấy tên quán và địa chỉ. Người khác chỉ thấy khu và số sao.', 'Only people you let in see the name and address. Others see only the district and the stars.')}</T>
     </View>

@@ -12,7 +12,7 @@ import { play } from './sound'
 import { useData, useStore } from './store'
 import { c, sheet } from './theme'
 import { Pic, T } from './ui'
-import { reasonName } from './words'
+import { friendWords, reasonName } from './words'
 
 type Alert = { key: string; to: string; title: string; body: string; who?: Pick<Person, 'mascot' | 'color'>; art?: number; good?: boolean }
 
@@ -29,8 +29,10 @@ export function Alerts() {
   const { t, me } = useStore()
   const { data } = useData('tables', { city: me?.city ?? 'Sài Gòn' })
   const mine = data?.mine
+  const { data: chats } = useData('friendChats', undefined)
   const here = usePathname()
   const seen = useRef<Set<string> | null>(null)
+  const chatsIn = useRef(false)
   const was = useRef<Record<string, TableView['mine']>>({})
   const [queue, setQueue] = useState<Alert[]>([])
 
@@ -46,6 +48,16 @@ export function Alerts() {
     }
     for (const x of mine) {
       const at = `/table/${x.id}`
+      // The "You're coming" and "can't make it" of friends the host asked along.
+      for (const i of x.invites ?? [])
+        if (i.state !== 'waiting')
+          note({
+            key: `invite:${x.id}:${i.person.id}:${i.state}`, to: at, who: i.person, good: i.state === 'accepted', body: x.title,
+            title: i.state === 'accepted' ? t(`${i.person.name} nhận lời rồi!`, `${i.person.name} is coming!`) : t(`${i.person.name} không đi được`, `${i.person.name} can’t make it`),
+          })
+      if (x.heir === me.id) note({ key: `heir:${x.id}`, to: at, who: x.host, good: true, title: t(`${x.host.name} nhờ bạn làm chủ bàn`, `${x.host.name} wants you to host`), body: x.title })
+      else known.delete(`heir:${x.id}`)
+      if (x.mine === 'seated' && was.current[x.id] === 'host') note({ key: `newhost:${x.id}:${x.host.id}`, to: at, who: x.host, good: true, title: t(`${x.host.name} là chủ bàn mới`, `${x.host.name} is hosting now`), body: x.title })
       if (x.mine === 'host')
         for (const a of x.asks)
           note({
@@ -68,20 +80,30 @@ export function Alerts() {
       if (last && justIn) known.add(`chat:${last.id}`)
       if (last && last.from !== me.id && here !== `/chat/${x.id}`) {
         const from = x.people.find((p) => p.id === last.from)
-        note({ key: `chat:${last.id}`, to: `/chat/${x.id}`, who: from, title: from ? `${from.name} · ${x.title}` : x.title, body: last.text })
+        note({ key: `chat:${last.id}`, to: `/chat/${x.id}`, who: from, title: from ? `${from.name} · ${x.title}` : x.title, body: last.kind === 'sticker' ? t('Đã gửi một sticker', 'Sent a sticker') : last.kind === 'spot' ? t('Đang chia sẻ vị trí', 'Sharing their location') : last.kind === 'late' ? t(`Tới trễ khoảng ${last.text} phút`, `Running about ${last.text} minutes late`) : last.text })
       }
       if (x.toThank.length > 0)
         note({ key: `thank:${x.id}`, to: `/thanks/${x.id}`, art: extra.party, title: t(`Bữa “${x.title}” thế nào?`, `How was “${x.title}”?`), body: t('Dán sticker cho từng người trong bàn.', 'Give everyone at the table a sticker.') })
     }
+    // Friends' messages load on their own: what was already there when they first arrive isn't news.
+    if (chats && !chatsIn.current) {
+      chatsIn.current = true
+      for (const { last } of chats) if (last) known.add(`dm:${last.id}`)
+    }
+    for (const { person, last } of chats ?? [])
+      if (last && last.from === person.id && here !== `/friend/${person.id}`)
+        note({ key: `dm:${last.id}`, to: `/friend/${person.id}`, who: person, good: !!last.invite, title: last.invite ? t(`${person.name} rủ bạn đi ăn`, `${person.name} invited you to a table`) : person.name, body: t(...friendWords(last)) })
     // A table called off under you, with the host's reason.
     for (const n of me.notices ?? [])
-      note({ key: `off:${n.id}`, to: '/plans', art: extra.sleep, title: t(`${n.host} đã huỷ “${n.title}”`, `${n.host} called off “${n.title}”`), body: `${t(...reasonName[n.reason])}${n.note ? ` · “${n.note}”` : ''}` })
+      if (n.removed) note({ key: `off:${n.id}`, to: '/plans', art: extra.sleep, title: t('Bạn không còn ghế ở bàn này', 'You no longer have a stool here'), body: n.title })
+      else note({ key: `off:${n.id}`, to: '/plans', art: extra.sleep, title: t(`${n.host} đã huỷ “${n.title}”`, `${n.host} called off “${n.title}”`), body: `${t(...reasonName[n.reason])}${n.note ? ` · “${n.note}”` : ''}` })
+    for (const f of me.friendAsks ?? []) note({ key: `befriend:${f.id}`, to: '/you', who: f, good: true, title: t(`${f.name} muốn làm bạn ăn với bạn`, `${f.name} wants to be food friends`), body: t('Bấm để trả lời', 'Tap to answer') })
     // A new table that matches what you asked to hear about.
     for (const id of me.alertTables ?? [])
       note({ key: `match:${id}`, to: `/table/${id}`, art: extra.bell, good: true, title: t('Có bàn mới hợp với bạn!', 'A table you’d like just opened'), body: t('Bấm để xem trước khi kín chỗ.', 'Have a look before it fills up.') })
     was.current = Object.fromEntries(mine.map((x) => [x.id, x.mine]))
     if (fresh.length) setQueue((q) => [...q.filter((a) => !fresh.some((f) => f.to === a.to && a.key.startsWith('chat:') && f.key.startsWith('chat:'))), ...fresh])
-  }, [mine, me, here, t])
+  }, [mine, chats, me, here, t])
 
   const top = queue[0]
   return top ? <Banner key={top.key} alert={top} onDone={() => setQueue((q) => q.slice(1))} /> : null

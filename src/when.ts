@@ -49,3 +49,11 @@ export const timeLeft = (ms: number, lang: Lang) => {
   const mins = (n: number) => `${n} min${n === 1 ? '' : 's'}`
   return h ? (mm ? `${hrs} ${mins(mm)}` : hrs) : mins(m)
 }
+
+/** How long a meal is: "1 hour", "1.5 hours"; "1 tiếng", "1 tiếng rưỡi". Short: "1.5h". */
+export const long = (ms: number, lang: Lang, short = false) => {
+  const h = ms / 3600_000
+  if (short) return `${h}h`
+  if (lang === 'vi') return `${Math.floor(h)} tiếng${h % 1 ? ' rưỡi' : ''}`
+  return `${h} hour${h === 1 ? '' : 's'}`
+}

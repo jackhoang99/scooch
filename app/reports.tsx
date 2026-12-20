@@ -30,7 +30,7 @@ export default function Reports() {
           </T>
           <T>{r.why}</T>
           <T kind="small" color={c.soft}>
-            {t('Từ', 'From')} {r.by ?? '…'}{r.table ? ` · ${r.table}` : ''} · {when(r.at, lang)}
+            {r.auto ? t('Scooch tự phát hiện', 'Flagged automatically') : `${t('Từ', 'From')} ${r.by ?? '…'}`}{r.table ? ` · ${r.table}` : ''} · {when(r.at, lang)}
           </T>
           <View style={s.row}>
             <Btn tone="white" label={t('Bỏ qua', 'Dismiss')} disabled={busy} onPress={() => go(() => call('resolve', { id: r.id, ban: false }))} style={s.btn} />

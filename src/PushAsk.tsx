@@ -20,7 +20,6 @@ export function PushAsk() {
   const head = {
     ask: t('Biết ngay khi chủ bàn trả lời?', 'Hear the moment the host answers?'),
     host: t('Biết ngay khi có người xin ghế?', 'Hear when someone asks for a stool?'),
-    follow: t('Biết khi họ mở bàn mới?', 'Hear when they open a new table?'),
   }
   return (
     <Sheet open={!!why && ready} onClose={later}>

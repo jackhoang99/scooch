@@ -72,7 +72,7 @@ export default function Allow() {
     ['place', <NavigationArrowIcon key="i" size={24} color={c.ink} weight="bold" />, t('Vị trí', 'Location'),
       t('Xếp bàn gần bạn lên trước. Không ai thấy vị trí của bạn.', 'Puts the tables near you first. Nobody else sees where you are.')],
     ['photo', <CameraIcon key="i" size={24} color={c.ink} weight="bold" />, t('Máy ảnh và ảnh', 'Camera and photos'),
-      t('Để đăng một tấm ảnh sau bữa ăn.', 'To post a photo after your meal.')],
+      t('Để đăng một tấm ảnh trong bữa ăn.', 'To post a photo during your meal.')],
   ]
 
   return (

@@ -41,7 +41,9 @@ function Bar({ state }: Parameters<NonNullable<ComponentProps<typeof Tabs>['tabB
   const { t, me, lang } = useStore()
   const { bottom } = useSafeAreaInsets()
   const { data } = useData('tables', { city: me?.city ?? 'Sài Gòn' })
-  const { unread } = useReadMarks()
+  const { unread, unreadFriend } = useReadMarks()
+  const { data: chats } = useData('friendChats', undefined)
+  const fromFriends = (chats?.filter(unreadFriend).length ?? 0) + (me?.friendAsks?.length ?? 0)
   // People asking for your stools, stickers to hand out, and chats with something new.
   const todo = data?.mine.reduce((n, x) => n + x.asks.length + (x.toThank.length ? 1 : 0) + (!x.over && unread(x, me?.id) ? 1 : 0), 0) ?? 0
   // At a meal, the app is about the meal: just the table and Explore.
@@ -86,6 +88,7 @@ function Bar({ state }: Parameters<NonNullable<ComponentProps<typeof Tabs>['tabB
         <Pop when={on} big={1.2}><Icon size={25} color={on ? c.ink : c.soft} weight={on ? 'fill' : 'bold'} /></Pop>
         {now && <View style={s.liveDot}><Pulse color="#E8412F" size={8} /></View>}
         <T kind="bold" color={on ? c.ink : c.soft} maxFontSizeMultiplier={1.05} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontSize: lang === 'vi' ? 11 : 12, lineHeight: 16, letterSpacing: lang === 'vi' ? -0.2 : 0 }}>{t(vi, en)}</T>
+        {name === 'you' && fromFriends > 0 && <Pop when={fromFriends} big={1.5} style={s.badge}><T kind="bold" color="#FFFFFF" style={{ fontSize: 11, lineHeight: 18 }}>{fromFriends}</T></Pop>}
         {name === 'plans' && todo > 0 && <Pop when={todo} big={1.5} style={s.badge}><T kind="bold" color="#FFFFFF" style={{ fontSize: 11, lineHeight: 18 }}>{todo}</T></Pop>}
       </Pressable>
     )

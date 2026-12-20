@@ -53,6 +53,8 @@ type Place = {
 // A photo's name looks like places/<place id>/photos/<photo id>. Nothing else goes to Google's photo URL.
 const PHOTO = /^places\/[A-Za-z0-9_-]{1,300}\/photos\/[A-Za-z0-9_-]{1,1000}$/
 const PLACE = /^[A-Za-z0-9_-]{1,300}$/
+/** How wide the search list's thumbnails are, in pixels (src/google.ts asks for the same). */
+const THUMB = 170
 const firstPhoto = (p: Place) => (p.photos?.[0] ? { photo: p.photos[0].name, photoBy: p.photos[0].authorAttributions?.[0]?.displayName ?? null } : { photo: null, photoBy: null })
 const google = async (url: string, fields: string, body?: unknown) => {
   const r = await fetch(url, {
@@ -116,7 +118,12 @@ Deno.serve(async (req) => {
           price: p.priceLevel ? (PRICES[p.priceLevel] ?? null) : null,
           ...firstPhoto(p),
         }))
-      return json(places)
+      // The list's thumbnails come with the results, fetched side by side here, instead of the
+      // phone asking for each one after the list shows (one round trip each, seconds on a slow line).
+      const thumbs = await Promise.all(
+        places.map((p) => (p.photo ? google(`https://places.googleapis.com/v1/${p.photo}/media?maxWidthPx=${THUMB}&skipHttpRedirect=true`, 'photoUri').then((o) => (typeof o.photoUri === 'string' ? o.photoUri : null), () => null) : null)),
+      )
+      return json(places.map((p, i) => ({ ...p, thumb: thumbs[i] })))
     }
 
     // A thumbnail or a big photo. Google hands back a short-lived picture address without our key in it.

@@ -1,5 +1,5 @@
 import type { TableView } from '../shared/core'
-import { MEAL } from '../shared/core'
+import { endOf } from '../shared/core'
 
 const stamp = (t: number) => new Date(t).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
 
@@ -11,7 +11,7 @@ export const calendarLink = (x: TableView, details: string) => {
   const q = new URLSearchParams({
     action: 'TEMPLATE',
     text: `Scooch · ${x.title}`,
-    dates: `${stamp(x.at)}/${stamp(x.at + MEAL)}`,
+    dates: `${stamp(x.at)}/${stamp(endOf(x))}`,
     details,
     location: x.where ? [x.where.place, x.where.address, x.city].filter(Boolean).join(', ') : `${x.area}, ${x.city}`,
   })

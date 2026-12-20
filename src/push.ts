@@ -23,10 +23,22 @@ const register = async (call: ReturnType<typeof useStore>['call'], lang: 'vi' | 
   await call('push', { token, lang })
 }
 
+/** Before logging out: stop sending this phone someone's messages. Best effort, so it never holds up logging out. */
+export const stopPush = async (call: ReturnType<typeof useStore>['call']) => {
+  if (!able()) return
+  try {
+    if ((await Notifications.getPermissionsAsync()).status !== 'granted') return
+    const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId: projectId! })
+    await call('push', { token, off: true })
+  } catch {
+    // No connection: logging out says so itself.
+  }
+}
+
 /**
  * Notifications are never asked for on first launch. iOS only lets an app ask
  * once, so Scooch waits for a moment where they obviously help (you've just
- * asked for a seat, hosted, or followed someone) and explains first. Until
+ * asked for a seat or hosted) and explains first. Until
  * then it registers only if permission was already given.
  */
 export function usePush() {
@@ -45,8 +57,10 @@ export function usePush() {
   useEffect(() => {
     if (Platform.OS === 'web') return
     const open = (r: Notifications.NotificationResponse | null) => {
-      const table = r?.notification.request.content.data?.table
-      if (typeof table === 'string') router.push(`/table/${table}`)
+      const { table, friend } = r?.notification.request.content.data ?? {}
+      // A friend's message or invite opens the chat, where the answer buttons are.
+      if (typeof friend === 'string') router.push(`/friend/${friend}`)
+      else if (typeof table === 'string') router.push(`/table/${table}`)
     }
     const last = Notifications.getLastNotificationResponse()
     if (last) open(last)
@@ -92,7 +106,7 @@ export function usePushSetting() {
   return { on, change: () => void change().catch(() => {}) }
 }
 
-export type PushWhy = 'ask' | 'host' | 'follow'
+export type PushWhy = 'ask' | 'host'
 let listener: ((why: PushWhy) => void) | null = null
 /** Offer notifications at a moment they matter. Says nothing if they're on, unavailable, or were turned down in the last week. */
 export const offerPush = (why: PushWhy) => {

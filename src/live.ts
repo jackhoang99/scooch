@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect, useState } from 'react'
 import { AppState, Platform } from 'react-native'
-import { MEAL, endOf } from '../shared/core'
+import { endOf } from '../shared/core'
 import type { TableView } from '../shared/core'
 import { useData, useStore } from './store'
 import type { MealCountdownProps } from './widgets/MealCountdown'

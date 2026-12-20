@@ -6,7 +6,7 @@ export const dishArt: Record<Dish, number> = {
   lau: require('../assets/3d/lau.webp'), nuong: require('../assets/3d/nuong.webp'), oc: require('../assets/3d/oc.webp'),
   haisan: require('../assets/3d/haisan.webp'), banhxeo: require('../assets/3d/banhxeo.webp'), banhmi: require('../assets/3d/banhmi.webp'),
   xien: require('../assets/3d/xien.webp'), chay: require('../assets/3d/chay.webp'), caphe: require('../assets/3d/caphe.webp'),
-  trasua: require('../assets/3d/trasua.webp'), che: require('../assets/3d/che.webp'),
+  trasua: require('../assets/3d/trasua.webp'), matcha: require('../assets/3d/matcha.webp'), che: require('../assets/3d/che.webp'),
 }
 export const mascotArt: Record<Mascot, number> = {
   cat: require('../assets/3d/m-cat.webp'), frog: require('../assets/3d/m-frog.webp'), fox: require('../assets/3d/m-fox.webp'),

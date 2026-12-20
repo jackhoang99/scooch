@@ -42,7 +42,7 @@ const as = async (name: string | null, action: string, args: unknown = {}) => {
       JSON.stringify(name ? { sub: users[name], role: 'authenticated' } : { role: 'anon' }),
       name ? 'authenticated' : 'anon',
     ])
-    const { rows } = await db.query(`select public.act_${action}($1::jsonb) as r`, [JSON.stringify(args)])
+    const { rows } = await db.query(`select public.act_${action.replace(/[A-Z]/g, (x) => '_' + x.toLowerCase())}($1::jsonb) as r`, [JSON.stringify(args)])
     await db.query('reset role')
     await db.query('release savepoint a')
     return rows[0].r
@@ -142,9 +142,16 @@ test('hosting, asking, deciding, and who learns the address', async () => {
   assert.equal((await ok('an', 'table', { id })).people.length, 2)
 })
 
-test('women-only tables and blocks hide tables', async () => {
-  const { id } = await ok('chi', 'host', plan({ womenOnly: true, at: Date.now() + 26 * HOUR }))
-  await nope('binh', 'table', { id }, 'gone')
+test('everyone sees women-only tables, only women can ask, and LGBTQ+ tables take anyone', async () => {
+  const { id } = await ok('chi', 'host', plan({ womenOnly: true, lgbtq: true, at: Date.now() + 26 * HOUR }))
+  const seen = await ok('binh', 'table', { id })
+  assert.deepEqual([seen.womenOnly, seen.lgbtq, seen.where], [true, false, null])
+  await nope('binh', 'ask', { id, answer: 'hi' }, 'women-only')
+  const open = await ok('chi', 'host', plan({ lgbtq: true, at: Date.now() + 70 * HOUR }))
+  assert.equal((await ok('binh', 'table', { id: open.id })).lgbtq, true)
+  await ok('binh', 'ask', { id: open.id, answer: 'hi' })
+  await ok('binh', 'leave', { id: open.id })
+  await ok('chi', 'leave', { id: open.id })
   await nope('binh', 'host', plan({ womenOnly: true, at: Date.now() + 50 * HOUR }), 'bad-input')
   assert.equal((await ok('dung', 'table', { id })).mine, 'none')
 })
@@ -203,6 +210,9 @@ test('moderators review reports and banned phones stay out', async () => {
 
 test('push tokens and deleting an account', async () => {
   await ok('dung', 'push', { token: 'ExponentPushToken[abcdefghij]', lang: 'en' })
+  // Logging out takes the phone off the list.
+  await ok('dung', 'push', { token: 'ExponentPushToken[abcdefghij]', off: true })
+  await ok('dung', 'push', { token: 'ExponentPushToken[abcdefghij]', lang: 'en' })
   const { id } = await ok('dung', 'host', plan({ at: Date.now() + 80 * HOUR }))
   await ok('dung', 'forget')
   await nope('dung', 'me', {}, 'sign-in')
@@ -220,6 +230,18 @@ const pastMeal = async (host: string, guest: string, hoursAgo: number) => {
   )
   await db.query('insert into public.seats (meal, person) values ($1, $2), ($1, $3)', [rows[0].id, users[host], users[guest]])
   return rows[0].id as string
+}
+
+/** The database's clock stands still for the whole transaction, so on a slow connection it falls behind ours. */
+const dbNow = async () => (await db.query('select now() as n')).rows[0].n.getTime()
+
+/** Photos only go up while the meal is on, so move it there and back. */
+const during = async (id: string, f: () => Promise<unknown>) => {
+  const at = (await db.query('select at from public.meals where id = $1', [id])).rows[0].at.getTime()
+  await shift(id, Date.now() - HOUR)
+  const r = await f()
+  await shift(id, at)
+  return r as { id: string }
 }
 
 test('profiles need agreeing, and keep languages and prompts', async () => {
@@ -298,9 +320,10 @@ test('stories: posting, reactions, photos and taking them down', async () => {
   await signUp('lan'); await ok('lan', 'save', who('Lan'))
   const meal = await pastMeal('gia', 'kim', 3)
   await nope('lan', 'post', { id: meal, photo: `${users.lan}/a.jpg`, caption: '' }, 'not-yours')
-  await nope('kim', 'post', { id: meal, photo: `${users.lan}/a.jpg`, caption: '' }, 'bad-input')
-  const { id } = await ok('kim', 'post', { id: meal, photo: `${users.kim}/a.jpg`, caption: 'So good' })
-  await nope('kim', 'post', { id: meal, photo: `${users.kim}/b.jpg`, caption: '' }, 'bad-input')
+  await nope('kim', 'post', { id: meal, photo: `${users.kim}/a.jpg`, caption: '' }, 'meal-over')
+  await during(meal, () => nope('kim', 'post', { id: meal, photo: `${users.lan}/a.jpg`, caption: '' }, 'bad-input'))
+  const { id } = await during(meal, () => ok('kim', 'post', { id: meal, photo: `${users.kim}/a.jpg`, caption: 'So good' }))
+  await during(meal, () => nope('kim', 'post', { id: meal, photo: `${users.kim}/b.jpg`, caption: '' }, 'bad-input'))
   await ok('lan', 'react', { story: id, reaction: 'yum' })
   await ok('hoa', 'react', { story: id, reaction: 'fire' })
   await ok('hoa', 'react', { story: id, reaction: 'yum' })
@@ -316,6 +339,12 @@ test('stories: posting, reactions, photos and taking them down', async () => {
   assert.equal(await see('lan', `${users.kim}/other.jpg`), false)
 
   await nope('lan', 'unpost', { story: id }, 'not-yours')
+  await nope('lan', 'caption', { story: id, caption: 'mine now' }, 'not-yours')
+  await ok('kim', 'caption', { story: id, caption: 'Even better' })
+  const words = async () => (await ok('lan', 'stories', { city: 'Sài Gòn' })).find((x: { id: string }) => x.id === id).caption
+  assert.equal(await words(), 'Even better')
+  await ok('kim', 'caption', { story: id, caption: '' })
+  assert.equal(await words(), '')
   await ok('lan', 'report_story', { story: id, why: 'spam' })
   assert.equal((await ok('lan', 'stories', { city: 'Sài Gòn' })).some((x: { id: string }) => x.id === id), false)
   await ok('gia', 'unpost', { story: id })
@@ -356,17 +385,40 @@ test('food friends, bringing one along, paying back, repeating and the passport'
   assert.ok(pass.dishes.includes('pho'))
   assert.ok(pass.people >= 2)
 
-  // Bringing Chi along takes two stools; Dung isn't a friend.
+  // Guests come alone; only the host brings a friend, who has to say yes in their chat.
   const { id: next } = await ok('hoa', 'host', plan({ title: 'Plus one', seats: 3, at: Date.now() + 44 * HOUR }))
-  await nope('an', 'ask', { id: next, answer: 'hi', plus: users.gia }, 'bad-input')
-  await ok('an', 'ask', { id: next, answer: 'hi', plus: users.chi })
-  assert.equal((await ok('chi', 'table', { id: next })).mine, 'waiting')
-  const asks = (await ok('hoa', 'table', { id: next })).asks
-  assert.equal(asks[0].plus.id, users.chi)
+  await nope('an', 'ask', { id: next, answer: 'hi', plus: users.chi }, 'bad-input')
+  await ok('an', 'ask', { id: next, answer: 'hi' })
   await ok('hoa', 'decide', { id: next, person: users.an, yes: true })
-  const t = await ok('chi', 'table', { id: next })
-  assert.equal(t.mine, 'seated')
-  assert.deepEqual(t.friends, [users.an])
+  await nope('an', 'invite', { id: next, person: users.chi }, 'not-yours')
+  await nope('hoa', 'invite', { id: next, person: users.chi }, 'gone')
+
+  await nope('an', 'tell', { person: users.gia, text: 'hi' }, 'gone')
+  await ok('an', 'tell', { person: users.chi, text: 'phở?' })
+  assert.equal((await ok('chi', 'friend_chats', {}))[0].last.text, 'phở?')
+  await ok('an', 'tell', { person: users.chi, text: 'heart', kind: 'sticker' })
+  await ok('an', 'tell', { person: users.chi, kind: 'spot', lat: 10.7912345, lng: 106.69 })
+  assert.deepEqual((await ok('chi', 'friend_chat', { person: users.an })).messages.slice(-2).map((m: { kind: string; text: string; spot: unknown }) => [m.kind, m.text, m.spot]), [['sticker', 'heart', null], ['spot', '', { lat: 10.79123, lng: 106.69 }]])
+  await nope('an', 'tell', { person: users.chi, text: 'nope', kind: 'sticker' }, 'bad-input')
+  await nope('an', 'tell', { person: users.chi, kind: 'spot', lat: 200, lng: 0 }, 'bad-input')
+  const { id: mine } = await ok('an', 'host', plan({ title: 'Come along', seats: 2, at: Date.now() + 90 * HOUR }))
+  await ok('an', 'invite', { id: mine, person: users.chi })
+  await nope('an', 'invite', { id: mine, person: users.chi }, 'bad-input')
+  assert.equal((await ok('chi', 'table', { id: mine })).invited, true)
+  const other = await ok('gia', 'table', { id: mine })
+  assert.deepEqual([other.invited, other.invites], [false, []])
+  await nope('gia', 'answer', { id: mine, yes: true }, 'gone')
+  const lastInvite = async () => (await ok('chi', 'friend_chat', { person: users.an })).messages.at(-1).invite
+  assert.equal((await lastInvite()).state, 'waiting')
+  await ok('chi', 'answer', { id: mine, yes: true })
+  assert.equal((await lastInvite()).state, 'accepted')
+  assert.equal((await ok('chi', 'table', { id: mine })).mine, 'seated')
+  assert.equal((await ok('an', 'table', { id: mine })).invites[0].state, 'accepted')
+  await ok('an', 'leave', { id: mine })
+  assert.deepEqual([(await lastInvite()).state, (await lastInvite()).table], ['over', null])
+  // A report from the chat blocks both and ends it.
+  await ok('chi', 'report_friend', { person: users.an, why: 'rude' })
+  await nope('an', 'friend_chat', { person: users.chi }, 'gone')
 
   // VietQR: only seated guests see the host's account, and mark themselves paid.
   await nope('hoa', 'bank', { bank: { bank: 'XX', account: '123456', holder: 'Hoa' } }, 'bad-input')
@@ -387,6 +439,85 @@ test('food friends, bringing one along, paying back, repeating and the passport'
   assert.equal((await ok('hoa', 'me')).lateCancels, before + 1)
   await ok('hoa', 'leave', { id: again.id }) // a week out, nobody seated: free
   assert.equal((await ok('hoa', 'me')).lateCancels, before + 1)
+})
+
+test('a host removes guests, with the reason kept for the team', async () => {
+  for (const n of ['mo', 'na', 'oanh', 'phu']) {
+    await signUp(n)
+    await ok(n, 'save', who(n))
+  }
+  // A host removes guests and says why; the guest hears only that it happened, and the third goes to the team.
+  const { id: strict } = await ok('mo', 'host', plan({ title: 'Strict table', seats: 4, at: Date.now() + 140 * HOUR }))
+  const seatAt = async (n: string) => {
+    await ok(n, 'ask', { id: strict, answer: 'hi' })
+    await ok('mo', 'decide', { id: strict, person: users[n], yes: true })
+  }
+  await seatAt('na')
+  await nope('na', 'remove', { id: strict, person: users.mo, reason: 'rude' }, 'not-yours')
+  await nope('mo', 'remove', { id: strict, person: users.na, reason: 'other' }, 'bad-input')
+  await ok('mo', 'remove', { id: strict, person: users.na, reason: 'no-answer', note: 'secret words' })
+  const told = await ok('na', 'me')
+  assert.equal(told.notices.at(-1).removed, true)
+  assert.equal(JSON.stringify([told, await ok('na', 'table', { id: strict })]).includes('secret words'), false)
+  assert.equal((await ok('na', 'table', { id: strict })).mine, 'declined')
+  const flags = async () => (await db.query('select auto from reports where about = $1', [users.mo])).rows.map((r) => r.auto)
+  await seatAt('oanh')
+  await ok('mo', 'remove', { id: strict, person: users.oanh, reason: 'plans-changed' })
+  assert.deepEqual(await flags(), [])
+  await seatAt('phu')
+  await ok('mo', 'remove', { id: strict, person: users.phu, reason: 'unsafe', report: true })
+  assert.deepEqual(await flags(), ['host'])
+  assert.deepEqual((await db.query('select why, auto from reports where about = $1', [users.phu])).rows, [{ why: 'unsafe', auto: null }])
+
+  // Handing the table to a guest, who has to say yes.
+  await nope('mo', 'offerHost', { id: strict, person: users.na }, 'bad-input')
+  const { id: handed } = await ok('na', 'host', plan({ title: 'Handed on', seats: 3, at: Date.now() + 200 * HOUR }))
+  await ok('oanh', 'ask', { id: handed, answer: 'hi' })
+  await ok('na', 'decide', { id: handed, person: users.oanh, yes: true })
+  await nope('oanh', 'offerHost', { id: handed, person: users.oanh }, 'not-yours')
+  await ok('na', 'offerHost', { id: handed, person: users.oanh })
+  assert.equal((await ok('oanh', 'table', { id: handed })).heir, users.oanh)
+  assert.equal((await ok('phu', 'table', { id: handed })).heir, null)
+  await ok('na', 'offerHost', { id: handed, person: null })
+  await nope('oanh', 'takeHost', { id: handed, yes: true }, 'gone')
+  await ok('na', 'offerHost', { id: handed, person: users.oanh })
+  await ok('oanh', 'takeHost', { id: handed, yes: true })
+  const after = await ok('na', 'table', { id: handed })
+  assert.deepEqual([after.mine, after.host.id, after.people[0].id, after.heir], ['seated', users.oanh, users.oanh, null])
+  await ok('na', 'leave', { id: handed })
+  await ok('oanh', 'leave', { id: handed, reason: 'sick' })
+  await ok('mo', 'leave', { id: strict })
+})
+
+test('last-hour cancels, chat stickers, live location and friend requests', async () => {
+  for (const n of ['rio', 'sam', 'tess']) {
+    await signUp(n)
+    await ok(n, 'save', who(n))
+  }
+  const { id } = await ok('rio', 'host', plan({ seats: 3, at: Date.now() + 10 * HOUR }))
+  await ok('sam', 'ask', { id, answer: 'hi' })
+  await ok('rio', 'decide', { id, person: users.sam, yes: true })
+  await ok('rio', 'say', { id, text: 'heart', kind: 'sticker' })
+  await ok('rio', 'say', { id, text: 'pho', kind: 'sticker' })
+  await nope('rio', 'say', { id, text: 'nope', kind: 'sticker' }, 'bad-input')
+  await nope('rio', 'say', { id, text: 'live', kind: 'spot' }, 'bad-input')
+  await shift(id, Date.now() + 0.5 * HOUR)
+  await ok('rio', 'spot', { id, lat: 10.79, lng: 106.69 })
+  await ok('rio', 'say', { id, text: 'live', kind: 'spot' })
+  assert.deepEqual((await ok('sam', 'table', { id })).chat.map((x: { kind: string }) => x.kind), ['sticker', 'sticker', 'spot'])
+  await nope('rio', 'leave', { id, reason: 'sick' }, 'too-late-cancel')
+
+  await nope('rio', 'befriend', { person: users.sam, yes: true }, 'bad-input')
+  await shift(id, Date.now() - 3 * HOUR)
+  await nope('rio', 'befriend', { person: users.tess, yes: true }, 'bad-input')
+  await ok('rio', 'befriend', { person: users.sam, yes: true })
+  const asks = async (n: string) => (await ok(n, 'me')).friendAsks.map((x: { id: string }) => x.id)
+  assert.deepEqual([await asks('sam'), await asks('rio')], [[users.rio], []])
+  await ok('sam', 'befriend', { person: users.rio, yes: false })
+  assert.deepEqual(await asks('sam'), [])
+  await ok('rio', 'befriend', { person: users.sam, yes: true })
+  await ok('sam', 'befriend', { person: users.rio, yes: true })
+  assert.deepEqual([await asks('sam'), (await ok('rio', 'me')).friends.map((x: { id: string }) => x.id)], [[], [users.sam]])
 })
 
 test('Google places, sharing where you are, and the journey history', async () => {
@@ -449,25 +580,17 @@ test('Google places, sharing where you are, and the journey history', async () =
   assert.equal((await ok('ivy', 'me')).passport.history[0].hosted, true)
 })
 
-test('following a host and editing a table', async () => {
+test('editing a table', async () => {
   for (const n of ['gia', 'hoa', 'khanh']) {
     await signUp(n)
     await ok(n, 'save', who(n === 'hoa' ? 'Hoà' : n === 'gia' ? 'Gia' : 'Khánh', n === 'khanh' ? { gender: 'man' } : {}))
   }
   const day = 24 * HOUR
-  await nope('hoa', 'follow', { person: users.gia, yes: true }, 'bad-input') // never hosted
   const { id } = await ok('gia', 'host', plan({ at: Date.now() + 20 * day, seats: 3 }))
-  await nope('gia', 'follow', { person: users.gia, yes: true }, 'bad-input')
+  // Following is gone. Builds from before still get empty answers instead of a crash.
   await ok('hoa', 'follow', { person: users.gia, yes: true })
-  await ok('khanh', 'follow', { person: users.gia, yes: true })
-  assert.equal((await ok('hoa', 'table', { id })).followed, true)
-  assert.equal((await ok('gia', 'table', { id })).followed, false)
-  assert.deepEqual((await ok('hoa', 'me')).following.map((p: { id: string }) => p.id), [users.gia])
-  const host = await ok('gia', 'me')
-  assert.equal(host.followers, 2)
-  assert.ok(!JSON.stringify(host).includes(users.hoa))
-  await ok('khanh', 'follow', { person: users.gia, yes: false })
-  assert.equal((await ok('gia', 'me')).followers, 1)
+  const me = await ok('gia', 'me')
+  assert.deepEqual([me.following, me.followers], [[], 0])
 
   // Editing: the words and stools any time, the time only while alone.
   const edit = { id, title: 'Phở, new title', question: 'New question?', seats: 4, lang: 'both' }
@@ -490,10 +613,7 @@ test('following a host and editing a table', async () => {
   t = await ok('khanh', 'table', { id })
   assert.equal(t.mine, 'seated')
 
-  // Reporting someone ends following both ways.
   await ok('gia', 'report', { id, person: users.hoa, why: 'rude' })
-  assert.equal((await ok('gia', 'me')).followers, 0)
-  await nope('hoa', 'follow', { person: users.gia, yes: true }, 'bad-input')
   // After the meal, someone you reported isn't in your stickers.
   await shift(id, Date.now() - 3 * HOUR)
   assert.deepEqual((await ok('gia', 'table', { id })).toThank, [users.khanh])
@@ -554,11 +674,43 @@ test('the host ends the meal early', async () => {
   assert.equal(t.over, true)
   assert.equal(t.ended, true)
   assert.ok(Math.abs(t.at - planned) < 1000)
-  assert.ok(Math.abs(t.ends - Date.now()) < 60_000)
+  assert.ok(Math.abs(t.ends - (await dbNow())) < 1000)
   assert.deepEqual(t.toThank, [users.tam])
   const pushed = (await db.query(`select m->>'title' as t from net.http_request_queue q, jsonb_array_elements(convert_from(q.body, 'utf8')::jsonb) m where q.id > $1 and m->>'to' = $2`, [start, 'ExponentPushToken[uyen0000000000]'])).rows.map((r: { t: string }) => r.t)
   assert.ok(pushed.includes('That’s a wrap! Hand out stickers to the table'))
   await nope('tam', 'end', { id }, 'past')
+})
+
+test('the host says how long the meal is', async () => {
+  for (const n of ['long', 'mai']) {
+    await signUp(n)
+    await ok(n, 'save', who(n[0].toUpperCase() + n.slice(1)))
+  }
+  await nope('long', 'host', plan({ at: Date.now() + 10 * HOUR, mins: 45 }), 'bad-input')
+  const { id } = await ok('long', 'host', plan({ at: Date.now() + 10 * HOUR, mins: 180 }))
+  const edit = { id, title: 'Phở', question: 'Why?', seats: 4, lang: 'vi' }
+  await nope('mai', 'edit', { ...edit, mins: 60 }, 'not-yours')
+  await ok('long', 'edit', { ...edit, mins: 90 })
+  assert.equal((await ok('long', 'table', { id })).mins, 90)
+  await ok('long', 'edit', { ...edit, mins: 180 })
+  await ok('mai', 'ask', { id, answer: 'hungry' })
+  await ok('long', 'decide', { id, person: users.mai, yes: true })
+  await nope('long', 'edit', { ...edit, mins: 60 }, 'bad-input')
+  // Past two hours but not three: still going.
+  await shift(id, Date.now() - 2.5 * HOUR)
+  let t = await ok('mai', 'table', { id })
+  assert.deepEqual([t.over, t.ends - t.at], [false, 3 * HOUR])
+  await nope('mai', 'thank', { id, person: users.long, sticker: 'joy' }, 'bad-input')
+  await ok('long', 'end', { id })
+  t = await ok('mai', 'table', { id })
+  assert.equal(t.over, true)
+  assert.ok(Math.abs(t.ends - (await dbNow())) < 1000)
+  await ok('mai', 'thank', { id, person: users.long, sticker: 'joy' })
+  // Nothing still counts on the old fixed two hours, apart from the reminders before a meal.
+  const left = (await db.query(`select proname from pg_proc where pronamespace = 'public'::regnamespace and prosrc ~ 'interval ''(2|26) hours''' and prosrc !~ 'reminded_soon'`)).rows
+  assert.deepEqual(left, [])
+  const remind = (await db.query(`select prosrc from pg_proc where pronamespace = 'public'::regnamespace and prosrc ~ 'reminded_soon'`)).rows.map((r: { prosrc: string }) => r.prosrc).join('')
+  assert.doesNotMatch(remind, /- interval '2 hours'/)
 })
 
 test('checking in and the table album', async () => {
@@ -668,7 +820,7 @@ test('feedback after the meal, and replies under posts with @mentions', async ()
   assert.deepEqual((await ok('zen', 'me')).feedback, { notes: { welcoming: 1 }, lines: ['Lovely host'] })
   assert.ok(!JSON.stringify(await ok('zen', 'table', { id: meal })).includes('Lovely host'))
 
-  const { id: story } = await ok('ai', 'post', { id: meal, photo: `${users.ai}/a.jpg`, caption: 'phở!' })
+  const { id: story } = await during(meal, () => ok('ai', 'post', { id: meal, photo: `${users.ai}/a.jpg`, caption: 'phở!' }))
   const from = (await db.query('select coalesce(max(id), 0) as n from net.http_request_queue')).rows[0].n
   await ok('bo', 'reply', { story, text: '@zen looks amazing', mentions: [users.zen, users.bo] })
   const titles = async (n: string) =>
@@ -679,6 +831,17 @@ test('feedback after the meal, and replies under posts with @mentions', async ()
   assert.deepEqual(th.replies.map((x: { text: string; mine: boolean }) => [x.text, x.mine]), [['@zen looks amazing', false]])
   assert.deepEqual(th.people.map((x: { id: string }) => x.id).sort(), [users.ai, users.bo].sort())
   assert.equal((await ok('zen', 'stories', { city: 'Sài Gòn' })).find((x: { id: string }) => x.id === story).replies, 1)
+  const reply = th.replies[0].id
+  await ok('zen', 'reactReply', { story, reply, reaction: 'fire' })
+  await ok('zen', 'reactReply', { story, reply, reaction: 'lol' })
+  await ok('ai', 'reactReply', { story, reply, reaction: 'lol' })
+  await nope('zen', 'reactReply', { story, reply, reaction: 'nah' }, 'bad-input')
+  await nope('zen', 'reactReply', { story, reply: story, reaction: 'lol' }, 'gone')
+  assert.deepEqual(await titles('bo'), ['Zen liked your comment'])
+  const one = async () => (await ok('zen', 'thread', { story })).replies[0]
+  assert.deepEqual([(await one()).reactions, (await one()).reacted], [{ lol: 2 }, 'lol'])
+  await ok('zen', 'reactReply', { story, reply, reaction: null })
+  assert.deepEqual([(await one()).reactions, (await one()).reacted], [{ lol: 1 }, null])
   await nope('zen', 'unreply', { story, reply: th.replies[0].id }, 'not-yours')
   await ok('ai', 'unreply', { story, reply: th.replies[0].id })
   assert.equal((await ok('zen', 'thread', { story })).replies.length, 0)
@@ -734,19 +897,23 @@ test('email codes: a sensible address, not too often, five tries, then proved', 
 test('search: #hashtags without accents, @usernames, and the top tags', async () => {
   for (const n of ['gia', 'hai']) { await signUp(n); await ok(n, 'save', who(n === 'gia' ? 'Gia' : 'Hải')) }
   const meal = await pastMeal('gia', 'hai', 2)
-  await ok('gia', 'post', { id: meal, photo: `${users.gia}/a.jpg`, caption: 'Best #phởbò and #saigon nights' })
-  await ok('hai', 'post', { id: meal, photo: `${users.hai}/b.jpg`, caption: 'Late #phobo, again' })
+  await during(meal, () => ok('gia', 'post', { id: meal, photo: `${users.gia}/a.jpg`, caption: 'Best #phởbò and #saigon nights' }))
+  await during(meal, () => ok('hai', 'post', { id: meal, photo: `${users.hai}/b.jpg`, caption: 'Late #phobo, again' }))
+  // The live database has posts of its own, so only these two people's are counted.
+  const ours = async (city: string, q: string) => (await ok('gia', 'search', { city, q })).posts.filter((x: { author: { id: string } }) => [users.gia, users.hai].includes(x.author.id)).length
   const top = await ok('gia', 'search', { city: 'Sài Gòn', q: '' })
   assert.deepEqual(top.posts, [])
-  assert.ok(top.tags.some((x: { tag: string; posts: number }) => x.tag === 'saigon' && x.posts === 1))
-  assert.equal((await ok('gia', 'search', { city: 'Sài Gòn', q: '#phobo' })).posts.length, 2)
-  assert.equal((await ok('gia', 'search', { city: 'Sài Gòn', q: '#saigon' })).posts.length, 1)
-  assert.equal((await ok('gia', 'search', { city: 'Sài Gòn', q: '#pho' })).posts.length, 2)
+  const counted = top.tags.map((x: { posts: number }) => x.posts)
+  assert.ok(counted.length > 0 && counted.every((n: number) => n >= 1))
+  assert.deepEqual(counted, [...counted].sort((a, b) => b - a))
+  assert.equal(await ours('Sài Gòn', '#phobo'), 2)
+  assert.equal(await ours('Sài Gòn', '#saigon'), 1)
+  assert.equal(await ours('Sài Gòn', '#pho'), 2)
   const at = await ok('gia', 'search', { city: 'Sài Gòn', q: '@hai' })
   assert.ok(at.people.some((p: { username: string }) => p.username === 'hai'))
   assert.ok(at.posts.every((x: { author: { username: string } }) => x.author.username.startsWith('hai')))
   assert.ok((await ok('gia', 'search', { city: 'Sài Gòn', q: 'hai' })).people.some((p: { username: string }) => p.username === 'hai'))
-  assert.equal((await ok('gia', 'search', { city: 'Hà Nội', q: '#phobo' })).posts.length, 0)
+  assert.equal(await ours('Hà Nội', '#phobo'), 0)
 })
 
 test('signing in with an email: the profile starts with it confirmed, and one welcome', async () => {

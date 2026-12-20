@@ -1,6 +1,8 @@
-import { router } from 'expo-router'
+import { router, useLocalSearchParams } from 'expo-router'
 import { ProfileForm } from '../src/ProfileForm'
 
+/** Edit your profile: all of it, or with `step` just the page that was asked for. */
 export default function Edit() {
-  return <ProfileForm onBack={() => router.back()} onSaved={() => router.back()} />
+  const { step } = useLocalSearchParams<{ step?: string }>()
+  return <ProfileForm only={step ? Number(step) : undefined} onBack={() => router.back()} onSaved={() => router.back()} />
 }
