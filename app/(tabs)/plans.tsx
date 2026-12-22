@@ -20,6 +20,10 @@ import { c, sheet } from '../../src/theme'
 import { Btn, Label, Pic, Stuck, T } from '../../src/ui'
 import { long, when } from '../../src/when'
 import { reasonName } from '../../src/words'
+import { CrownIcon } from '../../src/icons'
+
+/** How many tables a section shows before "See all". */
+const FEW = 3
 
 export default function Plans() {
   const { t, me } = useStore()
@@ -29,6 +33,8 @@ export default function Plans() {
   const { data, problem } = useData('tables', { city: me!.city })
   const { pulling, pull } = usePull()
   const { isSaved } = useSaved()
+  // Sections opened past their first few, by name.
+  const [open, setOpen] = useState<Record<string, boolean>>({})
   if (!data) return problem ? <Stuck problem={problem} /> : <Loading top={top} />
   // Saved tables you haven't asked at yet, still taking people.
   const saved = data.open.filter((x) => x.mine === 'none' && isSaved(x.id) && x.at > Date.now())
@@ -63,12 +69,31 @@ export default function Plans() {
           </View>
         </Rise>
       )}
-      {groups.map(([name, list]) => list.length > 0 && (
-        <View key={name} style={{ gap: 10 }}>
-          <Label>{name}</Label>
-          {list.map((x, i) => <Rise key={x.id} i={i + 1}><Row table={x} /></Rise>)}
-        </View>
-      ))}
+      {/* Long sections show their first few, newest or soonest first, with "See all" beside the heading. */}
+      {groups.map(([name, list]) => {
+        if (!list.length) return null
+        const many = list.length > FEW
+        const all = !many || open[name]
+        const toggle = () => setOpen((o) => ({ ...o, [name]: !o[name] }))
+        return (
+          <View key={name} style={{ gap: 10 }}>
+            <View style={s.head}>
+              <Label>{name}</Label>
+              {many && (
+                <Pressable onPress={toggle} hitSlop={10} accessibilityRole="button" accessibilityState={{ expanded: all }}>
+                  <T kind="bold" color={c.soft} style={{ fontSize: 14 }}>{all ? t('Thu gọn', 'Show less') : t(`Xem tất cả (${list.length})`, `See all (${list.length})`)}</T>
+                </Pressable>
+              )}
+            </View>
+            {(all ? list : list.slice(0, FEW)).map((x, i) => <Rise key={x.id} i={i < FEW ? i + 1 : 0}><Row table={x} /></Rise>)}
+            {many && all && (
+              <Pressable onPress={toggle} hitSlop={8} accessibilityRole="button" style={s.less}>
+                <T kind="bold" color={c.soft} style={{ fontSize: 14 }}>{t('Thu gọn', 'Show less')}</T>
+              </Pressable>
+            )}
+          </View>
+        )
+      })}
       {data.mine.length === 0 && saved.length === 0 && (
         <View style={s.empty}>
           <Pic art={extra.eyes} size={96} />
@@ -108,6 +133,7 @@ function NextUp({ table: x }: { table: TableView }) {
       <Pressable onPress={() => router.push(`/table/${x.id}`)} accessibilityRole="button" style={({ pressed }) => [{ gap: s.next.gap }, pressed && { opacity: 0.85 }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <View style={s.chip}><T kind="bold" color={c.white} style={{ fontSize: 13, lineHeight: 18 }}>{t('Kèo kế tiếp', 'Next up')}</T></View>
+        {x.mine === 'host' && <Hosting />}
         {!sure && <View style={[s.chip, { backgroundColor: c.white }]}><T kind="bold" style={{ fontSize: 13, lineHeight: 18 }}>{t('Chưa chốt kèo', 'Not confirmed yet')}</T></View>}
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -148,11 +174,23 @@ function Row({ table: x }: { table: TableView }) {
       <TableArt size={96} dish={x.dish} people={x.people} seats={x.seats} asking={x.mine === 'waiting' ? me : null} />
       <View style={{ flex: 1, gap: 3 }}>
         <T kind="bold" style={{ fontSize: 14 }}>{when(x.at, lang)}</T>
+        {x.mine === 'host' && <Hosting />}
         <T kind="title" numberOfLines={2} style={{ fontSize: 17, lineHeight: 25 }}>{x.title}</T>
         <T kind={fresh ? 'bold' : 'small'} numberOfLines={1} style={[x.asks.length || x.toThank.length ? s.note : undefined, fresh && { fontSize: 13.5 }]}>{note}</T>
       </View>
       {fresh && <View style={s.dot} accessibilityLabel={t('Tin nhắn mới', 'New messages')} />}
     </Pressable>
+  )
+}
+
+/** Says plainly that this table is yours to host. */
+function Hosting() {
+  const { t } = useStore()
+  return (
+    <View style={s.host}>
+      <CrownIcon size={14} color="#F4A100" weight="fill" />
+      <T kind="bold" color="#1B1B1F" style={{ fontSize: 13, lineHeight: 18 }}>{t('Bạn là chủ bàn', 'You’re hosting')}</T>
+    </View>
   )
 }
 
@@ -180,8 +218,11 @@ function CalledOff() {
   )
 }
 const s = sheet(() => ({
+  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  less: { alignSelf: 'center', paddingVertical: 6, paddingHorizontal: 12 },
   off: { backgroundColor: c.white, borderRadius: 26, padding: 16, gap: 10, borderWidth: 2, borderColor: '#F3C9C2' },
   next: { borderRadius: 30, padding: 18, gap: 10 },
+  host: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', backgroundColor: '#FFE7A3', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 3 },
   chip: { backgroundColor: c.ink, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4 },
   go: { backgroundColor: c.ink, borderRadius: 16, minHeight: 48, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 },
   dot: { width: 12, height: 12, borderRadius: 6, backgroundColor: '#D42A1A', borderWidth: 2, borderColor: c.white },

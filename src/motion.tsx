@@ -110,12 +110,22 @@ export function Pulse({ color, size = 8 }: { color: string; size?: number }) {
 
 const beats = Array.from({ length: 17 }, (_, i) => i / 16)
 
+/** A picture's asset is a number on phones but an object on the web: turn either into a steady number. */
+function toSeed(seed: unknown): number {
+  if (typeof seed === 'number' && Number.isFinite(seed)) return seed
+  const s = typeof seed === 'string' ? seed : JSON.stringify(seed) ?? ''
+  let h = 0
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0
+  return Math.abs(h)
+}
+
 /**
  * A slow, endless bob and tilt, so the 3D pictures feel alive. Each picture
  * starts at its own point in the loop (from `seed`), so a screen full of them
  * never moves in step.
  */
-export function Float({ seed = 0, size, children, style }: { seed?: number; size: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+export function Float({ seed: rawSeed = 0, size, children, style }: { seed?: unknown; size: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const seed = toSeed(rawSeed)
   const { t, still } = useLoop(2600 + (seed % 5) * 180)
   const look = useMemo(() => {
     const wave = beats.map((b) => Math.sin(2 * Math.PI * (b + (seed * 0.23) % 1)))

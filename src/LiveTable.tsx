@@ -38,10 +38,15 @@ export function LiveTable({ table: x, onMenu }: { table: TableView; onMenu: (s: 
   const { width } = useFrame()
   const { go, busy } = useDo()
   const [now, setNow] = useState(Date.now)
+  // Every second in the last minute before the start, so "Starts in 59 secs" counts down and the table goes live on time.
+  // Otherwise every 15 seconds, on the next 15 or at the start, whichever comes first.
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 15_000)
-    return () => clearInterval(id)
-  }, [])
+    const left = x.at - now
+    // Wakes just after each second turns over: a timer that fires a hair early would show the same second twice and then skip one.
+    const wait = left > 0 && left <= 61_000 ? (left % 1000 || 1000) + 30 : left > 0 ? Math.min(15_000, left - 60_000) : 15_000
+    const id = setTimeout(() => setNow(Date.now()), Math.max(50, wait))
+    return () => clearTimeout(id)
+  }, [now, x.at])
   const [cheered, setCheered] = useState(0)
   const [safe, setSafe] = useState(false)
 

@@ -38,7 +38,7 @@ export default function Hello() {
   return (
     <View style={[s.page, { paddingBottom: bottom + 20 }]}>
       <Awning width={width} height={top + 74} />
-      <View style={s.middle} onLayout={(e) => setRoom(e.nativeEvent.layout.height)}>
+      <View style={s.middle} onLayout={(e) => e.nativeEvent.layout.height > 0 && setRoom(e.nativeEvent.layout.height)}>
         {room > 0 && <TableArt size={Math.min(width - 24, room)} dish="pho" people={[...friends]} seats={5} onEmpty={() => setStarted(true)} bounce />}
       </View>
       <Stagger style={{ gap: 12 }}>

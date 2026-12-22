@@ -37,6 +37,9 @@ export const friendKey = (person: string) => `friend:${person}`
 export const unreadFriend = (x: { person: { id: string }; last: FriendMessage | null }) =>
   loaded && !!x.last && x.last.from === x.person.id && (x.last.at > (marks[friendKey(x.person.id)] ?? 0) || x.last.invite?.state === 'waiting')
 
+/** Something stamped `at` came after the last time `key` was marked read (stickers you got, say). */
+export const unseen = (key: string, at: number) => loaded && at > (marks[key] ?? 0)
+
 /** Re-render whenever a chat is read anywhere in the app. */
 export function useReadMarks() {
   const [, bump] = useState(0)

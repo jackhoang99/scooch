@@ -126,9 +126,10 @@ const liquid = Platform.OS === 'ios' && isLiquidGlassAvailable()
 const blur = Platform.OS === 'web' ? ({ backdropFilter: 'blur(22px) saturate(180%)', WebkitBackdropFilter: 'blur(22px) saturate(180%)' } as ViewStyle) : null
 
 /** A floating surface over the app: bars and buttons that hover above the cards. */
-export const Glass = ({ style, children, tint }: { style?: StyleProp<ViewStyle>; children?: ReactNode; tint?: string }) =>
+export const Glass = ({ style, children, tint, still }: { style?: StyleProp<ViewStyle>; children?: ReactNode; tint?: string; still?: boolean }) =>
   liquid ? (
-    <GlassView isInteractive tintColor={tint} style={[s.glassShape, style]}>{children}</GlassView>
+    // `still` turns off iOS's own wobble, which also springs the glass back in when a screen returns.
+    <GlassView isInteractive={!still} tintColor={tint} style={[s.glassShape, style]}>{children}</GlassView>
   ) : (
     <View style={[s.glassShape, s.frost, blur, tint ? { backgroundColor: tint } : null, style]}>{children}</View>
   )

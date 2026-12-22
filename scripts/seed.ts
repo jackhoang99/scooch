@@ -9,6 +9,11 @@
  *   node --env-file=.env scripts/seed.ts --dry     try it all, then roll back and leave nothing behind
  *   node --env-file=.env scripts/seed.ts --posts   add more Explore posts (hashtags, @mentions, likes, replies) by the test people already there
  *                                                  (add --dry to try it and roll back)
+ *   node --env-file=.env scripts/seed.ts --more    add a fresh week of tables ahead and another round of Explore posts, by the test people already there
+ *                                                  (add --dry to try it and roll back)
+ *   node --env-file=.env scripts/seed.ts --eaten <username>
+ *                                                  sit a real account at past meals hosted by test people, so its Plans has an Eaten list
+ *                                                  (add --dry to try it and roll back; --remove takes these meals out with the test people)
  *
  * (Not npm scripts: package.json scripts count towards the app's native fingerprint.)
  *
@@ -99,20 +104,35 @@ const morePosts: MorePost[] = [
   ['banhmi', 'Chạy bộ rồi bánh mì', 'Thảo Điền', ['nhi', 'hoa', 'an'], 'Chạy 5km xong ăn 2 ổ bánh mì, coi như hoà 😂 #bánhmì #chạybộ #thảođiền', [['hoa', 'Hoà là thắng rồi'], ['an', '@nhi mai chạy tiếp không?']]],
 ]
 
-/** Adds the extra posts above, by the test people already in the database. */
-async function morePostsOnly() {
+/** The test people already in the database, by username. */
+async function known() {
   const { rows } = await db.query(`select p.id, p.username from public.profiles p join auth.users u on u.id = p.id where u.${TAG}`)
   for (const r of rows) ids[r.username] = r.id
   if (!rows.length) throw new Error('No test people yet. Run the seed without --posts first.')
+}
+
+/** Adds the extra posts above, by the test people already in the database. */
+async function morePostsOnly() {
+  await known()
   await db.query('begin')
+  const { posts, replies } = await addPosts(morePosts, 200, 8)
+  const dry = process.argv.includes('--dry')
+  await db.query(dry ? 'rollback' : 'commit')
+  if (dry) console.log('Dry run: everything below was tried, then rolled back.')
+  console.log(`Added ${posts} posts and ${replies} replies.`)
+  if (problems.length) console.log(`Skipped ${problems.length}:\n  ` + problems.slice(0, 20).join('\n  '))
+}
+
+/** Posts made as past meals: hosted `ahead` days out (so nobody's busy), filled, moved back in time, then posted, liked and replied to. */
+async function addPosts(list: MorePost[], placeFrom: number, ahead: number) {
   let posts = 0
   let replies = 0
-  for (const [i, [dish, title, area, who, caption, said]] of morePosts.entries()) {
+  for (const [i, [dish, title, area, who, caption, said]] of list.entries()) {
     if (who.some((w) => !ids[w])) { problems.push(`post ${i}: someone isn't there`); continue }
-    const spot = demoPlace(demoPlaceId(dish as never, area, 200 + i), dish as never, area, 'vi')
+    const spot = demoPlace(demoPlaceId(dish as never, area, placeFrom + i), dish as never, area, 'vi')
     // Hosted far ahead and a day apart (so nobody is busy or over two a day), filled, then moved back in time.
     const made = await as(who[0], 'host', {
-      dish, title, city: 'Sài Gòn', area, place: spot.name, address: spot.address, at: Date.now() + (8 + i) * 24 * HOUR,
+      dish, title, city: 'Sài Gòn', area, place: spot.name, address: spot.address, at: Date.now() + (ahead + i) * 24 * HOUR,
       seats: Math.max(2, who.length), pay: 'split', amount: 80_000, womenOnly: false, question: 'Hôm nay bạn thế nào?', lang: 'vi',
     })
     if (!made?.id) continue
@@ -134,11 +154,128 @@ async function morePostsOnly() {
       if (await as(who2, 'reply', { story: st[0].id, text, mentions: named })) replies++
     }
   }
+  return { posts, replies }
+}
+
+/** A table ahead: [dish, title, district, people (host first, then guests already in), days from today, hour (Vietnam time), seats, pay, amount, extras]. */
+type Ahead = [dish: string, title: string, area: string, who: string[], day: number, hour: number, seats: number, pay: string, amount: number, extra?: { vibe?: string; lang?: string; womenOnly?: boolean; lgbtq?: boolean; mins?: number; question?: string }]
+const aheadTables: Ahead[] = [
+  ['pho', 'Phở sáng trước giờ làm', 'Tân Định', ['khoa', 'minh'], 0, 21, 4, 'each', 70_000, { vibe: 'chill', mins: 60, question: 'Bạn ăn phở với gì?' }],
+  ['oc', 'Ốc đêm cho người mới quen', 'Chợ Lớn', ['duy', 'kiet', 'tam'], 1, 20, 6, 'split', 150_000, { vibe: 'lively' }],
+  ['caphe', 'Cà phê luyện tiếng Anh', 'Thảo Điền', ['thao'], 1, 9, 4, 'each', 60_000, { lang: 'both', vibe: 'chill', question: 'What do you want to get better at in English?' }],
+  ['lau', 'Lẩu Thái cuối tuần', 'Phú Nhuận', ['yen', 'lan'], 2, 19, 6, 'split', 180_000, { vibe: 'foodie' }],
+  ['banhmi', 'Bánh mì và đi bộ phố cổ', 'Bến Thành', ['son'], 2, 8, 3, 'each', 40_000, { mins: 90, question: 'Góc phố Sài Gòn bạn thích nhất?' }],
+  ['trasua', 'Trà sữa cho hội chị em', 'Phú Mỹ Hưng', ['vy', 'baoanh'], 2, 15, 5, 'each', 55_000, { womenOnly: true, vibe: 'chill' }],
+  ['nuong', 'Đồ nướng và nhạc sống', 'Bình Thạnh', ['long', 'dat'], 3, 19, 6, 'split', 200_000, { vibe: 'lively', mins: 180 }],
+  ['matcha', 'Matcha và sketchbook', 'Tân Định', ['quynh'], 3, 14, 3, 'each', 75_000, { vibe: 'quiet', question: 'Bạn hay vẽ gì?' }],
+  ['comtam', 'Cơm tấm trưa văn phòng', 'Bình Thạnh', ['phuc', 'an'], 4, 12, 4, 'each', 50_000, { mins: 60 }],
+  ['chay', 'Ăn chay thử một lần', 'Gò Vấp', ['tu'], 4, 18, 4, 'split', 120_000, { lgbtq: true, vibe: 'deep', question: 'Một điều bạn muốn thử năm nay?' }],
+  ['haisan', 'Hải sản bờ sông', 'Thủ Đức', ['hoa', 'nhi', 'ngan'], 5, 18, 6, 'split', 250_000, { vibe: 'foodie', mins: 180 }],
+  ['che', 'Chè khuya và chuyện phim', 'Phú Nhuận', ['trang'], 5, 21, 4, 'each', 35_000, { vibe: 'chill', question: 'Phim gần nhất làm bạn khóc?' }],
+  ['bundau', 'Bún đậu cho dân startup', 'Thảo Điền', ['linh', 'huy'], 6, 12, 5, 'treat', 0, { lang: 'both', question: 'Bạn đang làm dự án gì?' }],
+  ['xien', 'Xiên que và board game', 'Gò Vấp', ['maichi'], 6, 19, 5, 'price', 90_000, { vibe: 'lively', question: 'Board game ruột của bạn?' }],
+  ['banhxeo', 'Bánh xèo miền Tây', 'Bình Thạnh', ['lan', 'yen'], 7, 18, 4, 'split', 100_000, { vibe: 'foodie' }],
+]
+
+/** Another round of Explore posts, different from the ones above. */
+const morePosts2: MorePost[] = [
+  ['matcha', 'Matcha chiều thứ bảy', 'Tân Định', ['quynh', 'vy'], 'Matcha latte ít ngọt và hai tiếng ngồi vẽ, chiều nay đẹp ghê 🍵 #matcha #chiềuthứbảy', [['vy', 'Tranh của @quynh xịn quá']]],
+  ['lau', 'Lẩu mắm ngày mưa', 'Phú Nhuận', ['lan', 'phuc', 'nhi'], 'Mưa Sài Gòn mà có nồi lẩu mắm thì hết buồn #lẩumắm #ngàymưa', [['phuc', 'Nồi thứ hai vẫn hết sạch 😂'], ['nhi', 'Lần sau nhớ rủ']]],
+  ['oc', 'Ốc và bóng đá', 'Chợ Lớn', ['kiet', 'duy', 'long'], 'Coi bóng đá, ăn ốc, la hét như chưa từng được la #ốc #bóngđá', [['duy', 'Bàn bên cạnh nhìn hoài 😅'], ['long', 'Tuần sau trận lớn, đặt bàn đi @kiet']]],
+  ['caphe', 'Cà phê muối buổi sáng', 'Bến Thành', ['thao', 'son'], 'Lần đầu uống cà phê muối, mặn mặn ngọt ngọt mà ghiền #càphêmuối #buổisáng', [['son', 'Chỗ này còn bán bánh flan ngon nữa']]],
+  ['banhmi', 'Bánh mì và tiếng Hàn', 'Phú Mỹ Hưng', ['huy', 'ngan', 'an'], 'Hôm nay học được 10 từ tiếng Hàn và ăn hết 3 ổ bánh mì #bánhmì #tiếnghàn', [['ngan', '감사합니다 @huy 😆'], ['an', 'Từ nào khó nhất?']]],
+  ['nuong', 'Nướng ngói Đà Lạt', 'Gò Vấp', ['dat', 'tam', 'yen', 'trang'], 'Nướng ngói khói nghi ngút, như đang ở Đà Lạt #đồnướng #nướngngói', [['trang', 'Ba chỉ bò mềm tan'], ['yen', 'Mùi khói còn trên áo luôn'], ['tam', '@dat chọn quán đỉnh']]],
+  ['comtam', 'Cơm tấm khuya', 'Phú Nhuận', ['minh', 'khoa'], '11 giờ đêm, dĩa cơm tấm sườn bì chả và câu chuyện về nghề code #cơmtấm #ănkhuya', [['khoa', 'Code xong ăn là chuẩn']]],
+  ['che', 'Chè Thái và chuyện du lịch', 'Bình Thạnh', ['baoanh', 'hoa', 'maichi'], 'Chè Thái sầu riêng và kế hoạch đi Phú Quốc tháng sau ✈️ #chè #dulịch', [['hoa', 'Cho mình đi ké với'], ['maichi', 'Lên lịch luôn đi @baoanh']]],
+  ['pho', 'Phở gà Hà Nội giữa Sài Gòn', 'Tân Định', ['linh', 'tu'], 'Phở gà chuẩn vị Hà Nội, có cả quẩy giòn #phởgà #hànội', [['tu', 'Nhớ Hà Nội quá']]],
+  ['trasua', 'Trà sữa và chuyện học bổng', 'Thủ Đức', ['nhi', 'an', 'quynh'], 'Ba đứa săn học bổng, hứa với nhau năm sau đi du học hết #trasữa #duhọc', [['an', 'Cố lên cả nhà 💪'], ['quynh', '@nhi nộp hồ sơ chưa?']]],
+]
+
+/** Past meals for a real account: [dish, title, district, test people (host first), days ago, hour (Vietnam time)]. */
+const eatenFor: [string, string, string, string[], number, number][] = [
+  ['oc', 'Ốc đêm Chợ Lớn', 'Chợ Lớn', ['duy', 'kiet'], 2, 20],
+  ['caphe', 'Cà phê sáng thứ bảy', 'Thảo Điền', ['thao'], 4, 9],
+  ['lau', 'Lẩu nấm ngày mưa', 'Phú Nhuận', ['yen', 'lan'], 5, 19],
+  ['banhmi', 'Bánh mì và tiếng Anh', 'Tân Định', ['son', 'ngan'], 7, 8],
+  ['nuong', 'Nướng cuối tuần', 'Bình Thạnh', ['long', 'dat', 'khoa'], 9, 19],
+  ['matcha', 'Matcha và sketchbook', 'Tân Định', ['quynh'], 11, 15],
+  ['comtam', 'Cơm tấm trưa', 'Bình Thạnh', ['minh', 'phuc'], 13, 12],
+  ['che', 'Chè khuya Phú Nhuận', 'Phú Nhuận', ['trang', 'vy'], 16, 21],
+]
+
+/** Seats a real account at past meals hosted by test people: hosted ahead, asked for and let in by the rules, then moved back in time. */
+async function eatenOnly() {
+  const username = process.argv[process.argv.indexOf('--eaten') + 1]
+  if (!username || username.startsWith('--')) throw new Error('Say whose: --eaten <username>')
+  await known()
+  const { rows: who } = await db.query(`select id from public.profiles where username = $1`, [username])
+  if (!who.length) throw new Error(`No one called @${username}.`)
+  ids['@me'] = who[0].id
+  await db.query('begin')
+  const vn = new Date(Date.now() + 7 * HOUR)
+  const midnight = Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate()) - 7 * HOUR
+  let eaten = 0
+  for (const [i, [dish, title, area, people, daysAgo, hour]] of eatenFor.entries()) {
+    if (people.some((w) => !ids[w])) { problems.push(`eaten ${i}: someone isn't there`); continue }
+    const spot = demoPlace(demoPlaceId(dish as never, area, 500 + i), dish as never, area, 'vi')
+    // Hosted a couple of weeks out, a day apart, so nobody is busy then.
+    const made = await as(people[0], 'host', {
+      dish, title, city: 'Sài Gòn', area, place: spot.name, address: spot.address, at: Date.now() + (12 + i) * 24 * HOUR,
+      seats: people.length + 2, pay: 'split', amount: 90_000, womenOnly: false, question: 'Hôm nay bạn thế nào?', lang: 'vi',
+    })
+    if (!made?.id) continue
+    let ok = true
+    for (const guest of [...people.slice(1), '@me']) {
+      if (!(await asked(guest, made.id))) { ok = guest !== '@me' && ok; continue }
+      const before = problems.length
+      await as(people[0], 'decide', { id: made.id, person: ids[guest], yes: true })
+      if (guest === '@me' && problems.length !== before) ok = false
+    }
+    if (!ok) continue
+    await db.query('update public.meals set at = $2 where id = $1', [made.id, new Date(midnight - daysAgo * 24 * HOUR + hour * HOUR)])
+    eaten++
+  }
   const dry = process.argv.includes('--dry')
   await db.query(dry ? 'rollback' : 'commit')
   if (dry) console.log('Dry run: everything below was tried, then rolled back.')
-  console.log(`Added ${posts} posts and ${replies} replies.`)
-  if (problems.length) console.log(`Skipped ${problems.length}:\n  ` + problems.slice(0, 20).join('\n  '))
+  console.log(`Seated @${username} at ${eaten} past meals.`)
+  if (problems.length) console.log(`Skipped ${problems.length}:\n  ` + problems.slice(0, 30).join('\n  '))
+}
+
+/** A fresh week of tables ahead, some with guests already in, and another round of posts. */
+async function moreEverything() {
+  await known()
+  await db.query('begin')
+  // Hours count from midnight today, Vietnam time.
+  const vn = new Date(Date.now() + 7 * HOUR)
+  const midnight = Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate()) - 7 * HOUR
+  let tables = 0
+  let seated = 0
+  for (const [i, [dish, title, area, who, day, hour, seats, pay, amount, extra = {}]] of aheadTables.entries()) {
+    if (who.some((w) => !ids[w])) { problems.push(`table ${i}: someone isn't there`); continue }
+    let at = midnight + (day * 24 + hour) * HOUR
+    while (at < Date.now() + 2 * HOUR) at += 24 * HOUR
+    const spot = demoPlace(demoPlaceId(dish as never, area, 300 + i), dish as never, area, 'vi')
+    const made = await as(who[0], 'host', {
+      dish, title, city: 'Sài Gòn', area, place: spot.name, address: spot.address, at, seats, pay, amount,
+      womenOnly: !!extra.womenOnly, lgbtq: !!extra.lgbtq, question: extra.question ?? 'Hôm nay bạn thế nào?', lang: extra.lang ?? 'vi',
+      mins: extra.mins ?? 120, vibe: extra.vibe ?? null,
+    })
+    if (!made?.id) continue
+    tables++
+    for (const guest of who.slice(1)) {
+      if (!(await asked(guest, made.id))) continue
+      const before = problems.length
+      await as(who[0], 'decide', { id: made.id, person: ids[guest], yes: true })
+      if (problems.length === before) seated++
+    }
+  }
+  const { posts, replies } = await addPosts(morePosts2, 400, 9)
+  const dry = process.argv.includes('--dry')
+  await db.query(dry ? 'rollback' : 'commit')
+  if (dry) console.log('Dry run: everything below was tried, then rolled back.')
+  console.log(`Added ${tables} tables ahead (${seated} guests already in), ${posts} posts and ${replies} replies.`)
+  if (problems.length) console.log(`Skipped ${problems.length}:\n  ` + problems.slice(0, 30).join('\n  '))
 }
 
 async function remove() {
@@ -236,7 +373,7 @@ async function seed() {
 
 await db.connect()
 try {
-  await (process.argv.includes('--remove') ? remove() : process.argv.includes('--posts') ? morePostsOnly() : seed())
+  await (process.argv.includes('--remove') ? remove() : process.argv.includes('--eaten') ? eatenOnly() : process.argv.includes('--more') ? moreEverything() : process.argv.includes('--posts') ? morePostsOnly() : seed())
 } catch (e) {
   await db.query('rollback').catch(() => {})
   console.error((e as Error).message)

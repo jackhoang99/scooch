@@ -7,12 +7,12 @@ import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSprin
 import { scheduleOnRN } from 'react-native-worklets'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Person, TableView } from '../shared/core'
-import { extra, mascotArt } from './art'
+import { extra, mascotArt, stickerArt } from './art'
 import { play } from './sound'
 import { useData, useStore } from './store'
 import { c, sheet } from './theme'
 import { Pic, T } from './ui'
-import { friendWords, reasonName } from './words'
+import { friendWords, reasonName, stickerName } from './words'
 
 type Alert = { key: string; to: string; title: string; body: string; who?: Pick<Person, 'mascot' | 'color'>; art?: number; good?: boolean }
 
@@ -30,6 +30,8 @@ export function Alerts() {
   const { data } = useData('tables', { city: me?.city ?? 'Sài Gòn' })
   const mine = data?.mine
   const { data: chats } = useData('friendChats', undefined)
+  const { data: got } = useData('gotStickers', undefined)
+  const gotIn = useRef(false)
   const here = usePathname()
   const seen = useRef<Set<string> | null>(null)
   const chatsIn = useRef(false)
@@ -93,17 +95,24 @@ export function Alerts() {
     for (const { person, last } of chats ?? [])
       if (last && last.from === person.id && here !== `/friend/${person.id}`)
         note({ key: `dm:${last.id}`, to: `/friend/${person.id}`, who: person, good: !!last.invite, title: last.invite ? t(`${person.name} rủ bạn đi ăn`, `${person.name} invited you to a table`) : person.name, body: t(...friendWords(last)) })
+    // A sticker someone just gave you. The ones already there when the app opened aren't news.
+    if (got && !gotIn.current) {
+      gotIn.current = true
+      for (const g of got) known.add(`sticker:${g.meal}:${g.sticker}:${g.at}`)
+    }
+    for (const g of got ?? [])
+      note({ key: `sticker:${g.meal}:${g.sticker}:${g.at}`, to: '/inbox?tab=scooch', art: stickerArt[g.sticker], good: true, title: t(`Bạn nhận được sticker “${t(...stickerName[g.sticker])}”`, `You got a “${t(...stickerName[g.sticker])}” sticker`), body: t(`Từ một người ở bàn ${g.title}`, `From someone at ${g.title}`) })
     // A table called off under you, with the host's reason.
     for (const n of me.notices ?? [])
       if (n.removed) note({ key: `off:${n.id}`, to: '/plans', art: extra.sleep, title: t('Bạn không còn ghế ở bàn này', 'You no longer have a stool here'), body: n.title })
       else note({ key: `off:${n.id}`, to: '/plans', art: extra.sleep, title: t(`${n.host} đã huỷ “${n.title}”`, `${n.host} called off “${n.title}”`), body: `${t(...reasonName[n.reason])}${n.note ? ` · “${n.note}”` : ''}` })
-    for (const f of me.friendAsks ?? []) note({ key: `befriend:${f.id}`, to: '/you', who: f, good: true, title: t(`${f.name} muốn làm bạn ăn với bạn`, `${f.name} wants to be food friends`), body: t('Bấm để trả lời', 'Tap to answer') })
+    for (const f of me.friendAsks ?? []) note({ key: `befriend:${f.id}`, to: '/you?friends=1', who: f, good: true, title: t(`${f.name} muốn làm bạn ăn với bạn`, `${f.name} wants to be food friends`), body: t('Bấm để trả lời', 'Tap to answer') })
     // A new table that matches what you asked to hear about.
     for (const id of me.alertTables ?? [])
       note({ key: `match:${id}`, to: `/table/${id}`, art: extra.bell, good: true, title: t('Có bàn mới hợp với bạn!', 'A table you’d like just opened'), body: t('Bấm để xem trước khi kín chỗ.', 'Have a look before it fills up.') })
     was.current = Object.fromEntries(mine.map((x) => [x.id, x.mine]))
     if (fresh.length) setQueue((q) => [...q.filter((a) => !fresh.some((f) => f.to === a.to && a.key.startsWith('chat:') && f.key.startsWith('chat:'))), ...fresh])
-  }, [mine, chats, me, here, t])
+  }, [mine, chats, got, me, here, t])
 
   const top = queue[0]
   return top ? <Banner key={top.key} alert={top} onDone={() => setQueue((q) => q.slice(1))} /> : null

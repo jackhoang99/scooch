@@ -76,6 +76,7 @@ function Discover() {
   useEffect(() => setCity(me!.city), [me!.city]) // eslint-disable-line react-hooks/exhaustive-deps
   const [picking, setPicking] = useState(false)
   const [on, setOn] = useState<Filter[]>([])
+  // A hidden screen measures 0 tall: ignoring that keeps the deck (and its animations) as they were when you come back.
   const [height, setHeight] = useState(0)
   // The district whose tables are listed, after tapping its pin.
   const [district, setDistrict] = useState<string | null>(null)
@@ -190,7 +191,7 @@ function Discover() {
           .filter((f) => (f !== 'friends' || me!.friends.length > 0) && (f !== 'likes' || me!.foods.length > 0))
           .map((f) => <Chip key={f} label={t(filters[f][0], filters[f][1])} look={f === 'women' || f === 'lgbtq' ? forLook[f] : undefined} on={on.includes(f)} onPress={() => setOn(on.includes(f) ? on.filter((x) => x !== f) : [...on.filter((x) => !(f in apart && x === apart[f as keyof typeof apart])), f])} />)}
       </ScrollView>
-      <View style={{ flex: 1 }} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
+      <View style={{ flex: 1 }} onLayout={(e) => e.nativeEvent.layout.height > 0 && setHeight(e.nativeEvent.layout.height)}>
         {!data && problem && <Stuck problem={problem} />}
         {!data && !problem && height > 0 && <Bone style={{ height: card, marginHorizontal: 12, borderRadius: 34 }} />}
         {data && !data.cityOpen && (
@@ -328,7 +329,7 @@ function Card({ table: x, height, width, far, onAsk }: { table: TableView; heigh
         {x.friends.length > 0 && <Tag text={t(`♥ ${x.friends.length} bạn ăn`, `♥ ${x.friends.length} food ${x.friends.length === 1 ? 'friend' : 'friends'}`)} />}
       </View>
       <View pointerEvents="none"><T kind="big" numberOfLines={height < 520 ? 2 : 3} style={{ fontSize: height < 520 ? 24 : 29, lineHeight: height < 520 ? 33 : 41 }}>{x.title}</T></View>
-      <View pointerEvents="box-none" style={s.art} onLayout={(e) => setRoom(e.nativeEvent.layout.height)}>
+      <View pointerEvents="box-none" style={s.art} onLayout={(e) => e.nativeEvent.layout.height > 0 && setRoom(e.nativeEvent.layout.height)}>
         {/* A soft spotlight, so the table sits in the card rather than on it. */}
         {art > 0 && <View pointerEvents="none" style={[s.glow, { width: art * 1.1, height: art * 1.1, borderRadius: art }]} />}
         {art > 0 && <TableArt size={art} dish={x.dish} vibe={x.vibe} people={x.people} seats={x.seats} asking={x.mine === 'waiting' ? me : null} onEmpty={x.mine === 'none' ? onAsk : open} onPerson={open} />}
@@ -378,7 +379,7 @@ function Act({ label, size, tint, disabled, onPress, children }: { label: string
   return (
     <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} hitSlop={6}
       style={({ pressed }) => [{ opacity: disabled ? 0.4 : 1, transform: [{ scale: pressed ? 0.9 : 1 }] }]}>
-      <Glass tint={tint} style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center' }}>{children}</Glass>
+      <Glass still tint={tint} style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center' }}>{children}</Glass>
     </Pressable>
   )
 }
@@ -390,19 +391,35 @@ function Line({ table: x, far, onOpen }: { table: TableView; far: number | null;
     // Like the cards: the row opens the table from behind, so the save button isn't a button inside a button.
     <View style={[s.line, { backgroundColor: c.ground[x.dish] }, x.vibe && { borderLeftWidth: 6, borderLeftColor: vibeLook[x.vibe].color }]}>
       <Pressable onPress={onOpen ?? (() => (Keyboard.dismiss(), router.push(`/table/${x.id}`)))} accessibilityRole="button" accessibilityLabel={`${x.title}. ${when(x.at, lang)}. ${x.area}`} style={({ pressed }) => [StyleSheet.absoluteFill, { borderRadius: 24 }, pressed && { backgroundColor: '#FFFFFF33' }]} />
-      <View pointerEvents="none"><TableArt size={92} dish={x.dish} vibe={x.vibe} people={x.people} seats={x.seats} /></View>
-      <View pointerEvents="none" style={{ flex: 1, gap: 3 }}>
-        <T kind="bold" style={{ fontSize: 13.5, lineHeight: 18 }}>{[`${when(x.at, lang)} (${long(lasts(x), lang, true)})`, x.area, far !== null ? howFar(far, true) : null].filter(Boolean).join(' · ')}</T>
-        <T kind="title" numberOfLines={2} style={{ fontSize: 17, lineHeight: 25 }}>{x.title}</T>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5 }}>
-          <ForTag table={x} small />
-          {x.vibe && <VibeTag vibe={x.vibe} small />}
-          <Mini text={x.pay === 'treat' ? t(...payName.treat) : `${x.pay === 'price' ? '' : '~'}${money(x.amount)}`} />
-          <Mini text={t(`Còn ${free} ghế`, free === 1 ? '1 stool left' : `${free} stools left`)} />
-          {x.lang !== 'vi' && <Mini text={x.lang === 'both' ? 'VI ⇄ EN' : 'English'} />}
+      {/* One thing stands out: the title. Time and place are quieter, each on its own line; money and stools sit below the line. */}
+      <View style={{ flexDirection: 'row', gap: 12 }} pointerEvents="box-none">
+        <View pointerEvents="none" style={s.slot}>
+          <TableArt size={76} dish={x.dish} vibe={x.vibe} people={x.people} seats={x.seats} />
+          <T kind="small" style={{ fontSize: 12.5, lineHeight: 16 }}>{t(`${x.people.length}/${x.seats} đã vào`, `${x.people.length}/${x.seats} joined`)}</T>
         </View>
+        <View pointerEvents="none" style={{ flex: 1, gap: 4, paddingTop: 4 }}>
+          <T kind="small" color={c.soft} style={{ fontSize: 13.5, lineHeight: 18 }}>{`${when(x.at, lang)} · ${long(lasts(x), lang, true)}`}</T>
+          <T kind="title" numberOfLines={2} style={{ fontSize: 17, lineHeight: 24 }}>{x.title}</T>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <MapPinIcon size={14} color={c.soft} weight="bold" />
+            <T kind="small" color={c.soft} numberOfLines={1} style={{ fontSize: 13.5, lineHeight: 18, flexShrink: 1 }}>{[x.area, far !== null ? howFar(far, true) : null].filter(Boolean).join(' · ')}</T>
+          </View>
+          {(x.vibe || x.lang !== 'vi' || x.womenOnly || x.lgbtq) && (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 2 }}>
+              <ForTag table={x} small />
+              {x.vibe && <VibeTag vibe={x.vibe} small />}
+              {x.lang !== 'vi' && <Mini text={x.lang === 'both' ? 'VI ⇄ EN' : 'English'} />}
+            </View>
+          )}
+        </View>
+        {x.mine === 'none' && <Save id={x.id} style={{ alignSelf: 'flex-start' }} />}
       </View>
-      {x.mine === 'none' && <Save id={x.id} style={{ alignSelf: 'flex-start' }} />}
+      <View pointerEvents="none" style={s.rule} />
+      {/* Below the line, two boxes: what it costs, and how many stools are free. */}
+      <View pointerEvents="none" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <View style={s.box}><T kind="bold" style={{ fontSize: 14, lineHeight: 19 }}>{x.pay === 'treat' ? t(...payName.treat) : `${x.pay === 'price' ? '' : '~'}${money(x.amount)}${t('/người', '/person')}`}</T></View>
+        <View style={s.box}><T kind="bold" style={{ fontSize: 14, lineHeight: 19 }}>{t(`Còn ${free} ghế`, free === 1 ? '1 stool left' : `${free} stools left`)}</T></View>
+      </View>
     </View>
   )
 }
@@ -431,7 +448,10 @@ const s = sheet(() => ({
   cardSave: { position: 'absolute', top: 16, right: 16, zIndex: 2 },
   modes: { flexDirection: 'row', backgroundColor: c.white, borderRadius: 16, padding: 3, gap: 2 },
   mode: { width: 40, height: 38, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
-  line: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 24, padding: 10, paddingRight: 14 },
+  line: { gap: 10, borderRadius: 24, padding: 12, paddingRight: 14 },
+  slot: { width: 96, alignItems: 'center', gap: 2, paddingTop: 4, paddingBottom: 8, borderRadius: 18, backgroundColor: c.frost },
+  box: { backgroundColor: c.frost, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 6 },
+  rule: { height: 1, backgroundColor: c.shade + '26', marginHorizontal: 2 },
   mini: { backgroundColor: c.frost, borderRadius: 9, paddingHorizontal: 8, paddingVertical: 2 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24 },
 }))

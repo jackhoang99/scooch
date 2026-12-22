@@ -104,7 +104,10 @@ function Form({ onRestart }: { onRestart: () => void }) {
     opened.current = true
     dropDraft()
     buzz('success')
-    router.replace(`/table/${id}`)
+    // Close the form, sit Plans underneath, then open the new table on top: going back lands on Plans with it there.
+    router.dismissAll()
+    router.navigate('/plans')
+    router.push(`/table/${id}`)
     offerPush('host')
   }
 

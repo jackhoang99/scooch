@@ -48,6 +48,8 @@ export const tableSpot = (x: Pick<TableView, 'where' | 'area'>): Spot | null =>
 export const howFar = (m: number, rough: boolean) => {
   if (!rough && m < 1000) return `${Math.max(50, Math.round(m / 50) * 50)} m`
   if (rough && m < 1000) return '< 1 km'
+  // Past 100 km it's another city: an exact number (written 12.582 in Vietnamese) only confuses.
+  if (m >= 100_000) return '100+ km'
   const km = rough ? Math.round(m / 500) / 2 : Math.round(m / 100) / 10
   return `${rough ? '~' : ''}${km.toLocaleString('vi-VN')} km`
 }

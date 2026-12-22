@@ -43,23 +43,19 @@ export default function Thanks() {
   const p = x.people.find((y) => y.id === x.toThank[0])
   const want = p ? (again[p.id] ?? me?.again.includes(p.id) ?? false) : false
   const done = total.current - x.toThank.length
+  // Tapping a sticker only picks it (and stamps it on), so the notes and "again" below still get their turn. The button at the bottom sends it all.
+  const choose = (sticker: (typeof stickers)[number]) => {
+    setStamped(sticker)
+    buzz()
+  }
   const give = (sticker: (typeof stickers)[number] | 'absent') =>
     go(async () => {
-      if (sticker !== 'absent') {
-        setStamped(sticker)
-        buzz()
-        await new Promise((r) => setTimeout(r, 700))
-      }
-      try {
-        if (sticker !== 'absent' && want !== !!me?.again.includes(p!.id)) await call('again', { person: p!.id, yes: want })
-        await call('thank', { id, person: p!.id, sticker })
-        if (sticker !== 'absent' && (notes.length || line.trim())) await call('feedback', { id, person: p!.id, notes, text: line.trim() }).catch(() => {})
-        setNotes([])
-        setLine('')
-      } finally {
-        // Comes off whether or not it saved, so a sticker that didn't go through never looks given.
-        setStamped(null)
-      }
+      if (sticker !== 'absent' && want !== !!me?.again.includes(p!.id)) await call('again', { person: p!.id, yes: want })
+      await call('thank', { id, person: p!.id, sticker })
+      if (sticker !== 'absent' && (notes.length || line.trim())) await call('feedback', { id, person: p!.id, notes, text: line.trim() }).catch(() => {})
+      setNotes([])
+      setLine('')
+      setStamped(null)
     })
   return (
     <View style={[s.page, { backgroundColor: c.ground[x.dish], paddingTop: top + 12, paddingBottom: bottom + 18 }]}>
@@ -88,7 +84,7 @@ export default function Thanks() {
           <T kind="big" style={{ textAlign: 'center' }}>{t(`${p.name} thế nào?`, `How was ${p.name}?`)}</T>
           <View style={s.grid}>
             {stickers.map((x) => (
-              <Pressable key={x} onPress={() => give(x)} disabled={busy} accessibilityRole="button" style={({ pressed }) => [s.sticker, pressed && { transform: [{ scale: 0.93 }, { rotate: '-3deg' }] }]}>
+              <Pressable key={x} onPress={() => choose(x)} disabled={busy} accessibilityRole="radio" accessibilityState={{ selected: stamped === x }} style={({ pressed }) => [s.sticker, stamped === x && s.chosen, pressed && { transform: [{ scale: 0.93 }, { rotate: '-3deg' }] }]}>
                 <Pic art={stickerArt[x]} size={54} />
                 <T kind="bold" style={{ fontSize: 13.5, lineHeight: 18, textAlign: 'center' }}>{t(...stickerName[x])}</T>
               </Pressable>
@@ -103,12 +99,16 @@ export default function Thanks() {
               ))}
             </Chips>
             <Field label={p.id === x.host.id ? t('Nhắn chủ bàn', 'A line for the host') : t(`Nhắn ${p.name}`, `A line for ${p.name}`)} value={line} onChangeText={setLine} maxLength={300} multiline style={{ minHeight: 56, textAlignVertical: 'top' }} />
-            <T kind="small" color={c.soft}>{t('Chọn sticker bên trên để gửi kèm.', 'Pick a sticker above to send it along.')}</T>
           </View>
           <Pressable onPress={() => setAgain({ ...again, [p.id]: !want })} accessibilityRole="checkbox" accessibilityState={{ checked: want }} style={[s.again, want && { backgroundColor: c.ink }]}>
             <T kind="bold" color={want ? c.white : c.ink}>{want ? '♥  ' : '♡  '}{t(`Muốn ăn cùng ${p.name} lần nữa`, `I’d eat with ${p.name} again`)}</T>
             <T kind="small" color={want ? c.white : c.ink} style={{ opacity: 0.75 }}>{t('Chỉ khi cả hai cùng chọn, hai bạn mới thành bạn ăn. Không ai biết ai không chọn.', 'You only become food friends if you both pick each other. Nobody learns who didn’t.')}</T>
           </Pressable>
+          <Btn
+            label={!stamped ? t('Chọn một sticker', 'Pick a sticker') : x.toThank.length > 1 ? t(`Gửi cho ${p.name}, tới người tiếp`, `Send to ${p.name}, next person`) : t(`Gửi cho ${p.name}`, `Send to ${p.name}`)}
+            disabled={busy || !stamped}
+            onPress={() => stamped && give(stamped)}
+          />
           <View style={{ flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap' }}>
             {x.arrived?.includes(p.id) ? (
               <T kind="small" color={c.soft} style={{ textAlign: 'center' }}>{t(`${p.name} đã điểm danh ở bàn`, `${p.name} checked in at the table`)}</T>
@@ -159,6 +159,7 @@ const s = sheet(() => ({
   stamp: { position: 'absolute', right: '22%', top: -6, backgroundColor: c.white, borderRadius: 26, padding: 6, boxShadow: `0 8px 20px ${c.shade}33` },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center' },
   sticker: { width: '31%', minHeight: 116, backgroundColor: c.white, borderRadius: 24, alignItems: 'center', justifyContent: 'center', gap: 5, padding: 8 },
+  chosen: { borderWidth: 3, borderColor: c.ink },
   again: { backgroundColor: c.white, borderRadius: 20, padding: 14, gap: 2 },
   more: { backgroundColor: '#FFFFFFB3', borderRadius: 20, padding: 14, gap: 8 },
   done: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 18 },

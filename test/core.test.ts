@@ -115,6 +115,10 @@ test('stickers and no-shows after the meal', () => {
   an('thank', { id, person: 'binh', sticker: 'absent' })
   // One mark out of two others isn't enough to call it a no-show.
   assert.deepEqual([chi('me').meals, chi('me').stickers.joy, binh('me').absent, binh('me').meals], [1, 1, 0, 1])
+  // Chi hears which sticker and where, never from whom; a no-show mark isn't a sticker.
+  assert.deepEqual(chi('gotStickers').map((g) => [g.meal, g.sticker]), [[id, 'joy']])
+  assert.equal('by' in chi('gotStickers')[0], false)
+  assert.deepEqual(binh('gotStickers'), [])
   chi('thank', { id, person: 'binh', sticker: 'absent' })
   assert.deepEqual([binh('me').absent, binh('me').meals, binh('me').standing], [1, 0, 'warned'])
   nope(() => an('leave', { id }), 'past')
@@ -514,6 +518,29 @@ test('sharing where you are: only around the meal, only with the table, and it s
   assert.deepEqual(db.tables[id].spots, {})
 })
 
+test('live location stops by itself an hour after it starts', () => {
+  const { id } = an('host', plan())
+  sit(id, an, binh, 'binh')
+  clock = now + 2 * HOUR + 60_000 // just after sharing opens, an hour before the meal
+  binh('spot', { id, lat: 10.79, lng: 106.69 })
+  // Moving around keeps it live, but doesn't restart the hour.
+  for (let i = 0; i < 2; i++) {
+    clock += 20 * 60_000
+    binh('spot', { id, lat: 10.79 + i / 1000, lng: 106.69 })
+    assert.equal(binh('table', { id }).sharing, true)
+  }
+  clock += 10 * 60_000 // 50 minutes in, last update 10 minutes ago
+  assert.equal(an('table', { id }).spots.length, 1)
+  clock += 11 * 60_000 // 61 minutes in
+  assert.equal(binh('table', { id }).sharing, false)
+  assert.deepEqual(an('table', { id }).spots, [])
+  // The phone's next update ends it, and turning it on again starts a fresh hour.
+  binh('spot', { id, lat: 10.8, lng: 106.7 })
+  assert.equal(db.tables[id].spots?.binh, undefined)
+  binh('spot', { id, lat: 10.8, lng: 106.7 })
+  assert.equal(binh('table', { id }).sharing, true)
+})
+
 test('the passport remembers each meal for the journey page', () => {
   const { id } = an('host', plan({ dish: 'oc', area: 'Chợ Lớn', lang: 'both' }))
   sit(id, an, binh, 'binh')
@@ -755,6 +782,13 @@ test('replies under a post, with @mentions of people who can see it', () => {
   assert.deepEqual([an('thread', { story }).replies[0].reactions, an('thread', { story }).replies[0].reacted], [{ lol: 2 }, 'lol'])
   an('reactReply', { story, reply, reaction: null })
   assert.deepEqual([an('thread', { story }).replies[0].reactions, an('thread', { story }).replies[0].reacted], [{ lol: 1 }, null])
+  // Anyone but the writer can report a comment: it goes to the moderators with the words, and stays up until they look.
+  nope(() => chi('reportReply', { story, reply, why: 'spam' }), 'bad-input')
+  nope(() => an('reportReply', { story, reply: 'nope', why: 'spam' }), 'gone')
+  an('reportReply', { story, reply, why: 'Ads or scams' })
+  assert.deepEqual(db.reports.at(-1)?.about, 'chi')
+  assert.ok(db.reports.at(-1)?.why.includes('@binh looks amazing'))
+  assert.equal(an('thread', { story }).replies.length, 1)
   nope(() => an('unreply', { story, reply: th.replies[0].id }), 'not-yours')
   binh('unreply', { story, reply: th.replies[0].id })
   assert.equal(an('thread', { story }).replies.length, 0)

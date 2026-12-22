@@ -6,7 +6,7 @@ import { Alert, Linking } from 'react-native'
 import { supabase } from './supabase'
 
 /** Take or choose one photo, made small enough to load fast on a phone network. */
-export async function pickPhoto(from: 'camera' | 'library', t: (vi: string, en: string) => string) {
+export async function pickPhoto(from: 'camera' | 'library', t: (vi: string, en: string) => string, { crop = true }: { crop?: boolean } = {}) {
   // Choosing from the library needs no permission: the phone's own picker hands over just the one photo.
   if (from === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
     Alert.alert(t('Scooch chưa được dùng máy ảnh', 'Scooch can’t use the camera'), t('Bật trong Cài đặt, hoặc chọn ảnh từ thư viện.', 'Turn it on in Settings, or pick a photo from your library.'), [
@@ -15,7 +15,8 @@ export async function pickPhoto(from: 'camera' | 'library', t: (vi: string, en: 
     ])
     return null
   }
-  const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], allowsEditing: true, aspect: [4, 5], quality: 1 }
+  // A story is the whole photo, as shot: no crop screen between the camera and the preview.
+  const options: ImagePicker.ImagePickerOptions = crop ? { mediaTypes: ['images'], allowsEditing: true, aspect: [4, 5], quality: 1 } : { mediaTypes: ['images'], quality: 1 }
   const got = await (from === 'camera' ? ImagePicker.launchCameraAsync(options) : ImagePicker.launchImageLibraryAsync(options))
   if (got.canceled || !got.assets[0]) return null
   const image = await ImageManipulator.ImageManipulator.manipulate(got.assets[0].uri).resize({ width: 1080 }).renderAsync()

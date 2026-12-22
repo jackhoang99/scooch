@@ -1,12 +1,12 @@
-import { router } from 'expo-router'
-import { useState } from 'react'
+import { router, useLocalSearchParams } from 'expo-router'
+import { useEffect, useRef, useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import type { ScrollView } from 'react-native'
 import type { ComponentRef } from 'react'
 import Animated from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { mascotArt } from '../../src/art'
-import { EyeIcon, GearSixIcon, HeartIcon } from '../../src/icons'
+import { ChatCircleDotsIcon, EyeIcon, GearSixIcon, HeartIcon } from '../../src/icons'
 import { Passport } from '../../src/Passport'
 import { PersonCard, showUp } from '../../src/PersonCard'
 import { Strength, improve } from '../../src/Strength'
@@ -16,6 +16,7 @@ import { Head, useScrolled } from '../../src/Head'
 import { useTop } from '../../src/top'
 import { useCount } from '../../src/motion'
 import { c, sheet } from '../../src/theme'
+import { noticesFor } from '../../src/notices'
 import { Btn, Group, Label, Pic, Round, Row, Sheet, T } from '../../src/ui'
 import { day, gen } from '../../src/when'
 import { friendWords, milestone, noteName, plural, softNotes } from '../../src/words'
@@ -27,11 +28,22 @@ export default function You() {
   const { y, onScroll } = useScrolled()
   const list = useTop<ComponentRef<typeof ScrollView>>('you')
   const [preview, setPreview] = useState(false)
+  // A food-friend request's notification lands here with ?friends=1, and the page scrolls to the Food friends list.
+  const { friends: jump } = useLocalSearchParams<{ friends?: string }>()
+  const friendsAt = useRef<number | null>(null)
+  const toFriends = () => {
+    if (!jump || friendsAt.current === null) return
+    list.current?.scrollTo({ y: Math.max(0, friendsAt.current - 80), animated: true })
+    router.setParams({ friends: undefined })
+  }
+  useEffect(toFriends, [jump]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!me) return null
   const rate = showUp(me)
   const title = milestone(me.meals)
   const { data: chats } = useData('friendChats', undefined)
-  const { unreadFriend } = useReadMarks()
+  const { unreadFriend, unread } = useReadMarks()
+  const { data: tables } = useData('tables', { city: me.city })
+  const { data: got } = useData('gotStickers', undefined)
   const chat = (id: string) => chats?.find((x) => x.person.id === id)
   const said = (id: string) => {
     const last = chat(id)?.last
@@ -41,6 +53,8 @@ export default function You() {
     const x = chat(id)
     return !!x && unreadFriend(x)
   }
+  // The messages button's badge: unread chats, plus anything in Scooch's notices waiting on you.
+  const inboxCount = (chats ?? []).filter(unreadFriend).length + (tables?.mine ?? []).filter((x) => unread(x, me.id)).length + (tables ? noticesFor(tables.mine, me, t, got ?? []).filter((n) => n.todo).length : 0)
   const face = (p: { mascot: keyof typeof mascotArt; color: keyof typeof c.stool }) => (
     <View style={[s.mini, { backgroundColor: c.stool[p.color] }]}><Pic art={mascotArt[p.mascot]} size={30} /></View>
   )
@@ -67,6 +81,7 @@ export default function You() {
             {me.username ? <T kind="bold" numberOfLines={1}>@{me.username}</T> : null}
             <T kind="bold" color={c.soft} numberOfLines={1}>{[title ? t(...title) : t('Mới tới', 'New here'), lang === 'vi' ? gen(me.birthYear, lang) : `’${String(me.birthYear).slice(2)}`, me.work].filter(Boolean).join(' · ')}</T>
           </View>
+          <Round label={inboxCount ? t(`Tin nhắn, ${inboxCount} mới`, `Messages, ${inboxCount} new`) : t('Tin nhắn', 'Messages')} onPress={() => router.push('/inbox')} style={{ alignSelf: 'flex-start' }}><ChatCircleDotsIcon size={24} color={c.ink} weight="bold" />{inboxCount > 0 && <View style={s.badge}><T kind="bold" color="#fff" style={{ fontSize: 11, lineHeight: 15 }}>{inboxCount > 9 ? '9+' : inboxCount}</T></View>}</Round>
           <Round label={me.email ? t('Cài đặt', 'Settings') : t('Cài đặt. Email chưa xác nhận', 'Settings. Email not confirmed')} onPress={() => router.push('/settings')} style={{ alignSelf: 'flex-start' }}><GearSixIcon size={24} color={c.ink} weight="bold" />{!me.email && <View style={s.todo} />}</Round>
         </View>
         <View style={s.stats}>
@@ -79,20 +94,6 @@ export default function You() {
           <Btn tone="white" icon={<EyeIcon size={19} color={c.ink} weight="bold" />} label={t('Xem thử', 'Preview')} onPress={() => setPreview(true)} style={{ flex: 1, minHeight: 50 }} />
         </View>
       </View>
-
-      <Group title={t('Muốn làm bạn ăn với bạn', 'Want to be food friends')}>
-        {(me.friendAsks ?? []).map((f) => (
-          <View key={f.id} style={s.ask}>
-            {face(f)}
-            <View style={{ flex: 1 }}>
-              <T kind="bold" numberOfLines={1}>{f.name}</T>
-              <T kind="small" color={c.soft}>{t('Đã ăn chung với bạn', 'You’ve eaten together')}</T>
-            </View>
-            <Btn tone="plain" label={t('Bỏ qua', 'Ignore')} disabled={busy} style={s.askBtn} onPress={() => go(() => call('befriend', { person: f.id, yes: false }))} />
-            <Btn label={t('Đồng ý', 'Accept')} disabled={busy} style={s.askBtn} onPress={() => go(() => call('befriend', { person: f.id, yes: true }))} />
-          </View>
-        ))}
-      </Group>
 
       <View style={s.card}><Strength person={me} onPress={() => router.push(improve(me))} /></View>
 
@@ -115,11 +116,23 @@ export default function You() {
 
       <Passport passport={me.passport} onPress={() => router.push('/journey')} />
 
-      <View style={{ gap: 8 }}>
+      <View style={{ gap: 8 }} onLayout={(e) => ((friendsAt.current = e.nativeEvent.layout.y), toFriends())}>
         <Group title={t('Bạn ăn', 'Food friends')}>
+          {/* People asking come first, with their answer buttons, above the friends you already have. */}
+          {(me.friendAsks ?? []).map((f) => (
+            <View key={`ask:${f.id}`} style={s.ask}>
+              {face(f)}
+              <View style={{ flex: 1 }}>
+                <T kind="bold" numberOfLines={1}>{f.name}</T>
+                <T kind="small" color={c.soft}>{t('Muốn làm bạn ăn với bạn', 'Wants to be food friends')}</T>
+              </View>
+              <Btn tone="plain" label={t('Bỏ qua', 'Ignore')} disabled={busy} style={s.askBtn} onPress={() => go(() => call('befriend', { person: f.id, yes: false }))} />
+              <Btn label={t('Đồng ý', 'Accept')} disabled={busy} style={s.askBtn} onPress={() => go(() => call('befriend', { person: f.id, yes: true }))} />
+            </View>
+          ))}
           {me.friends.map((f) => <Row key={f.id} icon={face(f)} tint={c.stool[f.color]} label={f.name} value={said(f.id) ?? plural(f.meals, t('bữa', 'meal'), t('bữa', 'meals'))} onPress={() => router.push(`/friend/${f.id}`)} right={isNew(f.id) ? <View style={s.fresh} /> : undefined} />)}
         </Group>
-        {!me.friends.length && (
+        {!me.friends.length && !me.friendAsks?.length && (
           <Hint title={t('Bạn ăn', 'Food friends')} icon={<HeartIcon size={20} color={c.ink} weight="bold" />}>
             {t('Sau mỗi bữa, chọn "Muốn ăn cùng lần nữa". Hai người cùng chọn nhau sẽ thành bạn ăn, nhắn tin riêng và rủ nhau vào bàn được.', 'After a meal, pick “I’d eat with them again”. When two people pick each other they become food friends: you can chat, and invite each other to tables you host.')}
           </Hint>
@@ -170,6 +183,7 @@ const s = sheet(() => ({
   ask: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10 },
   askBtn: { minHeight: 42, paddingHorizontal: 14, borderRadius: 14 },
   /** On the gear while the email still needs confirming. */
+  badge: { position: 'absolute', top: -4, right: -4, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, borderWidth: 2, borderColor: c.white, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E8412F' },
   todo: { position: 'absolute', top: 2, right: 2, width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: c.white, backgroundColor: '#E8412F' },
   fresh: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#E8412F' },
   mini: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },

@@ -12,7 +12,7 @@ import { PersonSheet } from '../../src/PersonSheet'
 import { ReactButtons, ReactionChips } from '../../src/Reactions'
 import { useData, useDo, useStore } from '../../src/store'
 import { c, sheet, body } from '../../src/theme'
-import { INPUT, Btn, Input, Round, Sheet, Stuck, T } from '../../src/ui'
+import { INPUT, Btn, Chip, Chips, Field, Input, Round, Sheet, Stuck, T } from '../../src/ui'
 import { ago } from '../../src/when'
 import { StoryMenu } from '../../src/PostMenu'
 
@@ -34,7 +34,11 @@ export default function Thread() {
   const [text, setText] = useState('')
   const [menu, setMenu] = useState<StoryView | null>(null)
   const [person, setPerson] = useState<Person | null>(null)
-  const [mine, setMine] = useState<string | null>(null)
+  // The comment held down, and what's being done with it: its options, deleting it, or reporting it.
+  const [held, setHeld] = useState<string | null>(null)
+  const [step, setStep] = useState<'menu' | 'delete' | 'report' | 'reported'>('menu')
+  const [why, setWhy] = useState('')
+  const shut = () => (setHeld(null), setStep('menu'), setWhy(''))
   const back = () => (router.canGoBack() ? router.back() : router.replace('/explore'))
   if (!x) return problem ? <Stuck problem={problem} /> : <Loading top={top} />
   const reactTo = (reply: string, reaction: Reaction | null) => void go(() => call('reactReply', { story: id, reply, reaction }))
@@ -66,7 +70,7 @@ export default function Thread() {
         contentContainerStyle={{ paddingBottom: 16, maxWidth: 620, width: '100%', alignSelf: 'center' }}
         ListHeaderComponent={<Post story={x.story} url={urls[x.story.photo]} onMenu={() => setMenu(x.story)} onPerson={setPerson} open={false} line={x.replies.length > 0} />}
         renderItem={({ item: r, index }) => (
-          <Pressable onLongPress={() => (r.mine || x.story.author.id === me?.id) && setMine(r.id)} style={s.reply} accessibilityHint={r.mine ? t('Giữ để xoá', 'Long press to delete') : undefined}>
+          <Pressable onLongPress={() => (buzz(), setHeld(r.id))} style={s.reply} accessibilityHint={r.mine ? t('Giữ để xoá', 'Long press to delete') : t('Giữ để báo cáo', 'Long press to report')}>
             <View style={{ alignItems: 'center', width: 40 }}>
               <Pressable onPress={() => setPerson(r.author)} hitSlop={6} accessibilityRole="button" accessibilityLabel={t(`Xem hồ sơ ${r.author.name}`, `See ${r.author.name}’s profile`)}><Face person={r.author} size={34} /></Pressable>
               {index < x.replies.length - 1 && <View style={s.thread} />}
@@ -123,10 +127,47 @@ export default function Thread() {
       </View>
       <PersonSheet person={person} onClose={() => setPerson(null)} />
       <StoryMenu story={menu} onClose={() => setMenu(null)} />
-      <Sheet open={!!mine} onClose={() => setMine(null)}>
-        <T kind="title">{t('Xoá câu trả lời này?', 'Delete this reply?')}</T>
-        <Btn tone="danger" label={t('Xoá', 'Delete')} disabled={busy} onPress={async () => (await go(() => call('unreply', { story: id, reply: mine! }))) && setMine(null)} />
-        <Btn tone="white" label={t('Thôi', 'Cancel')} onPress={() => setMine(null)} />
+      <Sheet open={!!held} onClose={shut}>
+        {(() => {
+          const r = x.replies.find((y) => y.id === held)
+          if (!r) return null
+          // Your own comment, or any under your post, can be deleted; anyone else's can be reported.
+          const canDelete = r.mine || x.story.author.id === me?.id
+          if (step === 'menu')
+            return (
+              <>
+                {canDelete && <Btn tone="danger" label={t('Xoá bình luận', 'Delete comment')} onPress={() => setStep('delete')} />}
+                {!r.mine && <Btn tone="white" label={t('Báo cáo bình luận', 'Report comment')} onPress={() => setStep('report')} />}
+                <Btn tone="plain" label={t('Thôi', 'Cancel')} onPress={shut} />
+              </>
+            )
+          if (step === 'delete')
+            return (
+              <>
+                <T kind="title">{t('Xoá câu trả lời này?', 'Delete this reply?')}</T>
+                <Btn tone="danger" label={t('Xoá', 'Delete')} disabled={busy} onPress={async () => (await go(() => call('unreply', { story: id, reply: r.id }))) && shut()} />
+                <Btn tone="white" label={t('Thôi', 'Cancel')} onPress={shut} />
+              </>
+            )
+          if (step === 'report')
+            return (
+              <>
+                <T kind="title">{t('Có chuyện gì với bình luận này?', 'What’s wrong with this comment?')}</T>
+                <T color={c.soft}>{t(`${r.author.name} không biết ai báo cáo.`, `${r.author.name} won’t know who reported it.`)}</T>
+                <Chips>{[t('Quấy rối, xúc phạm', 'Harassment or insults'), t('Thù ghét', 'Hate'), t('Quảng cáo, lừa đảo', 'Ads or scams'), t('Nội dung không phù hợp', 'Inappropriate')].map((w) => <Chip key={w} label={w} on={why === w} onPress={() => setWhy(w)} />)}</Chips>
+                <Field label={t('Hoặc kể thêm', 'Or tell us more')} value={why} onChangeText={setWhy} maxLength={500} />
+                <Btn tone="danger" label={t('Báo cáo', 'Report')} disabled={busy || !why.trim()} onPress={async () => (await go(() => call('reportReply', { story: id, reply: r.id, why }))) && setStep('reported')} />
+                <Btn tone="plain" label={t('Quay lại', 'Back')} onPress={() => setStep('menu')} />
+              </>
+            )
+          return (
+            <>
+              <T kind="title">{t('Cảm ơn bạn đã báo', 'Thanks for telling us')}</T>
+              <T>{t('Đội Scooch sẽ xem lại. Người viết sẽ không biết ai báo.', 'The Scooch team will review it. The writer won’t know it was you.')}</T>
+              <Btn label={t('Xong', 'Done')} onPress={shut} />
+            </>
+          )
+        })()}
       </Sheet>
     </KeyboardAvoidingView>
   )

@@ -12,7 +12,7 @@ import { ReactButtons, ReactionChips } from './Reactions'
 import { useDo, useStore } from './store'
 import { c, sheet } from './theme'
 import { Pic, T } from './ui'
-import { ago, when } from './when'
+import { ago } from './when'
 import { dishName } from './words'
 
 /** Someone's @username. Older servers may not send one, so fall back to the name. */
@@ -112,12 +112,6 @@ export function Post({ story: x, url, onMenu, onPerson, open = true, line }: { s
             <PaperPlaneTiltIcon size={21} color={c.ink} />
           </Pressable>
         </View>
-        {x.next && (
-          <Pressable onPress={() => router.push(`/table/${x.next!.id}`)} accessibilityRole="button" style={s.next}>
-            <T kind="small" color={c.soft}>{t('Bàn tiếp theo của chủ bàn này', 'This host’s next table')}</T>
-            <T kind="bold" numberOfLines={1}>{`${x.next.title} · ${when(x.next.at, lang)} →`}</T>
-          </Pressable>
-        )}
       </View>
     </View>
   )
@@ -133,5 +127,4 @@ const s = sheet(() => ({
   photo: { width: '100%', borderRadius: 12, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: c.line },
   acts: { flexDirection: 'row', alignItems: 'center', zIndex: 5, gap: 2, marginLeft: -8, marginTop: 2 },
   act: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 38, paddingHorizontal: 8, borderRadius: 19 },
-  next: { padding: 12, borderRadius: 14, borderWidth: 1, borderColor: c.line, gap: 2, marginTop: 4 },
 }))

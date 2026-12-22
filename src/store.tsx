@@ -287,7 +287,7 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
  * is looking at waits until it's back in view. Losing the connection keeps
  * what's already on screen; `problem` is only set when there's nothing to show.
  */
-export function useData<K extends 'tables' | 'table' | 'reports' | 'stories' | 'thread' | 'search' | 'friendChats' | 'friendChat'>(action: K, args: Args<K>) {
+export function useData<K extends 'tables' | 'table' | 'reports' | 'stories' | 'thread' | 'search' | 'friendChats' | 'friendChat' | 'gotStickers'>(action: K, args: Args<K>) {
   const { call } = useStore()
   const awake = useContext(Awake)
   const key = JSON.stringify(args)
