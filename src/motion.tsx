@@ -1,5 +1,6 @@
 import { Children, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { useNavigation } from 'expo-router'
 import { Platform, Pressable, Animated as RNAnimated, Easing as RNEasing, StyleSheet, View } from 'react-native'
 import type { PressableProps, StyleProp, ViewStyle } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring, withTiming, withDelay } from 'react-native-reanimated'
@@ -11,6 +12,24 @@ import { useFrame } from './frame'
  * Content rises into place, one piece after another, so a screen feels assembled rather than switched on.
  * Turned off when the phone asks for less motion.
  */
+/**
+ * False while this screen is still sliding in, then true. Heavy things (a map)
+ * wait for it, so the slide itself stays smooth. A timer covers screens that
+ * never get a transition (the web, a cold start).
+ */
+export function useSettled(wait = 450) {
+  const navigation = useNavigation()
+  const [settled, setSettled] = useState(false)
+  useEffect(() => {
+    if (settled) return
+    const done = () => setSettled(true)
+    const off = navigation.addListener('transitionEnd' as never, done)
+    const timer = setTimeout(done, wait)
+    return () => (off(), clearTimeout(timer))
+  }, [navigation, settled, wait])
+  return settled
+}
+
 export function Rise({ i = 0, children, style }: { i?: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
   return <Appear delay={Math.min(i, 8) * 55} style={style}>{children}</Appear>
 }

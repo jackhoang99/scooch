@@ -119,6 +119,10 @@ test('stickers and no-shows after the meal', () => {
   assert.deepEqual(chi('gotStickers').map((g) => [g.meal, g.sticker]), [[id, 'joy']])
   assert.equal('by' in chi('gotStickers')[0], false)
   assert.deepEqual(binh('gotStickers'), [])
+  // A note about Chi reaches her inbox without who wrote it or where.
+  an('feedback', { id, person: 'chi', notes: ['friendly'], text: 'Vui lắm' })
+  assert.deepEqual(chi('gotFeedback').map((n) => [n.notes, n.text]), [[['friendly'], 'Vui lắm']])
+  assert.equal(Object.keys(chi('gotFeedback')[0]).sort().join(), 'at,notes,text')
   chi('thank', { id, person: 'binh', sticker: 'absent' })
   assert.deepEqual([binh('me').absent, binh('me').meals, binh('me').standing], [1, 0, 'warned'])
   nope(() => an('leave', { id }), 'past')

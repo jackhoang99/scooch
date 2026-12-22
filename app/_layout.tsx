@@ -1,4 +1,5 @@
 import { DelaGothicOne_400Regular } from '@expo-google-fonts/dela-gothic-one'
+import '../src/nav'
 import { Lexend_400Regular, Lexend_600SemiBold } from '@expo-google-fonts/lexend'
 import { useFonts } from 'expo-font'
 import { Stack, router } from 'expo-router'
@@ -84,7 +85,8 @@ function Screens() {
       <Stack.Screen name="terms" options={{ presentation: 'modal' }} />
       <Stack.Protected guard={!!me}>
         <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="table/[id]" />
+        {/* Swiped right, a table turns in from the edge the card just left, like the next page of a book. Opened any other way, it rises softly into place. */}
+        <Stack.Screen name="table/[id]" options={({ route }) => ((route.params as { from?: string } | undefined)?.from === 'swipe' ? { animation: 'slide_from_right' } : { animation: 'fade_from_bottom', animationDuration: 280 })} />
         <Stack.Screen name="chat/[id]" />
         <Stack.Screen name="play/[id]" />
         <Stack.Screen name="friend/[id]" />

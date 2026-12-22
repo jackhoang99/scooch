@@ -1064,6 +1064,17 @@ export const actions = {
     }
     return out.sort((a, b) => b.at - a.at)
   },
+  /** Notes people left about you after meals, newest first: never who, never which meal. Here a note counts from when the meal ended. */
+  gotFeedback(c: Ctx) {
+    me(c)
+    const out: { notes: string[]; text: string; at: number }[] = []
+    for (const t of Object.values(c.db.tables))
+      for (const [from, about] of Object.entries(t.feedback ?? {})) {
+        const f = about[c.id]
+        if (f && from !== c.id && !apart(c.db, c.id, from)) out.push({ notes: f.notes, text: f.text, at: overAt(t) })
+      }
+    return out.sort((a, b) => b.at - a.at).slice(0, 30)
+  },
   /** Your food friends, each with the last thing said. */
   friendChats(c: Ctx) {
     me(c)
@@ -1575,7 +1586,7 @@ export type Result<K extends Action> = ReturnType<Actions[K]>
 export type Me = Result<'me'>
 
 /** Actions that only read, so nothing needs saving or announcing afterwards. */
-export const reads: readonly Action[] = ['me', 'tables', 'table', 'reports', 'stories', 'thread', 'nameFree', 'search', 'friendChats', 'friendChat', 'gotStickers']
+export const reads: readonly Action[] = ['me', 'tables', 'table', 'reports', 'stories', 'thread', 'nameFree', 'search', 'friendChats', 'friendChat', 'gotStickers', 'gotFeedback']
 
 export const run = <K extends Action>(db: Db, id: string, now: number, action: K, args: Args<K>): Result<K> => {
   if (!Object.hasOwn(actions, action)) throw new Nope('bad-input')

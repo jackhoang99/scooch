@@ -1,5 +1,6 @@
-import { router, useLocalSearchParams } from 'expo-router'
-import { useEffect, useRef, useState } from 'react'
+import type { Person } from '../../shared/core'
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import type { ScrollView } from 'react-native'
 import type { ComponentRef } from 'react'
@@ -11,7 +12,7 @@ import { Passport } from '../../src/Passport'
 import { PersonCard, showUp } from '../../src/PersonCard'
 import { Strength, improve } from '../../src/Strength'
 import { useData, useDo, useStore } from '../../src/store'
-import { useReadMarks } from '../../src/unread'
+import { friendKey, readAt, useReadMarks } from '../../src/unread'
 import { Head, useScrolled } from '../../src/Head'
 import { useTop } from '../../src/top'
 import { useCount } from '../../src/motion'
@@ -19,7 +20,7 @@ import { c, sheet } from '../../src/theme'
 import { noticesFor } from '../../src/notices'
 import { Btn, Group, Label, Pic, Round, Row, Sheet, T } from '../../src/ui'
 import { day, gen } from '../../src/when'
-import { friendWords, milestone, noteName, plural, softNotes } from '../../src/words'
+import { milestone } from '../../src/words'
 
 export default function You() {
   const { me, call, t, lang } = useStore()
@@ -28,6 +29,16 @@ export default function You() {
   const { y, onScroll } = useScrolled()
   const list = useTop<ComponentRef<typeof ScrollView>>('you')
   const [preview, setPreview] = useState(false)
+  const [friend, setFriend] = useState<Person | null>(null)
+  // The friend whose chat you opened from their profile: back from the chat shows that profile again.
+  const chatFrom = useRef<Person | null>(null)
+  useFocusEffect(
+    useCallback(() => {
+      if (!chatFrom.current) return
+      setFriend(chatFrom.current)
+      chatFrom.current = null
+    }, []),
+  )
   // A food-friend request's notification lands here with ?friends=1, and the page scrolls to the Food friends list.
   const { friends: jump } = useLocalSearchParams<{ friends?: string }>()
   const friendsAt = useRef<number | null>(null)
@@ -44,17 +55,14 @@ export default function You() {
   const { unreadFriend, unread } = useReadMarks()
   const { data: tables } = useData('tables', { city: me.city })
   const { data: got } = useData('gotStickers', undefined)
+  const { data: notes } = useData('gotFeedback', undefined)
   const chat = (id: string) => chats?.find((x) => x.person.id === id)
-  const said = (id: string) => {
-    const last = chat(id)?.last
-    return last?.invite ? t('Lời mời vào bàn', 'Table invite') : last && t(...friendWords(last))
-  }
   const isNew = (id: string) => {
     const x = chat(id)
     return !!x && unreadFriend(x)
   }
   // The messages button's badge: unread chats, plus anything in Scooch's notices waiting on you.
-  const inboxCount = (chats ?? []).filter(unreadFriend).length + (tables?.mine ?? []).filter((x) => unread(x, me.id)).length + (tables ? noticesFor(tables.mine, me, t, got ?? []).filter((n) => n.todo).length : 0)
+  const inboxCount = (chats ?? []).filter(unreadFriend).length + (tables?.mine ?? []).filter((x) => unread(x, me.id)).length + (tables ? noticesFor(tables.mine, me, t, got ?? [], notes ?? []).filter((n) => n.todo).length : 0)
   const face = (p: { mascot: keyof typeof mascotArt; color: keyof typeof c.stool }) => (
     <View style={[s.mini, { backgroundColor: c.stool[p.color] }]}><Pic art={mascotArt[p.mascot]} size={30} /></View>
   )
@@ -97,23 +105,6 @@ export default function You() {
 
       <View style={s.card}><Strength person={me} onPress={() => router.push(improve(me))} /></View>
 
-      {me.feedback && (Object.keys(me.feedback.notes).length > 0 || me.feedback.lines.length > 0) && (
-        <View style={{ gap: 8 }}>
-          <Label>{t('Mọi người nói gì về bạn', 'What people said')}</Label>
-          <View style={[s.card, { gap: 10 }]}>
-            <T kind="small" color={c.soft}>{t('Chỉ bạn thấy, không ai biết ai viết.', 'Only you see this, and never who said it.')}</T>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-              {Object.entries(me.feedback.notes).sort((a, b) => Number(softNotes.has(a[0])) - Number(softNotes.has(b[0])) || b[1] - a[1]).map(([n, k]) => (
-                <View key={n} style={[s.note, softNotes.has(n) && s.noteSoft]}>
-                  <T kind="bold" style={{ fontSize: 13.5, lineHeight: 18 }}>{t(...noteName[n as keyof typeof noteName])} · {k}</T>
-                </View>
-              ))}
-            </View>
-            {me.feedback.lines.map((l, i) => <T key={i} style={{ fontStyle: 'italic' }}>“{l}”</T>)}
-          </View>
-        </View>
-      )}
-
       <Passport passport={me.passport} onPress={() => router.push('/journey')} />
 
       <View style={{ gap: 8 }} onLayout={(e) => ((friendsAt.current = e.nativeEvent.layout.y), toFriends())}>
@@ -130,7 +121,10 @@ export default function You() {
               <Btn label={t('Đồng ý', 'Accept')} disabled={busy} style={s.askBtn} onPress={() => go(() => call('befriend', { person: f.id, yes: true }))} />
             </View>
           ))}
-          {me.friends.map((f) => <Row key={f.id} icon={face(f)} tint={c.stool[f.color]} label={f.name} value={said(f.id) ?? plural(f.meals, t('bữa', 'meal'), t('bữa', 'meals'))} onPress={() => router.push(`/friend/${f.id}`)} right={isNew(f.id) ? <View style={s.fresh} /> : undefined} />)}
+          {me.friends.map((f) => {
+            const row = { icon: face(f), tint: c.stool[f.color], label: f.name, onPress: () => setFriend(f) }
+            return isNew(f.id) ? <UnreadRow key={f.id} row={row} person={f.id} /> : <Row key={f.id} {...row} />
+          })}
         </Group>
         {!me.friends.length && !me.friendAsks?.length && (
           <Hint title={t('Bạn ăn', 'Food friends')} icon={<HeartIcon size={20} color={c.ink} weight="bold" />}>
@@ -138,6 +132,25 @@ export default function You() {
           </Hint>
         )}
       </View>
+
+      {/* A food friend: their profile first, with the chat one tap away. */}
+      <Sheet open={!!friend} onClose={() => setFriend(null)}>
+        {friend && (
+          <Btn
+            // Red only when they've written something you haven't read.
+            icon={<ChatCircleDotsIcon size={20} color={isNew(friend.id) ? '#FFFFFF' : c.paper} weight="fill" />}
+            color={isNew(friend.id) ? '#FFFFFF' : undefined}
+            style={isNew(friend.id) ? { backgroundColor: '#E8412F' } : undefined}
+            label={isNew(friend.id) ? t(`Nhắn ${friend.name} · có tin mới`, `Message ${friend.name} · new`) : t(`Nhắn ${friend.name}`, `Message ${friend.name}`)}
+            onPress={() => {
+              chatFrom.current = friend
+              setFriend(null)
+              router.push(`/friend/${friend.id}`)
+            }}
+          />
+        )}
+        {friend && <PersonCard person={friend} />}
+      </Sheet>
 
       <Sheet open={preview} onClose={() => setPreview(false)}>
         <T kind="small" color={c.soft} style={{ textAlign: 'center' }}>{t('Chủ bàn thấy hồ sơ của bạn như thế này', 'This is how hosts see you')}</T>
@@ -178,8 +191,6 @@ const s = sheet(() => ({
   stat: { flex: 1, alignItems: 'center', paddingHorizontal: 2 },
   card: { backgroundColor: c.white, borderRadius: 24, padding: 16 },
   warn: { backgroundColor: c.dangerFill, borderRadius: 20, padding: 16, gap: 6 },
-  note: { backgroundColor: '#E3F4EA', borderRadius: 11, paddingHorizontal: 10, paddingVertical: 4 },
-  noteSoft: { backgroundColor: c.well },
   ask: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10 },
   askBtn: { minHeight: 42, paddingHorizontal: 14, borderRadius: 14 },
   /** On the gear while the email still needs confirming. */
@@ -189,3 +200,12 @@ const s = sheet(() => ({
   mini: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   hintIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: c.well, alignItems: 'center', justifyContent: 'center' },
 }))
+
+/** A friend with messages you haven't read: says how many, never what. Their chat loads only for this. */
+function UnreadRow({ row, person }: { row: { icon: React.ReactNode; tint: string; label: string; onPress: () => void }; person: string }) {
+  const { t } = useStore()
+  const { data } = useData('friendChat', { person })
+  const since = readAt(friendKey(person))
+  const n = data ? Math.max(1, data.messages.filter((m) => m.from === person && m.at > since).length) : 1
+  return <Row {...row} value={t(`${n} tin chưa đọc`, n === 1 ? '1 unread message' : `${n} unread messages`)} right={<View style={s.fresh} />} />
+}

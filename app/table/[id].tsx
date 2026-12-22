@@ -21,16 +21,16 @@ import { useRating } from '../../src/google'
 import { distanceTo, howFar, tableSpot, useHere } from '../../src/here'
 import { Head, useScrolled } from '../../src/Head'
 import { Map } from '../../src/Map'
-import { Confetti, Loading, Pop, Rise } from '../../src/motion'
+import { Confetti, Loading, Pop, Rise, useSettled } from '../../src/motion'
 import type { Pin } from '../../src/Map'
 import { openLink } from '../../src/open'
 import { PayBack } from '../../src/PayBack'
 import { stars } from '../../src/PlacePicker'
 import { PersonCard, PersonGlance, reliable } from '../../src/PersonCard'
-import { troubleWords, useData, useDo, useStore } from '../../src/store'
+import { peekTable, troubleWords, useData, useDo, useStore } from '../../src/store'
 import { Save } from '../../src/Save'
 import { TableMates } from '../../src/TableMates'
-import { TableArt } from '../../src/TableArt'
+import { Settled, TableArt } from '../../src/TableArt'
 import { c, sheet } from '../../src/theme'
 import { Btn, Chip, Chips, Field, Group, Pic, Round, Row, Sheet, T } from '../../src/ui'
 import { clockTime, gen, long, money, timeLeft, when } from '../../src/when'
@@ -42,10 +42,13 @@ export default function TableScreen() {
   const { id, ask } = useLocalSearchParams<{ id: string; ask?: string }>()
   const { t, lang, me, call, say } = useStore()
   const { go, busy } = useDo()
+  const settled = useSettled()
   const [cheered, setCheered] = useState(0)
   const { top, bottom } = useSafeAreaInsets()
   const { width, height } = useFrame()
-  const { data: x, problem } = useData('table', { id })
+  // Opens with the table as the list already has it, so it rises in whole; the full copy (album, places) fills in when it lands.
+  const { data: loaded, problem } = useData('table', { id })
+  const x = loaded ?? peekTable(id)
   // Tapped the host's question on a card: the table opens first, then the question pops up over it.
   const popped = useRef(false)
   const canAsk = !!x && x.mine === 'none' && !x.invited && allowed(x, me?.gender) && Date.now() < x.at - ASK_CUTOFF
@@ -170,7 +173,9 @@ export default function TableScreen() {
         <T kind="big" style={{ fontSize: 30, lineHeight: 43 }} accessibilityRole="header">{x.title}</T>
         <ForTag table={x} style={{ alignSelf: 'flex-start', marginTop: -8 }} />
         <View style={{ alignItems: 'center' }}>
-          <TableArt size={Math.min(width - 40, height * 0.42)} dish={x.dish} vibe={x.vibe} people={x.people} seats={x.seats} asking={x.mine === 'waiting' ? me : null} onEmpty={x.mine === 'none' && !x.invited && !started ? tryAsk : undefined} onPerson={(p) => setPerson(x.people.find((y) => y.id === p)!)} here={canCheckIn ? arrived : undefined} />
+          <Settled.Provider value>
+            <TableArt size={Math.min(width - 40, height * 0.42)} dish={x.dish} vibe={x.vibe} people={x.people} seats={x.seats} asking={x.mine === 'waiting' ? me : null} onEmpty={x.mine === 'none' && !x.invited && !started ? tryAsk : undefined} onPerson={(p) => setPerson(x.people.find((y) => y.id === p)!)} here={canCheckIn ? arrived : undefined} />
+          </Settled.Provider>
         </View>
 
         {/* For the host, people asking come first: it's the one thing waiting on you. */}
@@ -383,7 +388,8 @@ export default function TableScreen() {
           {rating?.rating != null && (
             <Fact icon={<StarIcon size={24} color={c.ink} weight="fill" />} head={stars(rating.rating, rating.count, rating.price, lang)} text={t('Đánh giá trên Google Maps', 'Rating on Google Maps')} />
           )}
-          {spot && !x.over && (
+          {spot && !x.over && !settled && <View style={{ height: inside ? 220 : 160 }} />}
+          {spot && !x.over && settled && (
             <Map
               height={inside ? 220 : 160}
               center={spot}

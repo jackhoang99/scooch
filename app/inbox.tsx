@@ -26,11 +26,19 @@ export default function Inbox() {
   const { data } = useData('tables', { city: me?.city ?? 'Sài Gòn' })
   const { data: dms } = useData('friendChats', undefined)
   const { data: got } = useData('gotStickers', undefined)
+  const { data: notes } = useData('gotFeedback', undefined)
   const { pulling, pull } = usePull()
   useReadMarks()
   // Looking at the Scooch tab counts as seeing the stickers in it, once you leave it.
   const newest = got?.[0]?.at ?? 0
-  useEffect(() => (tab === 'scooch' && newest ? () => markRead('stickers', newest) : undefined), [tab, newest])
+  const newestNote = notes?.[0]?.at ?? 0
+  useEffect(() => {
+    if (tab !== 'scooch') return
+    return () => {
+      if (newest) markRead('stickers', newest)
+      if (newestNote) markRead('notes', newestNote)
+    }
+  }, [tab, newest, newestNote])
   if (!me) return null
   const back = () => (router.canGoBack() ? router.back() : router.replace('/you'))
 
@@ -53,7 +61,7 @@ export default function Inbox() {
       tag: x.over ? t('Đã ăn', 'Eaten') : t(`${x.people.length} người`, x.people.length === 1 ? '1 person' : `${x.people.length} people`),
     }))),
   ].sort((a, b) => Number(b.fresh) - Number(a.fresh) || b.at - a.at)
-  const notices = data ? noticesFor(data.mine, me, t, got ?? []) : []
+  const notices = data ? noticesFor(data.mine, me, t, got ?? [], notes ?? []) : []
   const freshChats = [...(dms ?? []).filter(unreadFriend), ...(data?.mine ?? []).filter((x) => unread(x, me.id))].length
   const todo = notices.filter((n) => n.todo).length
 
@@ -110,7 +118,7 @@ export default function Inbox() {
                   )}
                   <View style={{ flex: 1, gap: 1 }}>
                     <T kind="bold" numberOfLines={2}>{n.title}</T>
-                    <T kind="small" color={c.soft} numberOfLines={1}>{n.body}</T>
+                    <T kind="small" color={c.soft} numberOfLines={n.long ? 4 : 1}>{n.body}</T>
                   </View>
                   {n.todo && <View style={s.dot} />}
                 </Pressable>
