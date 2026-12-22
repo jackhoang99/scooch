@@ -3,10 +3,11 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import type { ChatSticker, FriendMessage, Person } from '../../shared/core'
+import type { ChatSticker, FriendMessage, Person, Reaction } from '../../shared/core'
+import { Gestures, MessageMenu, PinnedBar, QuoteBox, ReactionList, ReactionPill, ReplyBar, SeenBy, quoteWords } from '../../src/ChatKit'
 import { dishArt, extra, mascotArt } from '../../src/art'
 import { buzz } from '../../src/AskSheet'
-import { ArrowLeftIcon, CopyIcon, FlagIcon, NavigationArrowIcon, PaperPlaneRightIcon, PlusIcon, StickerIcon } from '../../src/icons'
+import { ArrowBendUpLeftIcon, ArrowLeftIcon, CopyIcon, FlagIcon, NavigationArrowIcon, PaperPlaneRightIcon, PlusIcon, PushPinIcon, PushPinSlashIcon, StickerIcon } from '../../src/icons'
 import { findMe } from '../../src/here'
 import { Map } from '../../src/Map'
 import { openLink } from '../../src/open'
@@ -23,7 +24,7 @@ import { friendKey, markRead } from '../../src/unread'
 import { clockTime, day, when } from '../../src/when'
 
 /** What the sheet shows: their profile, one message, or the report question. */
-type Held = { kind: 'person' } | { kind: 'message'; m: FriendMessage } | { kind: 'report'; m?: FriendMessage }
+type Held = { kind: 'person' } | { kind: 'reacted'; m: FriendMessage } | { kind: 'report'; m?: FriendMessage }
 
 /** A chat with one food friend. A host's invite arrives here, with the answer right on it. */
 export default function FriendChat() {
@@ -34,12 +35,23 @@ export default function FriendChat() {
   const { data, problem } = useData('friendChat', { person: id })
   const [text, setText] = useState('')
   const [held, setHeld] = useState<Held | null>(null)
+  // The message being held, the one being answered, and which pin the bar shows.
+  const [menu, setMenu] = useState<FriendMessage | null>(null)
+  const [reply, setReply] = useState<FriendMessage | null>(null)
+  const [pinAt, setPinAt] = useState(0)
+  const [flash, setFlash] = useState<string | null>(null)
+  const list = useRef<FlatList<FriendMessage>>(null)
   // The "+" menu, then the stickers.
   const [more, setMore] = useState<'menu' | 'stickers' | null>(null)
   const typing = useKeyboardOpen()
   const opened = useRef(Date.now()).current
   const heard = useRef(opened)
   const last = data?.messages.at(-1)
+  // Reading the newest message tells them: they see "Seen".
+  const lastId = last?.id
+  useEffect(() => {
+    if (lastId) void call('readFriend', { person: id }).catch(() => {})
+  }, [id, lastId, call])
   useEffect(() => {
     if (!last) return
     markRead(friendKey(id), last.at)
@@ -57,19 +69,37 @@ export default function FriendChat() {
       </View>
     )
   if (!data) return <Loading top={top} tint={c.paper} />
-  const { person, messages } = data
+  const { person, messages, seen } = data
+  const nameOf = (from: string) => (from === me?.id ? t('Bạn', 'You') : person.name)
+  const react = (m: FriendMessage, r: Reaction | null) => void go(() => call('reactFriend', { person: id, message: m.id, reaction: r }))
+  const pinIt = (m: FriendMessage, on: boolean) => void go(() => call('pinFriend', { person: id, message: m.id, pin: on }))
+  const pins = messages.filter((m) => m.pinned).sort((a, b) => b.pinned! - a.pinned!)
+  // Go to a message further up, and make it glow for a moment so the eye finds it.
+  const jump = (to: string) => {
+    const i = [...messages].reverse().findIndex((m) => m.id === to)
+    if (i < 0) return
+    list.current?.scrollToIndex({ index: i, viewPosition: 0.5, animated: true })
+    setFlash(to)
+    setTimeout(() => setFlash((f) => (f === to ? null : f)), 1400)
+  }
+  // Your newest message, for "Seen" under it.
+  const lastMine = messages.findLast((m) => m.from === me?.id)
 
   const send = async () => {
     const now = text
     if (!now.trim()) return
+    const answering = reply
     setText('')
+    setReply(null)
     play('send')
-    if (!(await go(() => call('tell', { person: id, text: now })))) setText((later) => later || now)
+    if (!(await go(() => call('tell', { person: id, text: now, reply: answering?.id ?? null })))) (setText((later) => later || now), setReply(answering))
   }
   const stick = (sticker: ChatSticker) => {
     setMore(null)
     play('send')
-    void go(() => call('tell', { person: id, text: sticker, kind: 'sticker' }))
+    const answering = reply
+    setReply(null)
+    void go(() => call('tell', { person: id, text: sticker, kind: 'sticker', reply: answering?.id ?? null }))
   }
   // Once, where you are right now. It doesn't follow you.
   const sendSpot = () => {
@@ -104,7 +134,10 @@ export default function FriendChat() {
           </View>
         </Pressable>
       </View>
+      <PinnedBar pins={pins.map((m) => ({ id: m.id, text: t(...friendWords(m)), name: nameOf(m.from) }))} at={pinAt} onPress={() => (jump(pins[pinAt % pins.length].id), setPinAt((n) => n + 1))} />
       <FlatList
+        ref={list}
+        onScrollToIndexFailed={(e) => list.current?.scrollToOffset({ offset: e.averageItemLength * e.index, animated: true })}
         inverted={messages.length > 0}
         data={[...messages].reverse()}
         keyExtractor={(m) => m.id}
@@ -120,21 +153,32 @@ export default function FriendChat() {
             <View style={{ gap: 8 }}>
               {newDay && <View style={s.day}><T kind="small" color={c.soft}>{day(m.at, lang)}</T></View>}
               <Appear skip={m.at <= opened}>
-                {m.invite ? (
-                  <Invite message={m} mine={mine} friend={person} busy={busy} onAnswer={(yes) => void answer(m.invite!.table!, yes)} />
-                ) : m.kind === 'sticker' && artOf(m.text) ? (
-                  <Pressable onLongPress={() => (buzz(), setHeld({ kind: 'message', m }))} accessibilityLabel={mine ? t('Bạn gửi một sticker', 'You sent a sticker') : t(`${person.name} gửi một sticker`, `${person.name} sent a sticker`)} style={{ alignSelf: mine ? 'flex-end' : 'flex-start', alignItems: mine ? 'flex-end' : 'flex-start' }}>
-                    <Pic art={artOf(m.text)!} size={104} />
-                    <T kind="small" color={c.soft} style={{ fontSize: 11.5, lineHeight: 15 }}>{clockTime(m.at)}</T>
-                  </Pressable>
-                ) : m.spot ? (
-                  <Place message={m} mine={mine} friend={person} onHold={() => (buzz(), setHeld({ kind: 'message', m }))} />
-                ) : (
-                  <Pressable onLongPress={() => (buzz(), setHeld({ kind: 'message', m }))} accessibilityHint={t('Nhấn giữ để chép hoặc báo cáo', 'Touch and hold to copy or report')} style={({ pressed }) => [s.bubble, mine && s.mine, pressed && { opacity: 0.8 }]}>
-                    <T color={mine ? c.white : c.ink}>{m.text}</T>
-                    <T kind="small" color={mine ? `${c.white}AA` : c.soft} style={{ fontSize: 11.5, lineHeight: 15, alignSelf: 'flex-end' }}>{clockTime(m.at)}</T>
-                  </Pressable>
-                )}
+                <Gestures onReply={() => setReply(m)} onHold={() => setMenu(m)} onLove={() => react(m, m.reactions[me?.id ?? ''] === 'love' ? null : 'love')}>
+                  <View style={[{ alignItems: mine ? 'flex-end' : 'flex-start' }, flash === m.id && s.flash]}>
+                    {m.reply && (
+                      <View style={{ maxWidth: '80%', opacity: 0.9 }}>
+                        <QuoteBox quote={m.reply} name={nameOf(m.reply.from)} mine={false} onPress={() => jump(m.reply!.id)} />
+                      </View>
+                    )}
+                    {m.invite ? (
+                      <Invite message={m} mine={mine} friend={person} busy={busy} onAnswer={(yes) => void answer(m.invite!.table!, yes)} />
+                    ) : m.kind === 'sticker' && artOf(m.text) ? (
+                      <View accessibilityLabel={mine ? t('Bạn gửi một sticker', 'You sent a sticker') : t(`${person.name} gửi một sticker`, `${person.name} sent a sticker`)} style={{ alignItems: mine ? 'flex-end' : 'flex-start' }}>
+                        <Pic art={artOf(m.text)!} size={104} />
+                        <T kind="small" color={c.soft} style={{ fontSize: 11.5, lineHeight: 15 }}>{clockTime(m.at)}</T>
+                      </View>
+                    ) : m.spot ? (
+                      <Place message={m} mine={mine} friend={person} />
+                    ) : (
+                      <View accessibilityHint={t('Vuốt phải để trả lời, nhấn giữ để bày tỏ cảm xúc', 'Swipe right to reply, touch and hold to react')} style={[s.bubble, mine && s.mine]}>
+                        <T color={mine ? c.white : c.ink}>{m.text}</T>
+                        <T kind="small" color={mine ? `${c.white}AA` : c.soft} style={{ fontSize: 11.5, lineHeight: 15, alignSelf: 'flex-end' }}>{clockTime(m.at)}</T>
+                      </View>
+                    )}
+                    <ReactionPill reactions={m.reactions} mine={mine} onPress={() => setHeld({ kind: 'reacted', m })} />
+                    {m.id === lastMine?.id && seen != null && seen >= m.at && <SeenBy people={[person]} at={seen} one />}
+                  </View>
+                </Gestures>
               </Appear>
             </View>
           )
@@ -147,7 +191,8 @@ export default function FriendChat() {
           </View>
         }
       />
-      <View style={[s.input, { paddingBottom: typing ? 10 : bottom + 10 }]}>
+      {reply && <ReplyBar name={nameOf(reply.from)} quote={{ id: reply.id, from: reply.from, text: reply.text, kind: reply.kind }} onCancel={() => setReply(null)} />}
+      <View style={[s.input, { paddingBottom: typing ? 10 : bottom + 10 }, reply && { borderTopWidth: 0 }]}>
         <Round label={t('Sticker và vị trí', 'Stickers and location')} onPress={() => setMore('menu')} style={{ backgroundColor: c.paper }}><PlusIcon size={22} color={c.ink} weight="bold" /></Round>
         <Input value={text} onChangeText={setText} onSubmitEditing={() => void send()} submitBehavior="submit" returnKeyType="send" maxLength={500} placeholder={t(`Nhắn ${person.name}`, `Message ${person.name}`)} placeholderTextColor="#6B7396" accessibilityLabel={t(`Nhắn ${person.name}`, `Message ${person.name}`)} style={s.field} />
         <Round label={t('Gửi', 'Send')} onPress={() => void send()} disabled={busy || !text.trim()} style={{ backgroundColor: c.ink, opacity: text.trim() ? 1 : 0.35 }}><PaperPlaneRightIcon size={21} color={c.white} weight="fill" /></Round>
@@ -177,12 +222,10 @@ export default function FriendChat() {
             <Btn tone="plain" icon={<FlagIcon size={19} color={c.ink} weight="bold" />} label={t('Báo cáo và chặn', 'Report and block')} onPress={() => setHeld({ kind: 'report' })} />
           </>
         )}
-        {held?.kind === 'message' && (
+        {held?.kind === 'reacted' && (
           <>
-            <T kind="bold">{held.m.from === me?.id ? t('Tin của bạn', 'Your message') : person.name}</T>
-            <T color={c.soft} numberOfLines={6}>{t(...friendWords(held.m))}</T>
-            {held.m.kind === 'text' && <Btn icon={<CopyIcon size={19} color={c.white} weight="bold" />} label={t('Chép tin nhắn', 'Copy message')} onPress={() => (void Clipboard.setStringAsync(held.m.text), setHeld(null))} />}
-            {held.m.from !== me?.id && <Btn tone="plain" icon={<FlagIcon size={19} color={c.ink} weight="bold" />} label={t('Báo cáo tin này', 'Report this message')} onPress={() => setHeld({ kind: 'report', m: held.m })} />}
+            <T kind="title">{t('Cảm xúc', 'Reactions')}</T>
+            <ReactionList reactions={held.m.reactions} people={(p) => (p === person.id ? person : p === me?.id ? me ?? undefined : undefined)} me={me?.id} onRemove={() => (react(held.m, null), setHeld(null))} />
           </>
         )}
         {held?.kind === 'report' && (
@@ -195,22 +238,42 @@ export default function FriendChat() {
           </>
         )}
       </Sheet>
+      <MessageMenu
+        open={!!menu}
+        mine={menu?.from === me?.id}
+        reacted={menu ? (menu.reactions[me?.id ?? ''] ?? null) : null}
+        onReact={(r) => (menu && react(menu, r), setMenu(null))}
+        onClose={() => setMenu(null)}
+        preview={menu && (menu.kind === 'sticker' && artOf(menu.text) ? <Pic art={artOf(menu.text)!} size={96} still /> : <View style={[s.bubble, menu.from === me?.id && s.mine, { maxWidth: '100%' }]}><T color={menu.from === me?.id ? c.white : c.ink} numberOfLines={8}>{t(...friendWords(menu))}</T></View>)}
+        items={
+          menu
+            ? [
+                { label: t('Trả lời', 'Reply'), icon: <ArrowBendUpLeftIcon size={20} color={c.ink} weight="bold" />, onPress: () => setReply(menu) },
+                ...(menu.kind === 'text' && !menu.invite ? [{ label: t('Sao chép', 'Copy'), icon: <CopyIcon size={20} color={c.ink} weight="bold" />, onPress: () => void Clipboard.setStringAsync(menu.text) }] : []),
+                menu.pinned
+                  ? { label: t('Bỏ ghim', 'Unpin'), icon: <PushPinSlashIcon size={20} color={c.ink} weight="bold" />, onPress: () => pinIt(menu, false) }
+                  : { label: t('Ghim', 'Pin'), icon: <PushPinIcon size={20} color={c.ink} weight="bold" />, onPress: () => pinIt(menu, true) },
+                ...(menu.from !== me?.id ? [{ label: t('Báo cáo', 'Report'), icon: <FlagIcon size={20} color={c.danger} weight="bold" />, danger: true, onPress: () => setHeld({ kind: 'report', m: menu }) }] : []),
+              ]
+            : []
+        }
+      />
     </KeyboardAvoidingView>
   )
 }
 
 /** Where someone was when they sent it, with the way there one tap off. */
-function Place({ message: m, mine, friend, onHold }: { message: FriendMessage; mine: boolean; friend: Person; onHold: () => void }) {
+function Place({ message: m, mine, friend }: { message: FriendMessage; mine: boolean; friend: Person }) {
   const { t, me } = useStore()
   const spot = m.spot!
   const who = mine ? me : friend
   return (
-    <Pressable onLongPress={onHold} style={[s.invite, { alignSelf: mine ? 'flex-end' : 'flex-start' }]}>
+    <View style={[s.invite, { alignSelf: mine ? 'flex-end' : 'flex-start' }]}>
       <T kind="bold">{mine ? t('Vị trí của bạn', 'Your location') : t(`Vị trí của ${friend.name}`, `${friend.name}’s location`)}</T>
       <Map still height={150} center={spot} label={t(`Vị trí của ${who?.name ?? '…'}`, `Where ${who?.name ?? '…'} is`)} pins={[{ id: m.id, ...spot, label: who?.name ?? '…', color: who ? c.stool[who.color] : c.ink }]} />
       <T kind="small" color={c.soft}>{t(`Lúc ${clockTime(m.at)}`, `At ${clockTime(m.at)}`)}</T>
       {!mine && <Btn tone="white" label={t('Chỉ đường', 'Directions')} onPress={() => openLink(`https://www.google.com/maps/search/?api=1&query=${spot.lat},${spot.lng}`)} style={{ minHeight: 42, borderWidth: 2, borderColor: c.line }} />}
-    </Pressable>
+    </View>
   )
 }
 
@@ -254,6 +317,7 @@ const s = sheet(() => ({
   big: { width: 100, height: 100, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
   empty: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 10, padding: 20 },
   day: { alignSelf: 'center', backgroundColor: c.white, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 4, marginVertical: 4 },
+  flash: { borderRadius: 22, backgroundColor: '#FFE7A3', padding: 4, margin: -4 },
   bubble: { alignSelf: 'flex-start', maxWidth: '80%', backgroundColor: c.white, borderRadius: 20, borderBottomLeftRadius: 6, paddingHorizontal: 15, paddingVertical: 10 },
   mine: { alignSelf: 'flex-end', backgroundColor: c.ink, borderBottomLeftRadius: 20, borderBottomRightRadius: 6 },
   invite: { width: '88%', backgroundColor: c.white, borderRadius: 24, padding: 16, gap: 10 },

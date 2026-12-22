@@ -1,4 +1,5 @@
 import * as Haptics from 'expo-haptics'
+import { openChat } from './nav'
 import { router, usePathname } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
@@ -150,7 +151,9 @@ function Banner({ alert, onDone }: { alert: Alert; onDone: () => void }) {
     return () => clearTimeout(id)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const open = () => {
-    router.push(alert.to as never)
+    // A message opens its chat over Messages, so Back goes to the rest of your messages.
+    if (alert.to.startsWith('/chat/') || alert.to.startsWith('/friend/')) openChat(alert.to)
+    else router.push(alert.to as never)
     leave()
   }
   // Flick it up to put it away.

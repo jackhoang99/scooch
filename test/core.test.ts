@@ -831,3 +831,62 @@ test('usernames are unique, made from the name until someone picks one', () => {
 
 // The email address checks live in their own file; running them with these keeps package.json (and the app's native fingerprint) unchanged.
 import './emailCheck.test.ts'
+
+test('chats: replies, reactions, pins and seen, at a table and between friends', () => {
+  clock = now
+  const { id } = an('host', plan({ seats: 4 }))
+  sit(id, an, chi, 'chi')
+  sit(id, an, dung, 'dung')
+  an('say', { id, text: 'Who likes it spicy?' })
+  const asked = an('table', { id }).chat!.at(-1)!.id
+  clock += 1000
+  chi('say', { id, text: 'Me!', reply: asked })
+  clock += 1000
+  dung('say', { id, text: 'hi', reply: 'not-a-message' })
+  const chat = an('table', { id }).chat!
+  assert.deepEqual(chat.at(-2)!.reply, { id: asked, from: 'an', text: 'Who likes it spicy?', kind: 'text' })
+  assert.equal(chat.at(-1)!.reply, null)
+  // One reaction a person: a new one replaces it, null takes it back.
+  chi('reactMessage', { id, message: asked, reaction: 'fire' })
+  dung('reactMessage', { id, message: asked, reaction: 'love' })
+  dung('reactMessage', { id, message: asked, reaction: 'lol' })
+  assert.deepEqual(an('table', { id }).chat![0].reactions, { chi: 'fire', dung: 'lol' })
+  chi('reactMessage', { id, message: asked, reaction: null })
+  assert.deepEqual(an('table', { id }).chat![0].reactions, { dung: 'lol' })
+  nope(() => chi('reactMessage', { id, message: asked, reaction: 'meh' as never }), 'bad-input')
+  nope(() => binh('reactMessage', { id, message: asked, reaction: 'fire' }), 'not-yours')
+  // Up to three pins; a fourth lets the oldest go.
+  for (const m of an('table', { id }).chat!) chi('pinMessage', { id, message: m.id, pin: true })
+  clock += 1000
+  an('say', { id, text: 'Table by the window' })
+  const window = an('table', { id }).chat!.at(-1)!.id
+  dung('pinMessage', { id, message: window, pin: true })
+  assert.deepEqual(an('table', { id }).chat!.filter((m) => m.pinned).map((m) => m.text), ['Me!', 'hi', 'Table by the window'])
+  dung('pinMessage', { id, message: window, pin: false })
+  assert.equal(an('table', { id }).chat!.at(-1)!.pinned, null)
+  // Seen: when the others last read, never yourself; nobody outside the table.
+  clock += 1000
+  chi('readChat', { id })
+  assert.deepEqual(an('table', { id }).seen, { chi: clock })
+  assert.deepEqual(chi('table', { id }).seen, {})
+  assert.equal(binh('table', { id }).seen, undefined)
+
+  // The same between food friends.
+  clock = now + 3 * HOUR + MEAL + 60_000
+  an('again', { person: 'chi', yes: true })
+  chi('again', { person: 'an', yes: true })
+  an('tell', { person: 'chi', text: 'Same again Friday?' })
+  const first = chi('friendChat', { person: 'an' }).messages[0].id
+  chi('tell', { person: 'an', text: 'Yes!', reply: first })
+  an('reactFriend', { person: 'chi', message: first, reaction: 'yum' })
+  chi('pinFriend', { person: 'an', message: first, pin: true })
+  const talk = an('friendChat', { person: 'chi' })
+  assert.equal(talk.messages[1].reply?.text, 'Same again Friday?')
+  assert.deepEqual(talk.messages[0].reactions, { an: 'yum' })
+  assert.ok(talk.messages[0].pinned)
+  assert.equal(talk.seen, null)
+  chi('readFriend', { person: 'an' })
+  assert.equal(an('friendChat', { person: 'chi' }).seen, clock)
+  assert.equal(chi('friendChat', { person: 'an' }).seen, null)
+  nope(() => binh('readFriend', { person: 'an' }), 'gone')
+})

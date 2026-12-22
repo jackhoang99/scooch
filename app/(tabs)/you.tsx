@@ -1,6 +1,7 @@
 import type { Person } from '../../shared/core'
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { router, useLocalSearchParams } from 'expo-router'
+import { openChat } from '../../src/nav'
+import { useEffect, useRef, useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import type { ScrollView } from 'react-native'
 import type { ComponentRef } from 'react'
@@ -30,15 +31,6 @@ export default function You() {
   const list = useTop<ComponentRef<typeof ScrollView>>('you')
   const [preview, setPreview] = useState(false)
   const [friend, setFriend] = useState<Person | null>(null)
-  // The friend whose chat you opened from their profile: back from the chat shows that profile again.
-  const chatFrom = useRef<Person | null>(null)
-  useFocusEffect(
-    useCallback(() => {
-      if (!chatFrom.current) return
-      setFriend(chatFrom.current)
-      chatFrom.current = null
-    }, []),
-  )
   // A food-friend request's notification lands here with ?friends=1, and the page scrolls to the Food friends list.
   const { friends: jump } = useLocalSearchParams<{ friends?: string }>()
   const friendsAt = useRef<number | null>(null)
@@ -123,12 +115,13 @@ export default function You() {
           ))}
           {me.friends.map((f) => {
             const row = { icon: face(f), tint: c.stool[f.color], label: f.name, onPress: () => setFriend(f) }
-            return isNew(f.id) ? <UnreadRow key={f.id} row={row} person={f.id} /> : <Row key={f.id} {...row} />
+            // A friend who wrote to you opens straight into your chat; otherwise, their profile.
+            return isNew(f.id) ? <UnreadRow key={f.id} row={{ ...row, onPress: () => openChat(`/friend/${f.id}`) }} person={f.id} /> : <Row key={f.id} {...row} />
           })}
         </Group>
         {!me.friends.length && !me.friendAsks?.length && (
           <Hint title={t('Bạn ăn', 'Food friends')} icon={<HeartIcon size={20} color={c.ink} weight="bold" />}>
-            {t('Sau mỗi bữa, chọn "Muốn ăn cùng lần nữa". Hai người cùng chọn nhau sẽ thành bạn ăn, nhắn tin riêng và rủ nhau vào bàn được.', 'After a meal, pick “I’d eat with them again”. When two people pick each other they become food friends: you can chat, and invite each other to tables you host.')}
+            {t('Sau bữa ăn, bấm "Kết bạn" với người ngồi cùng bàn. Khi họ đồng ý, hai bạn thành bạn ăn: nhắn tin riêng và rủ nhau vào bàn được.', 'After a meal, tap “Add friend” next to someone you ate with. Once they accept, you’re food friends: you can chat, and invite each other to tables you host.')}
           </Hint>
         )}
       </View>
@@ -143,9 +136,9 @@ export default function You() {
             style={isNew(friend.id) ? { backgroundColor: '#E8412F' } : undefined}
             label={isNew(friend.id) ? t(`Nhắn ${friend.name} · có tin mới`, `Message ${friend.name} · new`) : t(`Nhắn ${friend.name}`, `Message ${friend.name}`)}
             onPress={() => {
-              chatFrom.current = friend
+              // Over Messages, so Back from the chat lands among all your messages.
               setFriend(null)
-              router.push(`/friend/${friend.id}`)
+              openChat(`/friend/${friend.id}`)
             }}
           />
         )}

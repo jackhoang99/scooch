@@ -165,7 +165,21 @@ export type Plan = {
 /** Where someone is right now, shared with their table around the meal. */
 export type Here = { lat: number; lng: number; at: number }
 /** "late" messages say how many minutes late. "flag" marks contact details shared before meeting. */
-export type Message = { id: string; from: string; text: string; at: number; kind: 'text' | 'card' | 'late' | 'sticker' | 'spot'; flag?: 'contact' | null }
+export type Message = {
+  id: string; from: string; text: string; at: number; kind: 'text' | 'card' | 'late' | 'sticker' | 'spot'; flag?: 'contact' | null
+  /** The message this one answers, as it was quoted. Null once that message is gone. */
+  reply?: Quote | null
+  /** Each person's reaction to it, by person. */
+  reactions?: Record<string, Reaction>
+  /** Kept only: the id `reply` quotes. */
+  replyTo?: string
+  /** When someone pinned it to the top of the chat. */
+  pinned?: number | null
+}
+/** At most this many pinned messages a chat, as on Instagram; pinning another lets the oldest go. */
+export const PINS = 3
+/** A message quoted above a reply, the way Messenger shows it. */
+export type Quote = { id: string; from: string; text: string; kind: string }
 /** "plus" is a food friend brought along, from before only hosts could bring one: they take a stool too. */
 type Ask = { from: string; answer: string; at: number; state: 'waiting' | 'declined' | 'standby'; plus?: string | null }
 export type Table = Plan & {
@@ -195,6 +209,8 @@ export type Table = Plan & {
   feedback?: Record<string, Record<string, { notes: string[]; text: string }>>
   /** When the host opened it. */
   opened?: number
+  /** When each person last read the chat. */
+  reads?: Record<string, number>
 }
 /** A photo in a table's album. */
 export type Photo = { id: string; by: string; photo: string; at: number }
@@ -211,7 +227,7 @@ export type Story = {
   replies?: Reply[]
 }
 /** A message between two food friends. An invite names a table, and the answer is given on the message itself. */
-type Dm = { id: string; from: string; to: string; text: string; at: number; table?: string; kind?: 'sticker' | 'spot'; spot?: { lat: number; lng: number } }
+type Dm = { id: string; from: string; to: string; text: string; at: number; table?: string; kind?: 'sticker' | 'spot'; spot?: { lat: number; lng: number }; replyTo?: string; reactions?: Record<string, Reaction>; pinned?: number | null }
 /** What a friend sees. A sticker's text is its name; a place someone sent has no text. `invite` is the table it asks them to, and where that stands; 'over' once it can't be answered any more. */
 export type FriendMessage = {
   id: string; from: string; text: string; at: number
@@ -219,6 +235,12 @@ export type FriendMessage = {
   /** Where they were when they sent it. It doesn't follow them. */
   spot: { lat: number; lng: number } | null
   invite: { table: string | null; state: InviteState; dish: Dish | null; at: number | null; area: string | null } | null
+  /** The message this one answers. */
+  reply: Quote | null
+  /** Each person's reaction, by person. */
+  reactions: Record<string, Reaction>
+  /** When it was pinned to the top of the chat. */
+  pinned: number | null
 }
 export type InviteState = 'waiting' | 'accepted' | 'declined' | 'over'
 
@@ -230,6 +252,8 @@ export type Db = {
   removals?: { host: string; guest: string; why: RemoveReason; note: string; table: string; at: number }[]
   /** Chats between food friends. Missing from older demos. */
   dms?: Dm[]
+  /** When someone last read their chat with a friend, keyed `reader>friend`. */
+  friendReads?: Record<string, number>
   reports: { by: string; about: string; why: string; table: string; at: number }[]
   /** Cities taking tables. The real app opens one city at a time. */
   openCities?: City[]
@@ -261,6 +285,8 @@ export type TableView = Omit<Plan, 'place' | 'address' | 'placeId' | 'lat' | 'ln
   /** You're sharing where you are with this table. */
   sharing: boolean
   chat: Message[] | null
+  /** When everyone else at the table last read the chat, by person: "Seen by". Only people at the table see it. */
+  seen?: Record<string, number>
   /** Who has confirmed they're still coming. Only people at the table see it. */
   confirmed: string[]
   asks: { person: Person; answer: string; at: number; state: 'waiting' | 'standby'; plus: Person | null; expires?: number }[]
@@ -621,7 +647,8 @@ const view = (c: Ctx, t: Table, rec = records(c)): TableView => {
           .map(([person, x]) => ({ person, lat: x.lat, lng: x.lng, at: x.at }))
       : [],
     sharing: around && !!spots?.[c.id] && c.now - (spots[c.id].since ?? spots[c.id].at) < SHARE_FOR,
-    chat: inside ? chat : null,
+    chat: inside ? chat.map(({ replyTo, ...m }) => ({ ...m, reply: quote(chat.find((y) => y.id === replyTo)), reactions: m.reactions ?? {}, pinned: m.pinned ?? null })) : null,
+    seen: inside ? Object.fromEntries(Object.entries(t.reads ?? {}).filter(([p]) => p !== c.id)) : undefined,
     confirmed: inside ? (confirmed ?? []).filter((id) => seated.includes(id)) : [],
     asks:
       host === c.id && c.now < t.at
@@ -687,13 +714,33 @@ const point = (lat: unknown, lng: unknown) => {
   return { lat: Math.round(lat * 1e5) / 1e5, lng: Math.round(lng * 1e5) / 1e5 }
 }
 /** Their chat with a food friend, oldest first. */
+/** One reaction a person, as on Messenger: a new one replaces theirs, null takes it back. */
+const react = (m: { reactions?: Record<string, Reaction> }, who: string, r: unknown) => {
+  const { [who]: _, ...rest } = m.reactions ?? {}
+  m.reactions = r === null || r === undefined ? rest : { ...rest, [who]: one(r, reactions) }
+}
+/** Pin a message to the top of its chat, or take it down. Past the limit, the oldest pin goes. */
+const pin = (all: { pinned?: number | null }[], m: { pinned?: number | null }, on: unknown, now: number) => {
+  if (on !== true) return void (m.pinned = null)
+  if (m.pinned) return
+  m.pinned = now
+  const up = all.filter((y) => y.pinned).sort((a, b) => a.pinned! - b.pinned!)
+  for (const y of up.slice(0, Math.max(0, up.length - PINS))) y.pinned = null
+}
 const dmsWith = (c: Ctx, who: string) => (c.db.dms ?? []).filter((m) => (m.from === c.id && m.to === who) || (m.from === who && m.to === c.id))
 const friend = (c: Ctx, who: unknown) => {
   if (typeof who !== 'string' || !friendsOf(c.db, c.id).includes(who)) throw new Nope('gone')
   return who
 }
+/** A message as quoted above a reply. */
+const quote = (m?: { id: string; from: string; text: string; kind?: string }): Quote | null => (m ? { id: m.id, from: m.from, text: m.text, kind: m.kind ?? 'text' } : null)
 const dmView = (c: Ctx, m: Dm): FriendMessage => {
-  const base = { id: m.id, from: m.from, text: m.text, at: m.at, kind: m.kind ?? ('text' as const), spot: m.spot ?? null }
+  const base = {
+    id: m.id, from: m.from, text: m.text, at: m.at, kind: m.kind ?? ('text' as const), spot: m.spot ?? null,
+    reply: quote(m.replyTo ? (c.db.dms ?? []).find((y) => y.id === m.replyTo) : undefined),
+    reactions: m.reactions ?? {},
+    pinned: m.pinned ?? null,
+  }
   if (m.table === undefined) return { ...base, invite: null }
   const t = c.db.tables[m.table]
   const x = t?.invites?.find((y) => y.person === m.to)
@@ -1087,17 +1134,43 @@ export const actions = {
   friendChat(c: Ctx, a: { person: string }) {
     me(c)
     const who = friend(c, a?.person)
-    return { person: person(c, who, records(c)), messages: dmsWith(c, who).map((m) => dmView(c, m)) }
+    return { person: person(c, who, records(c)), messages: dmsWith(c, who).map((m) => dmView(c, m)), seen: c.db.friendReads?.[`${who}>${c.id}`] ?? null }
+  },
+  /** You've read your chat with a friend up to now: they see "Seen". */
+  readFriend(c: Ctx, a: { person: string }) {
+    me(c)
+    const who = friend(c, a?.person)
+    c.db.friendReads = { ...c.db.friendReads, [`${c.id}>${who}`]: c.now }
+  },
+  /** React to a message in a friend chat, or take your reaction back with null. */
+  reactFriend(c: Ctx, a: { person: string; message: string; reaction: Reaction | null }) {
+    me(c)
+    const who = friend(c, a?.person)
+    const m = dmsWith(c, who).find((y) => y.id === a.message)
+    if (!m) throw new Nope('gone')
+    react(m, c.id, a.reaction)
+  },
+  /** Pin a message to the top of a friend chat, or unpin it. */
+  pinFriend(c: Ctx, a: { person: string; message: string; pin: boolean }) {
+    me(c)
+    const who = friend(c, a?.person)
+    const all = dmsWith(c, who)
+    const m = all.find((y) => y.id === a.message)
+    if (!m) throw new Nope('gone')
+    pin(all, m, a.pin, c.now)
   },
   /** Say something to a food friend. They've met, so swapping a Zalo is fine here. */
   /** Words, a sticker by name, or where you are right now. */
-  tell(c: Ctx, a: { person: string; text?: string; kind?: 'text' | 'sticker' | 'spot'; lat?: number; lng?: number }) {
+  tell(c: Ctx, a: { person: string; text?: string; kind?: 'text' | 'sticker' | 'spot'; lat?: number; lng?: number; reply?: string | null }) {
     me(c)
     const who = friend(c, a?.person)
     if ((c.db.dms ?? []).filter((m) => m.from === c.id && c.now - m.at < 10_000).length >= 6) throw new Nope('too-fast')
     if (a.kind === 'sticker') sendDm(c, who, one(a.text, chatStickers), { kind: 'sticker' })
     else if (a.kind === 'spot') sendDm(c, who, '', { kind: 'spot', spot: point(a.lat, a.lng) })
     else sendDm(c, who, screen(text(a.text, 1, 500), false).text)
+    // An answer to an earlier message quotes it. One that's gone, or from another chat, is just a message.
+    const said = dmsWith(c, who).at(-1)
+    if (said && a.reply && dmsWith(c, who).some((y) => y.id === a.reply && y.id !== said.id)) said.replyTo = a.reply
   },
   /** Report a food friend from your chat. It blocks you both, which ends the chat. */
   reportFriend(c: Ctx, a: { person: string; why: string }) {
@@ -1320,7 +1393,7 @@ export const actions = {
     t.spots = { ...t.spots, [c.id]: { ...point(a.lat, a.lng), at: c.now, since } }
   },
 
-  say(c: Ctx, a: { id: string; text: string; kind?: 'text' | 'card' | 'sticker' | 'spot' }) {
+  say(c: Ctx, a: { id: string; text: string; kind?: 'text' | 'card' | 'sticker' | 'spot'; reply?: string | null }) {
     const t = atTable(c, a?.id)
     const last = t.chat.filter((m) => m.from === c.id && c.now - m.at < 10_000)
     if (last.length >= 6) throw new Nope('too-fast')
@@ -1328,8 +1401,28 @@ export const actions = {
     // "Here's where I am" only goes out while you're really sharing.
     if (kind === 'spot' && !t.spots?.[c.id]) throw new Nope('bad-input')
     const said = kind === 'card' ? { text: text(a.text, 1, 500), flag: null } : kind === 'sticker' ? { text: one(a.text, chatStickers), flag: null } : kind === 'spot' ? { text: 'live', flag: null } : screen(text(a.text, 1, 500), c.now < t.at)
-    t.chat.push({ id: newId(c.now), from: c.id, text: said.text, at: c.now, kind, flag: said.flag })
+    const replyTo = kind !== 'spot' && a.reply && t.chat.some((y) => y.id === a.reply) ? a.reply : undefined
+    t.chat.push({ id: newId(c.now), from: c.id, text: said.text, at: c.now, kind, flag: said.flag, ...(replyTo && { replyTo }) })
     if (t.chat.length > 300) t.chat.shift()
+  },
+  /** React to a message in a table's chat, or take your reaction back with null. */
+  reactMessage(c: Ctx, a: { id: string; message: string; reaction: Reaction | null }) {
+    const t = atTable(c, a?.id)
+    const m = t.chat.find((y) => y.id === a.message)
+    if (!m) throw new Nope('gone')
+    react(m, c.id, a.reaction)
+  },
+  /** Pin a message to the top of the table's chat, or unpin it. Anyone at the table can. */
+  pinMessage(c: Ctx, a: { id: string; message: string; pin: boolean }) {
+    const t = atTable(c, a?.id)
+    const m = t.chat.find((y) => y.id === a.message)
+    if (!m) throw new Nope('gone')
+    pin(t.chat, m, a.pin, c.now)
+  },
+  /** You've read a table's chat up to now: the others see you in "Seen by". */
+  readChat(c: Ctx, a: { id: string }) {
+    const t = atTable(c, a?.id)
+    t.reads = { ...t.reads, [c.id]: c.now }
   },
   thank(c: Ctx, a: { id: string; person: string; sticker: Sticker | 'absent' }) {
     const t = atTable(c, a?.id)
