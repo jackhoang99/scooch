@@ -485,7 +485,7 @@ export default function TableScreen() {
       <AskSheet table={asking ? x : null} onClose={() => setAsking(false)} />
       <Sheet open={inviting} onClose={() => setInviting(false)}>
         <T kind="title">{t('Rủ ai đi cùng?', 'Who’s coming along?')}</T>
-        <T color={c.soft}>{canInvite.length ? t('Bạn ấy nhận thông báo và lời mời trong khung chat của hai bạn.', 'They get a notification, and the invite in your chat together.') : me?.friends.length ? t('Bạn đã rủ hết bạn ăn của mình rồi.', 'You’ve already asked all your food friends.') : t('Bạn chưa có bạn ăn nào. Sau bữa ăn, hai người cùng chọn "Muốn ăn cùng lần nữa" là thành bạn ăn.', 'No food friends yet. After a meal, when two people both pick “I’d eat with them again”, they become food friends.')}</T>
+        <T color={c.soft}>{canInvite.length ? t('Bạn ấy nhận thông báo và lời mời trong khung chat của hai bạn.', 'They get a notification, and the invite in your chat together.') : me?.friends.length ? t('Bạn đã rủ hết bạn ăn của mình rồi.', 'You’ve already asked all your food friends.') : t('Bạn chưa có bạn ăn nào. Sau bữa ăn, bấm "Kết bạn" với người ngồi cùng bàn.', 'No food friends yet. After a meal, tap “Add friend” next to someone you ate with.')}</T>
         {canInvite.map((f) => (
           <View key={f.id} style={s.line}>
             <View style={{ flex: 1 }}><PersonMini person={f} /></View>
