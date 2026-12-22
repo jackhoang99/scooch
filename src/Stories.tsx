@@ -1,8 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { Image } from 'expo-image'
-import { router } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { Animated, Dimensions, Easing, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { reactions } from '../shared/core'
 import type { Dish, Person, Reaction, StoryView } from '../shared/core'
@@ -12,7 +11,7 @@ import { LockSimpleIcon, PlusIcon, XIcon } from './icons'
 import { useDo, useStore } from './store'
 import { c, sheet } from './theme'
 import { Pic, T } from './ui'
-import { ago, when } from './when'
+import { ago } from './when'
 import { Toast } from './Toast'
 import { reactionEmoji } from './words'
 import { useFrame } from './frame'
@@ -101,6 +100,10 @@ export function StoryViewer({ groups, start, urls, seen, onSeen, onClose, onMenu
   // Opening a person starts at their first story you haven't seen. The viewer is remounted for each opening.
   const [at, setAt] = useState<[number, number]>(() => (start !== null && groups[start] ? [start, Math.max(0, groups[start].stories.findIndex((y) => !seen.has(y.id)))] : [0, 0]))
   const progress = useRef(new Animated.Value(0)).current
+  // Which story is on, as a number the bars can follow: every bar reads its own slice of "story + progress",
+  // so the ones behind are always full and the ones ahead always empty, with nothing switching between animated and fixed.
+  const base = useRef(new Animated.Value(at[1])).current
+  const position = useRef(Animated.add(base, progress)).current
   const held = useRef(0)
   const open = start !== null
   const group = open ? groups[at[0]] : undefined
@@ -127,6 +130,7 @@ export function StoryViewer({ groups, start, urls, seen, onSeen, onClose, onMenu
     if (!x) return
     onSeen(x.id)
     progress.setValue(0)
+    base.setValue(at[1])
     run(0)
     return () => progress.stopAnimation()
   }, [x?.id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -136,8 +140,10 @@ export function StoryViewer({ groups, start, urls, seen, onSeen, onClose, onMenu
     held.current = Date.now()
     progress.stopAnimation()
   }
-  const pressOut = (side: number) => {
-    if (Date.now() - held.current < 220) return side < width / 3 ? back() : next()
+  const pressOut = (pageX: number) => {
+    // Measured from the story's own left edge: on the web it sits centred in a wider page.
+    const side = pageX - (Dimensions.get('window').width - w) / 2
+    if (Date.now() - held.current < 220) return side < w / 3 ? back() : next()
     progress.stopAnimation((v) => run(v))
   }
 
@@ -165,7 +171,7 @@ export function StoryViewer({ groups, start, urls, seen, onSeen, onClose, onMenu
                 {group.stories.map((y, i) => (
                   <View key={y.id} style={s.bar}>
                     {/* Grows from the left by scaling, which runs on the animation thread, rather than by width, which doesn't. */}
-                    <Animated.View style={[s.fill, { width: '100%', transformOrigin: 'left', transform: [{ scaleX: i < at[1] ? 1 : i > at[1] ? 0 : progress }] }]} />
+                    <Animated.View style={[s.fill, { width: '100%', transformOrigin: 'left', transform: [{ scaleX: position.interpolate({ inputRange: [i, i + 1], outputRange: [0, 1], extrapolate: 'clamp' }) }] }]} />
                   </View>
                 ))}
               </View>
@@ -199,12 +205,6 @@ export function StoryViewer({ groups, start, urls, seen, onSeen, onClose, onMenu
                   </Press>
                 ))}
               </View>
-              {x.next && (
-                <Pressable onPress={() => (onClose(), router.push(`/table/${x.next!.id}`))} accessibilityRole="button" style={s.nextTable}>
-                  <T kind="small" color={'#101A3A'}>{t('Bàn tiếp theo của chủ bàn này', 'This host’s next table')}</T>
-                  <T kind="bold" color={'#101A3A'} numberOfLines={1}>{`${x.next.title} · ${when(x.next.at, lang)} →`}</T>
-                </Pressable>
-              )}
             </View>
           </View>
         </View>
@@ -236,5 +236,4 @@ const s = sheet(() => ({
   foot: { gap: 10, paddingTop: 12, paddingHorizontal: 4 },
   reacts: { flexDirection: 'row', gap: 8, justifyContent: 'center' },
   react: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 46, paddingHorizontal: 12, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.14)' },
-  nextTable: { padding: 12, borderRadius: 16, backgroundColor: '#FFFFFF', gap: 2 },
 }))

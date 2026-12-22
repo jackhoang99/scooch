@@ -2,6 +2,7 @@ import * as Haptics from 'expo-haptics'
 import { play } from './sound'
 import { useEffect, useImperativeHandle, useRef } from 'react'
 import type { ReactNode, Ref } from 'react'
+import { Settled } from './TableArt'
 import { StyleSheet } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, { interpolate, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
@@ -35,6 +36,8 @@ const thud = (dir: number) => {
   play('swipe')
 }
 const BACK = { damping: 16, stiffness: 180 }
+// A rewound card glides into place without swinging past it.
+const RETURN = { damping: 26, stiffness: 180 }
 
 /**
  * One card at a time, swiped right or left, with the next one waiting underneath.
@@ -87,6 +90,10 @@ function Card({ top, gone, width, yes, no, fromLeft, onGone, flingRef, children 
   const y = useSharedValue(fromLeft ? 40 : 0)
   const busy = useSharedValue(false)
   const past = useSharedValue(false)
+  // The stamps are for a card you're moving yourself, so a card coming back in shows neither until it's touched.
+  const stamps = useSharedValue(fromLeft ? 0 : 1)
+  // Remembered from when this card mounted: later renders pass fromLeft false.
+  const backAgain = useRef(fromLeft).current
   const far = width * 0.28
   const latest = useRef(onGone)
   latest.current = onGone
@@ -96,8 +103,8 @@ function Card({ top, gone, width, yes, no, fromLeft, onGone, flingRef, children 
     if (!top) return
     gone.value = 0
     if (fromLeft) {
-      x.value = withSpring(0, BACK)
-      y.value = withSpring(0, BACK)
+      x.value = withSpring(0, RETURN)
+      y.value = withSpring(0, RETURN)
     }
   }, [top, fromLeft, gone, x, y])
 
@@ -116,6 +123,7 @@ function Card({ top, gone, width, yes, no, fromLeft, onGone, flingRef, children 
     'worklet'
     if (busy.value) return
     busy.value = true
+    stamps.value = 1
     scheduleOnRN(thud, dir)
     y.value = withTiming(vy * 0.12, { duration: 230 })
     x.value = withTiming(dir * width * 1.5, { duration: 230 }, (ok) => {
@@ -133,6 +141,7 @@ function Card({ top, gone, width, yes, no, fromLeft, onGone, flingRef, children 
     .failOffsetY([-14, 14])
     .onStart(() => {
       past.value = false
+      stamps.value = 1
     })
     .onUpdate((g) => {
       if (busy.value) return
@@ -167,13 +176,13 @@ function Card({ top, gone, width, yes, no, fromLeft, onGone, flingRef, children 
     // Underneath: smaller and lower, growing into place as the top card leaves.
     return { opacity: interpolate(gone.value, [0, 1], [0.96, 1], 'clamp'), transform: [{ translateX: 0 }, { translateY: interpolate(gone.value, [0, 1], [18, 0], 'clamp') }, { rotate: '0deg' }, { scale: interpolate(gone.value, [0, 1], [0.93, 1], 'clamp') }] }
   })
-  const yesOn = useAnimatedStyle(() => ({ opacity: interpolate(x.value, [16, far], [0, 1], 'clamp') }))
-  const noOn = useAnimatedStyle(() => ({ opacity: interpolate(x.value, [-far, -16], [1, 0], 'clamp') }))
+  const yesOn = useAnimatedStyle(() => ({ opacity: stamps.value * interpolate(x.value, [16, far], [0, 1], 'clamp') }))
+  const noOn = useAnimatedStyle(() => ({ opacity: stamps.value * interpolate(x.value, [-far, -16], [1, 0], 'clamp') }))
 
   return (
     <GestureDetector gesture={pan}>
       <Animated.View pointerEvents={top ? 'auto' : 'none'} style={[s.card, top && s.lifted, look]}>
-        {children}
+        <Settled.Provider value={backAgain}>{children}</Settled.Provider>
         {top && (
           <>
             <Animated.View pointerEvents="none" style={[s.stamp, s.yes, yesOn]}>

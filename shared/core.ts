@@ -184,7 +184,7 @@ export type Table = Plan & {
   /** Guests who say they've paid the host back. */
   paid?: string[]
   /** People at the table sharing where they are, by person. */
-  spots?: Record<string, Here>
+  spots?: Record<string, Here & { since?: number }>
   /** Who checked in at the table, and when. */
   arrived?: Record<string, number>
   /** When the meal was planned, if the host ended it early. `at` then moves back so the meal's length runs out when it was ended. */
@@ -384,6 +384,8 @@ export const STORY_KEEP = 7 * DAY
 export const SHARE_FROM = HOUR
 /** A host can't cancel a table with guests from this long before the meal: people are on their way. */
 export const CANCEL_CUTOFF = HOUR
+/** Live location stops by itself this long after you start sharing it. */
+export const SHARE_FOR = HOUR
 /** A shared spot older than this is stale, so it stops showing. */
 export const SPOT_FRESH = 15 * 60_000
 /** Checking in works from half an hour before the meal until it ends. */
@@ -615,10 +617,10 @@ const view = (c: Ctx, t: Table, rec = records(c)): TableView => {
     rated: !!placeId,
     spots: around
       ? Object.entries(spots ?? {})
-          .filter(([p, x]) => seated.includes(p) && c.now - x.at < SPOT_FRESH)
+          .filter(([p, x]) => seated.includes(p) && c.now - x.at < SPOT_FRESH && c.now - (x.since ?? x.at) < SHARE_FOR)
           .map(([person, x]) => ({ person, lat: x.lat, lng: x.lng, at: x.at }))
       : [],
-    sharing: around && !!spots?.[c.id],
+    sharing: around && !!spots?.[c.id] && c.now - (spots[c.id].since ?? spots[c.id].at) < SHARE_FOR,
     chat: inside ? chat : null,
     confirmed: inside ? (confirmed ?? []).filter((id) => seated.includes(id)) : [],
     asks:
@@ -1048,6 +1050,20 @@ export const actions = {
     u.again.push(a.person)
     if (!them.again?.includes(c.id)) them.friendAsks.push(c.id)
   },
+  /** Stickers you got in the last two weeks, newest first, without who gave them. Here a sticker counts from when the meal ended. */
+  gotStickers(c: Ctx) {
+    me(c)
+    const out: { meal: string; title: string; dish: Dish; sticker: Sticker; at: number }[] = []
+    for (const t of Object.values(c.db.tables)) {
+      const at = overAt(t)
+      if (c.now - at > 14 * DAY) continue
+      for (const by of Object.keys(t.thanks)) {
+        const x = t.thanks[by][c.id]
+        if (x && x !== 'absent') out.push({ meal: t.id, title: t.title, dish: t.dish, sticker: x, at })
+      }
+    }
+    return out.sort((a, b) => b.at - a.at)
+  },
   /** Your food friends, each with the last thing said. */
   friendChats(c: Ctx) {
     me(c)
@@ -1284,7 +1300,13 @@ export const actions = {
       return
     }
     if (!sharingOpen(c, t)) throw new Nope('past')
-    t.spots = { ...t.spots, [c.id]: { ...point(a.lat, a.lng), at: c.now } }
+    // Sharing lasts an hour from when it started; after that it has to be turned on again.
+    const since = t.spots?.[c.id]?.since ?? c.now
+    if (c.now - since >= SHARE_FOR) {
+      delete t.spots![c.id]
+      return
+    }
+    t.spots = { ...t.spots, [c.id]: { ...point(a.lat, a.lng), at: c.now, since } }
   },
 
   say(c: Ctx, a: { id: string; text: string; kind?: 'text' | 'card' | 'sticker' | 'spot' }) {
@@ -1498,6 +1520,15 @@ export const actions = {
     if (r.by !== c.id && s.by !== c.id) throw new Nope('not-yours')
     s.replies = (s.replies ?? []).filter((x) => x !== r)
   },
+  /** Report someone else's comment. Only Scooch reads it; the comment stays until a moderator looks. */
+  reportReply(c: Ctx, a: { story: string; reply: string; why: string }) {
+    me(c)
+    const { s } = storyFor(c, a?.story)
+    const r = (s.replies ?? []).find((x) => x.id === a?.reply)
+    if (!r) throw new Nope('gone')
+    if (r.by === c.id) throw new Nope('bad-input')
+    c.db.reports.push({ by: c.id, about: r.by, why: `Comment: “${r.text}” · ${text(a.why, 1, 500)}`, table: s.table, at: c.now })
+  },
   /** Hidden for you at once, and for everyone after three reports. */
   reportStory(c: Ctx, a: { story: string; why: string }) {
     me(c)
@@ -1544,7 +1575,7 @@ export type Result<K extends Action> = ReturnType<Actions[K]>
 export type Me = Result<'me'>
 
 /** Actions that only read, so nothing needs saving or announcing afterwards. */
-export const reads: readonly Action[] = ['me', 'tables', 'table', 'reports', 'stories', 'thread', 'nameFree', 'search', 'friendChats', 'friendChat']
+export const reads: readonly Action[] = ['me', 'tables', 'table', 'reports', 'stories', 'thread', 'nameFree', 'search', 'friendChats', 'friendChat', 'gotStickers']
 
 export const run = <K extends Action>(db: Db, id: string, now: number, action: K, args: Args<K>): Result<K> => {
   if (!Object.hasOwn(actions, action)) throw new Nope('bad-input')

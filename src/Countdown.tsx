@@ -24,7 +24,7 @@ export function Countdown({ at, dish, onCheckIn, busy }: { at: number; dish: str
   const left = at - now
   // Once a second in the last minute, otherwise a few times a minute is plenty.
   useEffect(() => {
-    const id = setTimeout(() => setNow(Date.now()), left <= 61_000 ? 1000 - (Date.now() % 1000) : 5_000)
+    const id = setTimeout(() => setNow(Date.now()), left <= 61_000 ? (((left % 1000) + 1000) % 1000 || 1000) + 30 : 5_000)
     return () => clearTimeout(id)
   }, [now, left])
 

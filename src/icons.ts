@@ -67,3 +67,4 @@ export { PaperPlaneTiltIcon } from 'phosphor-react-native/src/icons/PaperPlaneTi
 export { CheckCircleIcon } from 'phosphor-react-native/src/icons/CheckCircle'
 export { WarningCircleIcon } from 'phosphor-react-native/src/icons/WarningCircle'
 export { LockSimpleIcon } from 'phosphor-react-native/src/icons/LockSimple'
+export { TextAaIcon } from 'phosphor-react-native/src/icons/TextAa'

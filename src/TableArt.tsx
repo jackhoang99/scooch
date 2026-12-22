@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef } from 'react'
 import { Animated, Platform, Pressable, StyleSheet, View } from 'react-native'
 import { useReducedMotion } from 'react-native-reanimated'
 import Svg, { Circle, Ellipse, G, Line, Rect } from 'react-native-svg'
@@ -154,13 +154,17 @@ const at = [0, 0.157, 0.222, 0.277, 0.31, 0.338, 1]
 const height = [0, 1, 0, 0.25, 0, 0, 0]
 
 /** Stools scoot in towards the table when they appear, then each one hops in turn, round the table. */
+/** True around a table that is coming back into view (a rewound card): its stools are already in their places, so they don't fly in again. */
+export const Settled = createContext(false)
+
 function Spot({ angle, far, center, size, delay, bounce, beat = 0, children }: { angle: number; far: number; center: number; size: number; delay: number; bounce?: 'hop' | 'pulse'; beat?: number; children: React.ReactNode }) {
   const still = useReducedMotion()
-  const away = useRef(new Animated.Value(still ? 0 : 1)).current
+  const settled = useContext(Settled)
+  const away = useRef(new Animated.Value(still || settled ? 0 : 1)).current
   const { t } = useLoop(HOP, !!bounce)
   useEffect(() => {
     if (still) return
-    const a = Animated.spring(away, { toValue: 0, delay, damping: 11, stiffness: 130, mass: 1, useNativeDriver: Platform.OS !== 'web' })
+    const a = Animated.spring(away, { toValue: 0, delay, damping: 18, stiffness: 130, mass: 1, useNativeDriver: Platform.OS !== 'web' })
     a.start()
     return () => a.stop()
   }, [away, delay, still])

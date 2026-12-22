@@ -94,10 +94,11 @@ function Screens() {
         <Stack.Screen name="new" options={{ presentation: 'modal' }} />
         <Stack.Screen name="edit" options={{ presentation: 'modal' }} />
         <Stack.Screen name="settings" />
+        <Stack.Screen name="inbox" />
         <Stack.Screen name="reports" />
         <Stack.Screen name="bank" options={{ presentation: 'modal' }} />
         <Stack.Screen name="email" options={{ presentation: 'modal' }} />
-        <Stack.Screen name="post/[id]" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="post/[id]" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
         <Stack.Screen name="journey" />
         <Stack.Screen name="allow" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
       </Stack.Protected>

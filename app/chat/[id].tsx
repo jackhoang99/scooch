@@ -220,7 +220,7 @@ export default function Chat() {
               )}
               <Row icon={<Pic art={extra.dice} size={26} still />} label={t('Bốc một câu hỏi', 'Draw a question')} onPress={() => (setMore(null), draw())} />
             </Group>
-            <T kind="small" color={c.soft}>{t('Vị trí chỉ hiện cho người trong bàn khi bạn đang mở app, từ 1 tiếng trước bữa ăn tới khi ăn xong.', 'Only people at this table see your location, while you have the app open, from an hour before the meal until it ends.')}</T>
+            <T kind="small" color={c.soft}>{t('Vị trí chỉ hiện cho người trong bàn khi bạn đang mở app, và tự tắt sau 1 tiếng. Mở được từ 1 tiếng trước bữa ăn tới khi ăn xong.', 'Only people at this table see your location, while you have the app open, and it stops by itself after an hour. It works from an hour before the meal until it ends.')}</T>
           </>
         )}
         {more === 'stickers' && (

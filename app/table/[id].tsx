@@ -34,7 +34,7 @@ import { TableArt } from '../../src/TableArt'
 import { c, sheet } from '../../src/theme'
 import { Btn, Chip, Chips, Field, Group, Pic, Round, Row, Sheet, T } from '../../src/ui'
 import { clockTime, gen, long, money, timeLeft, when } from '../../src/when'
-import { dietName, dishName, forName, forNote, payName, reasonName, removeName, tableLangName, vibeName, vibeNote } from '../../src/words'
+import { dishName, forName, forNote, payName, reasonName, removeName, tableLangName, vibeName, vibeNote } from '../../src/words'
 import { forLook, ForTag, vibeLook } from '../../src/vibes'
 import { useFrame } from '../../src/frame'
 
@@ -99,7 +99,6 @@ export default function TableScreen() {
   const tryAsk = () => (notForMe ? say('women-only') : Date.now() < x.at - ASK_CUTOFF ? setAsking(true) : say('too-late'))
   const inside = !!x.where
   const shared = x.mine === 'host' ? [] : x.host.foods.filter((f) => me?.foods.includes(f))
-  const avoid = [...new Set(x.people.flatMap((p) => p.diets))]
   const place = x.where && `${x.where.place}, ${x.where.address}, ${x.city}`
   const tell = () =>
     Share.share({
@@ -173,6 +172,34 @@ export default function TableScreen() {
         <View style={{ alignItems: 'center' }}>
           <TableArt size={Math.min(width - 40, height * 0.42)} dish={x.dish} vibe={x.vibe} people={x.people} seats={x.seats} asking={x.mine === 'waiting' ? me : null} onEmpty={x.mine === 'none' && !x.invited && !started ? tryAsk : undefined} onPerson={(p) => setPerson(x.people.find((y) => y.id === p)!)} here={canCheckIn ? arrived : undefined} />
         </View>
+
+        {/* For the host, people asking come first: it's the one thing waiting on you. */}
+        {x.asks.length > 0 && (
+          <T kind="bold" style={{ marginBottom: -8 }}>{t(`Xin ngồi ké (${x.asks.length})`, `Scooch requests (${x.asks.length})`)}</T>
+        )}
+        {x.asks.map((a) => (
+          <View key={a.person.id} style={s.box}>
+            <PersonGlance person={a.person} note={a.answer} onPress={() => setPerson(a.person)} />
+            {a.state === 'waiting' && a.expires && <T kind="small" color={c.soft}>{t(`Hết hạn sau ${timeLeft(a.expires - Date.now(), lang)} nếu chưa trả lời`, `Runs out in ${timeLeft(a.expires - Date.now(), lang)} if you don’t answer`)}</T>}
+            {a.plus && (
+              <View style={{ gap: 6 }}>
+                <T kind="small" color={c.soft}>{t(`Đi cùng bạn ăn của ${a.person.name} (cần 2 ghế)`, `Bringing a food friend (needs 2 stools)`)}</T>
+                <PersonGlance person={a.plus} onPress={() => setPerson(a.plus)} />
+              </View>
+            )}
+            {a.state === 'standby' ? (
+              <View style={s.line}>
+                <T kind="small" style={{ flex: 1 }}>{t('Trong hàng chờ: có ghế trống là vào ngay.', 'On the waitlist: gets the next free stool.')}</T>
+                <Btn tone="plain" label={t('Bỏ', 'Remove')} disabled={busy} style={{ minHeight: 44 }} onPress={() => go(() => call('decide', { id, person: a.person.id, yes: false }))} />
+              </View>
+            ) : (
+              <View style={s.line}>
+                <Btn tone="plain" label={t('Hẹn bàn sau', 'Next time')} disabled={busy} style={s.half} onPress={() => go(() => call('decide', { id, person: a.person.id, yes: false }))} />
+                <Btn label={free >= (a.plus ? 2 : 1) ? t('Xích vô đi', 'Scooch over') : t('Cho vào hàng chờ', 'Waitlist')} disabled={busy} style={s.half} onPress={() => go(async () => (await call('decide', { id, person: a.person.id, yes: true }), buzz('success')))} />
+              </View>
+            )}
+          </View>
+        ))}
 
         {x.mine !== 'host' && (
           <Rise i={1} style={s.box}>
@@ -249,30 +276,6 @@ export default function TableScreen() {
             {room > 0 && <Btn tone="white" style={{ borderWidth: 2, borderColor: c.ink, minHeight: 48 }} label={t('Chọn bạn để rủ', 'Pick a friend')} onPress={() => setInviting(true)} />}
           </View>
         )}
-
-        {x.asks.map((a) => (
-          <View key={a.person.id} style={s.box}>
-            <PersonGlance person={a.person} note={a.answer} onPress={() => setPerson(a.person)} />
-            {a.state === 'waiting' && a.expires && <T kind="small" color={c.soft}>{t(`Hết hạn sau ${timeLeft(a.expires - Date.now(), lang)} nếu chưa trả lời`, `Runs out in ${timeLeft(a.expires - Date.now(), lang)} if you don’t answer`)}</T>}
-            {a.plus && (
-              <View style={{ gap: 6 }}>
-                <T kind="small" color={c.soft}>{t(`Đi cùng bạn ăn của ${a.person.name} (cần 2 ghế)`, `Bringing a food friend (needs 2 stools)`)}</T>
-                <PersonGlance person={a.plus} onPress={() => setPerson(a.plus)} />
-              </View>
-            )}
-            {a.state === 'standby' ? (
-              <View style={s.line}>
-                <T kind="small" style={{ flex: 1 }}>{t('Trong hàng chờ: có ghế trống là vào ngay.', 'On the waitlist: gets the next free stool.')}</T>
-                <Btn tone="plain" label={t('Bỏ', 'Remove')} disabled={busy} style={{ minHeight: 44 }} onPress={() => go(() => call('decide', { id, person: a.person.id, yes: false }))} />
-              </View>
-            ) : (
-              <View style={s.line}>
-                <Btn tone="plain" label={t('Hẹn bàn sau', 'Next time')} disabled={busy} style={s.half} onPress={() => go(() => call('decide', { id, person: a.person.id, yes: false }))} />
-                <Btn label={free >= (a.plus ? 2 : 1) ? t('Xích vô đi', 'Scooch over') : t('Cho vào hàng chờ', 'Waitlist')} disabled={busy} style={s.half} onPress={() => go(async () => (await call('decide', { id, person: a.person.id, yes: true }), buzz('success')))} />
-              </View>
-            )}
-          </View>
-        ))}
 
         {inside && !started && soon < 24 * 3600_000 && (
           <Rise>
@@ -403,11 +406,10 @@ export default function TableScreen() {
           </View>
         )}
 
-        {(shared.length > 0 || avoid.length > 0 || x.friends.length > 0) && (
+        {(shared.length > 0 || x.friends.length > 0) && (
           <View style={{ gap: 4 }}>
             {x.friends.length > 0 && !inside && <T kind="bold">{t(`Bạn ăn của bạn ở bàn này: ${x.people.filter((p) => x.friends.includes(p.id)).map((p) => p.name).join(', ')}`, `Your food friends at this table: ${x.people.filter((p) => x.friends.includes(p.id)).map((p) => p.name).join(', ')}`)}</T>}
             {shared.length > 0 && <T kind="bold">{t(`Bạn và ${x.host.name} cùng mê ${shared.map((f) => dishName[f][0].toLowerCase()).join(', ')}`, `You and ${x.host.name} both love ${shared.map((f) => dishName[f][1].toLowerCase()).join(', ')}`)}</T>}
-            {avoid.length > 0 && <T>{t('Trong bàn có người: ', 'At this table: ') + avoid.map((d) => t(...dietName[d]).toLowerCase()).join(', ')}</T>}
           </View>
         )}
         {x.mine === 'seated' && !started && <Btn tone="plain" label={t('Nhường ghế lại', 'Give up my seat')} onPress={() => setLeaving(true)} />}

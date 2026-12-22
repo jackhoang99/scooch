@@ -84,7 +84,7 @@ function Bar({ state }: Parameters<NonNullable<ComponentProps<typeof Tabs>['tabB
       router.navigate(name === 'index' ? '/' : `/${name}`)
     }
     return (
-      <Pressable key={name} onPress={go} onLayout={name === 'index' ? (e) => setTabW(e.nativeEvent.layout.width) : undefined} accessibilityRole="tab" accessibilityState={{ selected: on }} style={s.tab}>
+      <Pressable key={name} onPress={go} onLayout={name === 'index' ? (e) => e.nativeEvent.layout.width > 0 && setTabW(e.nativeEvent.layout.width) : undefined} accessibilityRole="tab" accessibilityState={{ selected: on }} style={s.tab}>
         <Pop when={on} big={1.2}><Icon size={25} color={on ? c.ink : c.soft} weight={on ? 'fill' : 'bold'} /></Pop>
         {now && <View style={s.liveDot}><Pulse color="#E8412F" size={8} /></View>}
         <T kind="bold" color={on ? c.ink : c.soft} maxFontSizeMultiplier={1.05} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontSize: lang === 'vi' ? 11 : 12, lineHeight: 16, letterSpacing: lang === 'vi' ? -0.2 : 0 }}>{t(vi, en)}</T>

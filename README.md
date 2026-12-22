@@ -31,7 +31,7 @@ Sounds: SINE kit by Yasuhiro Tsuchiya, from [SND](https://snd.dev).
 - The place and address only appear once the host has given you a seat.
 - Women can open tables that only women can see.
 - Food friends can send each other stickers and where they are right now, once.
-- The table's chat takes stickers and live location. Location opens an hour before the meal and stops when it ends.
+- The table's chat takes stickers and live location. Location opens an hour before the meal, and each share stops by itself after an hour, or when the meal ends.
 - Inside a meal you've eaten (and after handing out stickers), "Add friend" sends a request the other person can accept.
 - A host can't cancel a table with guests in its last hour, but can still hand it to someone else.
 - A host can cancel the table, or ask a guest to take over as host. It changes hands only when the guest says yes, and the old host keeps their stool.
@@ -53,7 +53,7 @@ Money is agreed up front: pay for your own, split evenly, a set price, or the ho
 - **Places from Google Maps.** Hosts search Google Maps for the place and see its stars, number of reviews and price, or type it in by hand. Google's terms don't allow copying its places into our database, so the search is live and a table keeps only Google's place id and the coordinates (gone a week after the meal).
 - **Ratings.** Anyone who can see a table sees the place's Google rating. Only people with a seat learn which place it is.
 - **Map and distance.** Browse tables as cards or on a map, or sort them by "Near me". Before you have a seat, pins and distances only point to the neighbourhood.
-- **Sharing where you are.** From an hour before the meal until it ends, people at the table can choose to show each other where they are while the app is open. It stops by itself.
+- **Sharing where you are.** From an hour before the meal until it ends, people at the table can choose to show each other where they are while the app is open. It stops by itself after an hour.
 - **Your journey.** Your profile opens a page with a weekly streak that forgives one quiet week, this month's meals, a map and list of where you've eaten, and badges with levels, a few of them secret. It rewards trying new dishes and districts, meeting people and turning up, never just eating more. There is no leaderboard.
 
 ## Try it
