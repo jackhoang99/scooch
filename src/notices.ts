@@ -3,7 +3,7 @@ import type { Sticker } from '../shared/core'
 import { extra, stickerArt } from './art'
 import { unseen } from './unread'
 import type { Two } from './words'
-import { reasonName, stickerName } from './words'
+import { noteName, reasonName, softNotes, stickerName } from './words'
 
 /** One line in the inbox's Scooch tab: what's going on at your tables and with your friends, newest first. */
 export type Notice = {
@@ -15,6 +15,8 @@ export type Notice = {
   who?: Pick<Person, 'mascot' | 'color'>
   /** A picture when there's no person to show. */
   art?: number
+  /** A message from Scooch with room for a few lines, rather than one. */
+  long?: boolean
   /** Something waiting on you, counted in the badge. */
   todo?: boolean
 }
@@ -29,7 +31,10 @@ type T = (vi: string, en: string) => string
 /** A sticker you got, as act_got_stickers gives it. */
 export type GotSticker = { meal: string; title: string; sticker: Sticker; at: number }
 
-export function noticesFor(mine: TableView[], me: Me, t: T, got: GotSticker[] = []): Notice[] {
+/** A note someone left about you, as act_got_feedback gives it. */
+export type GotNote = { notes: string[]; text: string; at: number }
+
+export function noticesFor(mine: TableView[], me: Me, t: T, got: GotSticker[] = [], notes: GotNote[] = []): Notice[] {
   const out: Notice[] = []
   const two = (x: Two) => t(...x)
   for (const x of mine) {
@@ -68,6 +73,15 @@ export function noticesFor(mine: TableView[], me: Me, t: T, got: GotSticker[] = 
   // Stickers people gave you: new until you've looked at this tab.
   for (const g of got)
     out.push({ key: `sticker:${g.meal}:${g.sticker}:${g.at}`, to: `/table/${g.meal}`, art: stickerArt[g.sticker], at: g.at, todo: unseen('stickers', g.at), title: t(`Bạn nhận được sticker “${two(stickerName[g.sticker])}”`, `You got a “${two(stickerName[g.sticker])}” sticker`), body: t(`Từ một người ở bàn ${g.title}`, `From someone at ${g.title}`) })
+  // Notes people left about you, passed along by Scooch: what they ticked (kind words first) and their line.
+  for (const n of notes) {
+    const ticked = [...n.notes].sort((a, b) => Number(softNotes.has(a)) - Number(softNotes.has(b))).map((x) => two(noteName[x as keyof typeof noteName] ?? [x, x]))
+    out.push({
+      key: `note:${n.at}:${n.notes.join(',')}:${n.text.length}`, to: '/inbox?tab=scooch', art: extra.party, at: n.at, long: true, todo: unseen('notes', n.at),
+      title: t('Scooch: một người ăn cùng bạn nhắn', 'Scooch: someone you ate with says'),
+      body: [ticked.join(' · '), n.text && `“${n.text}”`].filter(Boolean).join('\n'),
+    })
+  }
   // Things waiting on you first, then the newest.
   return out.sort((a, b) => Number(!!b.todo) - Number(!!a.todo) || b.at - a.at)
 }

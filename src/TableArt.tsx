@@ -94,8 +94,9 @@ export function TableArt({ size, dish, people, seats, asking, onEmpty, onPerson,
     return { angle: (i / seats) * 2 * Math.PI - Math.PI / 2, sitter, waits, arrived, missing }
   })
   return (
-    <View style={{ width: size, height: size }}>
-      <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
+    // Only the stools and faces take taps: anything else falls through to what's behind (a card that opens on tap).
+    <View pointerEvents="box-none" style={{ width: size, height: size }}>
+      <Svg pointerEvents="none" width={size} height={size} style={StyleSheet.absoluteFill}>
         <Ellipse cx={mid} cy={mid + size * 0.03} rx={r} ry={r} fill={c.shade} opacity={0.22} />
         <Circle cx={mid} cy={mid} r={r} fill={v?.top ?? '#DCE4F3'} />
         {v && <Circle cx={mid} cy={mid} r={r * 0.985} fill="none" stroke={v.rim} strokeWidth={size * 0.016} />}

@@ -115,10 +115,12 @@ function Discover() {
   // Right asks for a stool (or opens a table you can't ask at). Left passes for now.
   const swiped = (x: TableView, dir: 1 | -1) => {
     setSeen((v) => [...v, x.id])
+  }
+  // Right opens the table, to look it over and scooch in from there: at once, as the card starts to fly, so the page turns in right behind it.
+  const leaving = (x: TableView, dir: 1 | -1) => {
     if (dir === -1) return
-    // Right opens the table, to look it over and scooch in from there.
     pending.current = x.id
-    router.push(`/table/${x.id}`)
+    router.push(`/table/${x.id}?from=swipe`)
   }
   const rewind = () => {
     if (!seen.length) return
@@ -257,7 +259,8 @@ function Discover() {
                 yes={t('XIN GHẾ', 'SCOOCH')}
                 no={t('ĐỂ SAU', 'PASS')}
                 onSwipe={swiped}
-                render={(x) => <Card table={x} height={card} width={width - 24} far={distanceTo(here, x)} onAsk={() => router.push(`/table/${x.id}?ask=1`)} />}
+                onLeave={leaving}
+                render={(x) => <Card table={x} height={card} width={width - 24} far={distanceTo(here, x)} />}
               />
             ) : (
               <View style={[s.empty, { height: card }]}>
@@ -305,19 +308,17 @@ function Discover() {
 }
 
 /** One table per screen: what they'll talk about, and which stools are free. */
-function Card({ table: x, height, width, far, onAsk }: { table: TableView; height: number; width: number; far: number | null; onAsk: () => void }) {
+function Card({ table: x, height, width, far }: { table: TableView; height: number; width: number; far: number | null }) {
   const { t, lang, me } = useStore()
   const free = x.seats - x.people.length
-  const open = () => router.push(`/table/${x.id}`)
   const both = me && x.mine !== 'host' ? x.host.foods.find((f) => me.foods.includes(f)) : undefined
   // The table fills whatever room the words leave, so it never runs into them on a short phone.
   const [room, setRoom] = useState(0)
   const art = Math.max(0, Math.min(width - 28, room - 6))
   return (
-    // The whole card opens the table, but the stools are buttons of their own, so the card's button sits behind them rather than around them.
-    <View style={[s.card, { height, backgroundColor: c.ground[x.dish] }, x.vibe && { borderWidth: 5, borderColor: vibeLook[x.vibe].color }]}>
+    // A card is only swiped: right to scooch in, left to pass. The ⓘ button under the deck opens the details.
+    <View accessible accessibilityLabel={`${x.title}. ${when(x.at, lang)}. ${x.area}`} style={[s.card, { height, backgroundColor: c.ground[x.dish] }, x.vibe && { borderWidth: 5, borderColor: vibeLook[x.vibe].color }]}>
       {x.vibe && <VibeFloat vibe={x.vibe} />}
-      <Pressable onPress={open} accessibilityRole="button" accessibilityLabel={`${x.title}. ${when(x.at, lang)}. ${x.area}`} style={StyleSheet.absoluteFill} />
       {x.mine === 'none' && <Save id={x.id} style={s.cardSave} />}
       <View pointerEvents="none" style={[s.tags, x.mine === 'none' && { marginRight: 50 }]}>
         <ForTag table={x} />
@@ -332,7 +333,7 @@ function Card({ table: x, height, width, far, onAsk }: { table: TableView; heigh
       <View pointerEvents="box-none" style={s.art} onLayout={(e) => e.nativeEvent.layout.height > 0 && setRoom(e.nativeEvent.layout.height)}>
         {/* A soft spotlight, so the table sits in the card rather than on it. */}
         {art > 0 && <View pointerEvents="none" style={[s.glow, { width: art * 1.1, height: art * 1.1, borderRadius: art }]} />}
-        {art > 0 && <TableArt size={art} dish={x.dish} vibe={x.vibe} people={x.people} seats={x.seats} asking={x.mine === 'waiting' ? me : null} onEmpty={x.mine === 'none' ? onAsk : open} onPerson={open} />}
+        {art > 0 && <TableArt size={art} dish={x.dish} vibe={x.vibe} people={x.people} seats={x.seats} asking={x.mine === 'waiting' ? me : null} />}
       </View>
       {height >= 520 && <View pointerEvents="none" style={s.who}>
         <T kind="bold" numberOfLines={1} style={{ fontSize: 14.5, lineHeight: 20 }}>{withWhom(x, t)}</T>

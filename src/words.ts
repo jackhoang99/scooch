@@ -161,7 +161,7 @@ export const vibeNote: Record<Vibe, Two> = {
 }
 /** Private feedback notes after a meal. The first few are kind; the rest help someone get better. */
 export const noteName: Record<HostNote | GuestNote, Two> = {
-  welcoming: ['Đón tiếp chu đáo', 'Made us welcome'], 'great-place': ['Chọn quán ngon', 'Great place'], 'kept-it-going': ['Giữ chuyện vui', 'Kept it going'],
+  welcoming: ['Đón tiếp chu đáo', 'Made us welcome'], 'great-place': ['Chọn quán ngon', 'Great find'], 'kept-it-going': ['Giữ chuyện vui', 'Kept it going'],
   'well-organised': ['Sắp xếp gọn', 'Well organised'], 'started-late': ['Bắt đầu trễ', 'Started late'], 'hard-to-find': ['Khó tìm chỗ', 'Hard to find'], 'too-loud': ['Quán ồn quá', 'Too loud to talk'],
   friendly: ['Thân thiện', 'Friendly'], 'good-listener': ['Biết lắng nghe', 'Good listener'], fun: ['Vui tính', 'Fun'], 'on-time': ['Đúng giờ', 'On time'],
   'came-late': ['Đến trễ', 'Came late'], 'on-phone': ['Hay xem điện thoại', 'On their phone'], 'talked-over': ['Hay nói chen', 'Talked over others'],

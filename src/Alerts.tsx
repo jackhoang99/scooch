@@ -32,6 +32,8 @@ export function Alerts() {
   const { data: chats } = useData('friendChats', undefined)
   const { data: got } = useData('gotStickers', undefined)
   const gotIn = useRef(false)
+  const { data: notes } = useData('gotFeedback', undefined)
+  const notesIn = useRef(false)
   const here = usePathname()
   const seen = useRef<Set<string> | null>(null)
   const chatsIn = useRef(false)
@@ -102,6 +104,13 @@ export function Alerts() {
     }
     for (const g of got ?? [])
       note({ key: `sticker:${g.meal}:${g.sticker}:${g.at}`, to: '/inbox?tab=scooch', art: stickerArt[g.sticker], good: true, title: t(`Bạn nhận được sticker “${t(...stickerName[g.sticker])}”`, `You got a “${t(...stickerName[g.sticker])}” sticker`), body: t(`Từ một người ở bàn ${g.title}`, `From someone at ${g.title}`) })
+    // A note someone left about you: Scooch says so, and the inbox has the words.
+    if (notes && !notesIn.current) {
+      notesIn.current = true
+      for (const n of notes) known.add(`note:${n.at}:${n.notes.join(',')}`)
+    }
+    for (const n of notes ?? [])
+      note({ key: `note:${n.at}:${n.notes.join(',')}`, to: '/inbox?tab=scooch', art: extra.party, good: true, title: 'Scooch', body: t('Một người ăn cùng bạn vừa gửi lời nhắn', 'Someone you ate with left you a note') })
     // A table called off under you, with the host's reason.
     for (const n of me.notices ?? [])
       if (n.removed) note({ key: `off:${n.id}`, to: '/plans', art: extra.sleep, title: t('Bạn không còn ghế ở bàn này', 'You no longer have a stool here'), body: n.title })
@@ -112,7 +121,7 @@ export function Alerts() {
       note({ key: `match:${id}`, to: `/table/${id}`, art: extra.bell, good: true, title: t('Có bàn mới hợp với bạn!', 'A table you’d like just opened'), body: t('Bấm để xem trước khi kín chỗ.', 'Have a look before it fills up.') })
     was.current = Object.fromEntries(mine.map((x) => [x.id, x.mine]))
     if (fresh.length) setQueue((q) => [...q.filter((a) => !fresh.some((f) => f.to === a.to && a.key.startsWith('chat:') && f.key.startsWith('chat:'))), ...fresh])
-  }, [mine, chats, got, me, here, t])
+  }, [mine, chats, got, notes, me, here, t])
 
   const top = queue[0]
   return top ? <Banner key={top.key} alert={top} onDone={() => setQueue((q) => q.slice(1))} /> : null

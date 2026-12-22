@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from 'react'
 import { AppState } from 'react-native'
 import { Nope, isProblem, reads } from '../shared/core'
-import type { Action, Args, Me, Problem, Result } from '../shared/core'
+import type { Action, Args, Me, Problem, Result, TableView } from '../shared/core'
 import { makeDemo } from './demo'
 import { supabase } from './supabase'
 import { problemText } from './words'
@@ -55,6 +55,15 @@ const watchers = new Set<() => void>()
 const loads = new Map<string, Promise<{ data: unknown; text: string }>>()
 /** The last good answer to each question, so a screen that asks again has something to show at once. Emptied on signing out. */
 const kept = new Map<string, { data: unknown; text: string }>()
+/** A table as some list already loaded it (Tables, Plans), so its page can open with it at once instead of a placeholder. */
+export function peekTable(id: string): TableView | undefined {
+  for (const [k, v] of kept) {
+    if (!k.startsWith('tables|')) continue
+    const d = v.data as { open?: TableView[]; mine?: TableView[] } | undefined
+    const x = d?.open?.find((y) => y.id === id) ?? d?.mine?.find((y) => y.id === id)
+    if (x) return x
+  }
+}
 const changed = () => {
   version++
   loads.clear()
@@ -287,7 +296,7 @@ export function StoreProvider({ children, onReady }: { children: ReactNode; onRe
  * is looking at waits until it's back in view. Losing the connection keeps
  * what's already on screen; `problem` is only set when there's nothing to show.
  */
-export function useData<K extends 'tables' | 'table' | 'reports' | 'stories' | 'thread' | 'search' | 'friendChats' | 'friendChat' | 'gotStickers'>(action: K, args: Args<K>) {
+export function useData<K extends 'tables' | 'table' | 'reports' | 'stories' | 'thread' | 'search' | 'friendChats' | 'friendChat' | 'gotStickers' | 'gotFeedback'>(action: K, args: Args<K>) {
   const { call } = useStore()
   const awake = useContext(Awake)
   const key = JSON.stringify(args)
