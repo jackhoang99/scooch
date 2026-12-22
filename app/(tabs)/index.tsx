@@ -316,7 +316,7 @@ function Card({ table: x, height, width, far }: { table: TableView; height: numb
   const [room, setRoom] = useState(0)
   const art = Math.max(0, Math.min(width - 28, room - 6))
   return (
-    // A card is only swiped: right to scooch in, left to pass. The ⓘ button under the deck opens the details.
+    // A card is swiped: right to scooch in, left to pass. Only its stools take a tap: an empty one asks for it, a taken one opens the table.
     <View accessible accessibilityLabel={`${x.title}. ${when(x.at, lang)}. ${x.area}`} style={[s.card, { height, backgroundColor: c.ground[x.dish] }, x.vibe && { borderWidth: 5, borderColor: vibeLook[x.vibe].color }]}>
       {x.vibe && <VibeFloat vibe={x.vibe} />}
       {x.mine === 'none' && <Save id={x.id} style={s.cardSave} />}
@@ -333,7 +333,7 @@ function Card({ table: x, height, width, far }: { table: TableView; height: numb
       <View pointerEvents="box-none" style={s.art} onLayout={(e) => e.nativeEvent.layout.height > 0 && setRoom(e.nativeEvent.layout.height)}>
         {/* A soft spotlight, so the table sits in the card rather than on it. */}
         {art > 0 && <View pointerEvents="none" style={[s.glow, { width: art * 1.1, height: art * 1.1, borderRadius: art }]} />}
-        {art > 0 && <TableArt size={art} dish={x.dish} vibe={x.vibe} people={x.people} seats={x.seats} asking={x.mine === 'waiting' ? me : null} />}
+        {art > 0 && <TableArt size={art} dish={x.dish} vibe={x.vibe} people={x.people} seats={x.seats} asking={x.mine === 'waiting' ? me : null} onEmpty={() => router.push(x.mine === 'none' ? `/table/${x.id}?ask=1` : `/table/${x.id}`)} onPerson={() => router.push(`/table/${x.id}`)} />}
       </View>
       {height >= 520 && <View pointerEvents="none" style={s.who}>
         <T kind="bold" numberOfLines={1} style={{ fontSize: 14.5, lineHeight: 20 }}>{withWhom(x, t)}</T>
