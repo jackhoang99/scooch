@@ -13,7 +13,7 @@ import type { CancelReason, Person, RemoveReason } from '../../shared/core'
 import { Album } from '../../src/Album'
 import { Countdown } from '../../src/Countdown'
 import { AskSheet, buzz } from '../../src/AskSheet'
-import { extra, mascotArt, stickerArt } from '../../src/art'
+import { extra, stickerArt } from '../../src/art'
 import { Face } from '../../src/Face'
 import { ArrowLeftIcon, CalendarPlusIcon, ChatCircleDotsIcon, CheckIcon, ClockIcon, CoinsIcon, CrownIcon, FlagIcon, MapPinIcon, NavigationArrowIcon, PencilSimpleIcon, SealCheckIcon, ShareNetworkIcon, StarIcon, TranslateIcon, TrashIcon } from '../../src/icons'
 import { calendarLink } from '../../src/calendar'
@@ -339,7 +339,7 @@ export default function TableScreen() {
                   <Rise key={p.id}>
                     <Pop when={arrived.length} big={1.15}>
                       <View style={s.here}>
-                        <View style={[s.dot, { backgroundColor: c.stool[p.color] }]}><Pic art={mascotArt[p.mascot]} size={22} /></View>
+                        <Face person={p} size={34} />
                         <T kind="small" style={{ fontWeight: '700' }}>{p.name}</T>
                       </View>
                     </Pop>
@@ -349,7 +349,7 @@ export default function TableScreen() {
             )}
             {x.mine === 'host' && notYet.filter((p) => p.id !== me?.id).map((p) => (
               <View key={p.id} style={s.line}>
-                <View style={[s.dot, { backgroundColor: c.stool[p.color] }]}><Pic art={mascotArt[p.mascot]} size={22} still /></View>
+                <Face person={p} size={34} still />
                 <T style={{ flex: 1 }}>{p.name}</T>
                 <Btn tone="white" style={[s.edge, { minHeight: 40, paddingHorizontal: 14 }]} label={t('Đã tới', 'Check in')} disabled={busy} onPress={() => void checkIn(p.id)} accessibilityLabel={t(`Điểm danh ${p.name}`, `Check in ${p.name}`)} />
               </View>
@@ -606,7 +606,7 @@ const Tile = ({ icon, label, onPress }: { icon: ReactNode; label: string; onPres
 
 const PersonMini = ({ person: p }: { person: Person }) => (
   <View style={s.line}>
-    <View style={{ width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: c.stool[p.color] }}><Pic art={mascotArt[p.mascot]} size={32} /></View>
+    <Face person={p} size={42} />
     <T kind="bold" numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>
   </View>
 )
@@ -629,7 +629,6 @@ const s = sheet(() => ({
   line: { flexDirection: 'row', alignItems: 'center', gap: 13 },
   half: { flex: 1, paddingHorizontal: 8, minHeight: 50 },
   edge: { borderWidth: 2, borderColor: c.ink },
-  dot: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   here: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 12, padding: 3, borderRadius: 14, backgroundColor: c.paper },
   question: { backgroundColor: c.ink, borderRadius: 22, borderBottomLeftRadius: 6, padding: 16, gap: 4 },
   guest: { width: 84, alignItems: 'center', gap: 2, backgroundColor: c.white, borderRadius: 22, paddingVertical: 10, paddingHorizontal: 6 },

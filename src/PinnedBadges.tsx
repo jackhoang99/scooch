@@ -1,0 +1,95 @@
+import { useMemo, useState } from 'react'
+import { Pressable, View } from 'react-native'
+import { badgeGoals } from '../shared/badges'
+import type { BadgeId, Pin } from '../shared/badges'
+import type { Person } from '../shared/core'
+import { badgeLook, badges, factsOf } from './badges'
+import { pinTier } from './Face'
+import { Medal } from './Medal'
+import { useStore } from './store'
+import { c, sheet } from './theme'
+import { T } from './ui'
+
+/** The badges someone shows on their profile. Tap one for how it's earned, and how close you are to it. */
+export function PinnedBadges({ person: p }: { person: Person }) {
+  const { t } = useStore()
+  const [open, setOpen] = useState<BadgeId | null>(null)
+  if (!p.pins?.length) return null
+  const shown = p.pins.find((x) => x.id === open)
+  return (
+    <View style={s.box}>
+      <T kind="bold" color={c.soft} style={{ fontSize: 15 }}>{t('Huy hiệu', 'Badges')}</T>
+      <View style={{ flexDirection: 'row', gap: 6 }}>
+        {p.pins.map((pin) => {
+          const on = pin.id === open
+          return (
+            <Pressable
+              key={pin.id}
+              onPress={() => setOpen(on ? null : pin.id)}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: on }}
+              accessibilityLabel={t(...badgeLook[pin.id].name)}
+              style={({ pressed }) => [s.badge, on && { backgroundColor: c.well }, pressed && { transform: [{ scale: 0.95 }] }]}
+            >
+              <Medal id={pin.id} tier={pinTier(pin)} size={88} live />
+              <T kind="bold" style={{ textAlign: 'center', fontSize: 14 }}>{t(...badgeLook[pin.id].name)}</T>
+            </Pressable>
+          )
+        })}
+      </View>
+      {shown ? <About pin={shown} person={p} /> : <T kind="small" color={c.soft} style={{ textAlign: 'center' }}>{t('Bấm vào huy hiệu để xem cách có được.', 'Tap a badge to see how it’s earned.')}</T>}
+    </View>
+  )
+}
+
+function About({ pin, person: p }: { pin: Pin; person: Person }) {
+  const { t, me } = useStore()
+  const mine = useMemo(() => (me ? badges(factsOf(me)).find((b) => b.id === pin.id) : undefined), [me, pin.id])
+  if (!me || !mine) return null
+  const other = me.id !== p.id
+  const goals = badgeGoals(me.city)[pin.id]
+  // What they reached, as a goal of yours. Cities differ in how many wards there are, so all of them is said in words.
+  const goal = goals[Math.min(pin.level, goals.length) - 1]
+  const every = pin.id === 'areas' && pin.level >= goals.length
+  // Someone else's secret badge stays a secret until you've earned it too.
+  const hidden = other && mine.secret && !mine.level
+  const got = mine.level >= pin.level
+  return (
+    <View style={s.about}>
+      {goals.length > 1 && <T kind="bold" color={c.soft} style={{ fontSize: 13.5 }}>{t(`Bậc ${pin.level}/${goals.length}`, `Level ${pin.level} of ${goals.length}`)}</T>}
+      <T kind="bold" style={{ fontSize: 16 }}>{hidden ? t('Huy hiệu bí mật. Cứ ăn rồi biết.', 'A secret badge. Keep eating to find out.') : every ? t('Ăn ở mọi phường trong thành phố', 'Eat in every ward of the city') : t(...badgeLook[pin.id].how(goal))}</T>
+      {other && !hidden && (got ? (
+        <T kind="bold" color={c.good} style={{ fontSize: 14 }}>{t('Bạn cũng có rồi!', 'You have this too!')}</T>
+      ) : (
+        <View style={s.line}>
+          <T kind="bold" style={{ fontSize: 14 }}>{t('Bạn', 'You')}</T>
+          <View style={s.track}><View style={[s.fill, { width: `${Math.min(100, (mine.have / goal) * 100)}%`, backgroundColor: badgeLook[pin.id].to }]} /></View>
+          <T kind="bold" color={c.soft} style={{ fontSize: 14 }}>{`${mine.have}/${goal}`}</T>
+        </View>
+      ))}
+    </View>
+  )
+}
+
+/** The same in one line, for a glance at someone: the badge they wear by name, the others beside it. */
+export function BadgeLine({ pins }: { pins?: Pin[] }) {
+  const { t } = useStore()
+  if (!pins?.length) return null
+  const [worn, ...rest] = pins
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: -3 }}>
+      <Medal id={worn.id} tier={pinTier(worn)} size={26} />
+      <T kind="bold" numberOfLines={1} style={{ fontSize: 13.5, flexShrink: 1 }}>{t(...badgeLook[worn.id].name)}</T>
+      {rest.map((x) => <View key={x.id} accessibilityLabel={t(...badgeLook[x.id].name)}><Medal id={x.id} tier={pinTier(x)} size={26} /></View>)}
+    </View>
+  )
+}
+
+const s = sheet(() => ({
+  box: { backgroundColor: c.white, borderRadius: 26, padding: 22, gap: 10 },
+  badge: { flex: 1, alignItems: 'center', gap: 5, borderRadius: 18, paddingVertical: 8, paddingHorizontal: 2 },
+  about: { backgroundColor: c.well, borderRadius: 18, padding: 14, gap: 6 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  track: { flex: 1, height: 10, borderRadius: 5, backgroundColor: c.line, overflow: 'hidden' },
+  fill: { height: 10, borderRadius: 5 },
+}))

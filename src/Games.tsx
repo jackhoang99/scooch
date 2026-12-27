@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import type { Person } from '../shared/core'
-import { extra, mascotArt } from './art'
+import { extra } from './art'
+import { Face, wornBy } from './Face'
 import { buzz } from './AskSheet'
 import { deal } from './deal'
 import { either, lieIdeas, likely } from './gameCards'
@@ -57,7 +58,7 @@ export const Who = ({ people, on, onPick }: { people: Person[]; on: (p: Person) 
   <View style={s.people}>
     {people.map((p) => (
       <Press key={p.id} onPress={() => (buzz('tap'), onPick(p))} accessibilityRole="button" accessibilityLabel={p.name} accessibilityState={{ selected: on(p) }} depth={0.92} style={[s.person, on(p) && { backgroundColor: INK }]}>
-        <View style={[s.face, { backgroundColor: c.stool[p.color] }]}><Pic art={mascotArt[p.mascot]} size={44} still /></View>
+        <Face person={p} size={58} still />
         <T kind="bold" color={on(p) ? '#FFFFFF' : INK} numberOfLines={1} style={{ fontSize: 15 }}>{p.name}</T>
       </Press>
     ))}
@@ -175,7 +176,7 @@ export function Lie({ people, onEnd }: Props) {
   return (
     <>
       <View style={s.middle}>
-        <View style={[s.teller, { backgroundColor: c.stool[teller.color] }]}><Pic art={mascotArt[teller.mascot]} size={92} /></View>
+        <Face person={teller} size={wornBy(teller) ? 146 : 112} live />
         {step === 'tell' ? (
           <>
             <Appear key={teller.id}><T kind="big" color={INK} style={s.center}>{t(`Tới lượt ${teller.name}`, `${teller.name}’s turn`)}</T></Appear>
@@ -205,8 +206,6 @@ const s = sheet(() => ({
   card: { textAlign: 'center', fontSize: 34, lineHeight: 46 },
   people: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
   person: { width: 82, alignItems: 'center', gap: 4, paddingVertical: 8, paddingHorizontal: 4, borderRadius: 20, backgroundColor: '#FFFFFF99' },
-  face: { width: 52, height: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  teller: { width: 112, height: 112, borderRadius: 38, alignItems: 'center', justifyContent: 'center' },
   ideas: { alignItems: 'center', gap: 4, backgroundColor: '#FFFFFF99', borderRadius: 22, paddingVertical: 14, paddingHorizontal: 20 },
   halves: { flex: 1, gap: 12 },
   half: { flex: 1, borderRadius: 30, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 18 },

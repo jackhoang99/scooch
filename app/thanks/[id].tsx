@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { guestNotes, hostNotes, stickers } from '../../shared/core'
 import { buzz } from '../../src/AskSheet'
 import { extra, mascotArt, stickerArt } from '../../src/art'
+import { Face, wornBy } from '../../src/Face'
 import { ImagesIcon, XIcon } from '../../src/icons'
 import { Confetti, Loading } from '../../src/motion'
 import { useData, useDo, useStore } from '../../src/store'
@@ -67,8 +68,8 @@ export default function Thanks() {
       {p ? (
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingBottom: 12 }}>
           <View style={s.who}>
-            <Stool size={150} color={p.color} />
-            <Pic art={mascotArt[p.mascot]} size={118} style={{ position: 'absolute', top: 12 }} />
+            {wornBy(p) ? <Face person={p} size={158} live /> : <Stool size={150} color={p.color} />}
+            {!wornBy(p) && <Pic art={mascotArt[p.mascot]} size={118} style={{ position: 'absolute', top: 12 }} />}
             {stamped && (
               <Animated.View
                 pointerEvents="none"

@@ -1,11 +1,12 @@
 /**
- * Cities and where in them people eat. Sài Gòn has twelve of its wards (the ones drawn in July 2025):
+ * Cities and where in them people eat. Sài Gòn has eleven of its wards (the ones drawn in July 2025):
  * those with the most restaurants, cafés and bars on OpenStreetMap in December 2026, most first.
  * An Lạc counted high too but is left out, as it's a residential ward few people cross town to eat in.
+ * The ward called Sài Gòn is left out too: under a city of the same name, nobody could tell which was meant.
  * The same lists are in choices() in the database, so the two must change together.
  */
 export const areas = {
-  'Sài Gòn': ['Sài Gòn', 'Bến Thành', 'Xuân Hòa', 'An Đông', 'An Khánh', 'Chợ Lớn', 'Cầu Ông Lãnh', 'Hòa Hưng', 'Tân Định', 'Tân Hưng', 'Chợ Quán', 'Thạnh Mỹ Tây'],
+  'Sài Gòn': ['Bến Thành', 'Xuân Hòa', 'An Đông', 'An Khánh', 'Chợ Lớn', 'Cầu Ông Lãnh', 'Hòa Hưng', 'Tân Định', 'Tân Hưng', 'Chợ Quán', 'Thạnh Mỹ Tây'],
   'Hà Nội': ['Hoàn Kiếm', 'Ba Đình', 'Tây Hồ', 'Đống Đa', 'Cầu Giấy', 'Hai Bà Trưng', 'Thanh Xuân', 'Mỹ Đình'],
   'Đà Nẵng': ['Hải Châu', 'An Thượng', 'Mỹ An', 'Sơn Trà', 'Thanh Khê'],
 } as const
@@ -27,11 +28,12 @@ export const cityMiddle: Record<City, Spot> = {
  * For Sài Gòn's wards it's the middle of their restaurants, not of their borders.
  */
 export const areaMiddle: Record<string, Spot> = {
-  'Sài Gòn': { lat: 10.7779, lng: 106.7034 }, 'Bến Thành': { lat: 10.7692, lng: 106.6944 }, 'Xuân Hòa': { lat: 10.7821, lng: 106.6898 },
+  'Bến Thành': { lat: 10.7692, lng: 106.6944 }, 'Xuân Hòa': { lat: 10.7821, lng: 106.6898 },
   'An Đông': { lat: 10.7544, lng: 106.6727 }, 'An Khánh': { lat: 10.8037, lng: 106.7339 }, 'Chợ Lớn': { lat: 10.7528, lng: 106.6616 },
   'Cầu Ông Lãnh': { lat: 10.7638, lng: 106.6907 }, 'Hòa Hưng': { lat: 10.7745, lng: 106.6695 }, 'Tân Định': { lat: 10.7917, lng: 106.6945 },
   'Tân Hưng': { lat: 10.7318, lng: 106.7088 }, 'Chợ Quán': { lat: 10.756, lng: 106.6788 }, 'Thạnh Mỹ Tây': { lat: 10.7932, lng: 106.7148 },
   // Areas from before the wards: no new tables, but older meals are still there.
+  'Sài Gòn': { lat: 10.7779, lng: 106.7034 },
   'Thảo Điền': { lat: 10.803, lng: 106.736 },
   'Bình Thạnh': { lat: 10.8106, lng: 106.7091 }, 'Phú Nhuận': { lat: 10.799, lng: 106.68 },
   'Gò Vấp': { lat: 10.8387, lng: 106.6653 }, 'Phú Mỹ Hưng': { lat: 10.729, lng: 106.719 }, 'Thủ Đức': { lat: 10.85, lng: 106.772 },

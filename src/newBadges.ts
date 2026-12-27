@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect, useMemo, useState } from 'react'
-import { badges, factsOf, unseenBadges } from './badges'
+import { badges, factsOf, tierOf, unseenBadges } from './badges'
 import { useStore } from './store'
 
 /**
@@ -44,4 +44,45 @@ export function useBadges() {
     if (me && loaded && !marks[me.id]) seen()
   }, [me, n]) // eslint-disable-line react-hooks/exhaustive-deps
   return { all, fresh, seen }
+}
+
+/** People whose first badge this phone has already put on. */
+const WORN = 'scooch-first-worn'
+let asked: Promise<string[]> | null = null
+const wornFor = () => (asked ??= AsyncStorage.getItem(WORN).then((s) => {
+  try {
+    return JSON.parse(s ?? '[]') as string[]
+  } catch {
+    return []
+  }
+}))
+
+/**
+ * Puts someone's first badge on for them, so earning one shows without having to find where to choose it.
+ * Only once: someone who takes it off, or wears another, is left alone.
+ */
+export function useFirstWear() {
+  const { me, call } = useStore()
+  const best = useMemo(() => {
+    if (!me?.pins) return undefined
+    return badges(factsOf(me)).filter((b) => b.level > 0).sort((a, b) => tierOf(b.level, b.levels.length) - tierOf(a.level, a.levels.length))[0]?.id
+  }, [me])
+  const id = me?.id
+  const bare = !me?.pins?.length
+  useEffect(() => {
+    if (!id || !best) return
+    let on = true
+    void wornFor().then(async (ids) => {
+      if (!on || ids.includes(id)) return
+      ids.push(id)
+      try {
+        if (bare) await call('pins', { ids: [best] })
+        await AsyncStorage.setItem(WORN, JSON.stringify(ids))
+      } catch {
+        // Offline, say. Next time then.
+        ids.splice(ids.indexOf(id), 1)
+      }
+    })
+    return () => void (on = false)
+  }, [id, best, bare]) // eslint-disable-line react-hooks/exhaustive-deps
 }

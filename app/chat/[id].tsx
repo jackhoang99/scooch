@@ -7,6 +7,7 @@ import { HERE_FROM, endOf, SHARE_FROM, looksLikeContact } from '../../shared/cor
 import type { ChatSticker, Message, Person, Reaction, TableView } from '../../shared/core'
 import { Gestures, MessageMenu, PinnedBar, QuoteBox, ReactionList, ReactionPill, ReplyBar, SeenBy, quoteWords } from '../../src/ChatKit'
 import { extra, mascotArt } from '../../src/art'
+import { Face, wornBy } from '../../src/Face'
 import { buzz } from '../../src/AskSheet'
 import { ArrowBendUpLeftIcon, ArrowLeftIcon, CaretDownIcon, CopyIcon, FlagIcon, NavigationArrowIcon, PaperPlaneRightIcon, PlusIcon, PushPinIcon, PushPinSlashIcon, StickerIcon } from '../../src/icons'
 import { findMe, howFar } from '../../src/here'
@@ -188,6 +189,7 @@ export default function Chat() {
         </Pressable>
         <View style={s.faces} accessibilityLabel={x.people.map((p) => p.name).join(', ')}>
           {x.people.slice(0, 4).map((p, i) => (
+            wornBy(p) ? <View key={p.id} style={{ marginLeft: i ? -6 : 0, zIndex: 10 - i }}><Face person={p} size={38} still /></View> :
             <View key={p.id} style={[s.mini, { backgroundColor: c.stool[p.color], marginLeft: i ? -12 : 0, zIndex: 10 - i }]}><Pic art={mascotArt[p.mascot]} size={24} /></View>
           ))}
         </View>
@@ -405,7 +407,7 @@ function Bubble({ table, onStop, message: m, from, mine, first, last, onWorry, q
   if (art)
     return (
       <View style={[s.said, mine && { flexDirection: 'row-reverse' }, { marginTop: 8 }]}>
-        {!mine && <View style={[s.face, { backgroundColor: c.stool[from?.color ?? 'blue'] }]}>{from && <Pic art={mascotArt[from.mascot]} size={30} />}</View>}
+        {!mine && (from ? <Face person={from} size={38} /> : <View style={s.face} />)}
         <View accessibilityLabel={t(`${from?.name ?? '…'} gửi một sticker`, `${from?.name ?? '…'} sent a sticker`)} style={{ alignItems: mine ? 'flex-end' : 'flex-start', maxWidth: '76%' }}>
           {!mine && <T kind="bold" style={{ fontSize: 13, lineHeight: 18 }}>{from?.name ?? t('Đã rời bàn', 'Left the table')}</T>}
           {quote}
@@ -416,7 +418,7 @@ function Bubble({ table, onStop, message: m, from, mine, first, last, onWorry, q
     )
   return (
     <View style={[s.said, mine && { flexDirection: 'row-reverse' }, first && { marginTop: 8 }]}>
-      {!mine && (last ? <View style={[s.face, { backgroundColor: c.stool[from?.color ?? 'blue'] }]}>{from && <Pic art={mascotArt[from.mascot]} size={30} />}</View> : <View style={s.faceGap} />)}
+      {!mine && (last ? (from ? <Face person={from} size={38} /> : <View style={s.face} />) : <View style={s.faceGap} />)}
       <View
         // One thing to a screen reader, unless it holds a link of its own.
         accessible={!(m.flag === 'contact' && !mine)}
@@ -448,7 +450,7 @@ const s = sheet(() => ({
   input: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.white, padding: 10, borderTopWidth: 2, borderColor: c.line },
   field: { flex: 1, minWidth: 0, height: 48, borderRadius: 24, backgroundColor: c.paper, paddingHorizontal: 18, fontFamily: 'Lexend_400Regular', fontSize: INPUT, color: c.ink },
   said: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
-  face: { width: 38, height: 38, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  face: { width: 38, height: 38, borderRadius: 13, backgroundColor: c.stool.blue },
   faceGap: { width: 38 },
   mineBubble: { backgroundColor: c.ink, borderBottomRightRadius: 6, borderBottomLeftRadius: 20 },
   day: { alignSelf: 'center', backgroundColor: c.white, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 4, marginVertical: 8 },

@@ -8,9 +8,10 @@ import { dishArt, mascotArt, stickerArt } from './art'
 import { badgeLook } from './badges'
 import { BriefcaseIcon, CakeIcon, ChatsCircleIcon, HouseIcon, SealCheckIcon, SparkleIcon, TranslateIcon } from './icons'
 import { useStore } from './store'
-import { Face, pinTier, wornBy } from './Face'
+import { Face, wornBy } from './Face'
 import { Medal, metal } from './Medal'
 import { Stagger } from './motion'
+import { BadgeLine, PinnedBadges } from './PinnedBadges'
 import { Stool } from './TableArt'
 import { c, sheet } from './theme'
 import { Pic, T } from './ui'
@@ -70,19 +71,7 @@ export function PersonCard({ person: p }: { person: Person }) {
       </ScrollView>
       <Facts person={p} rate={rate} />
       {alwaysThere(p) && <View style={s.always}><Always /></View>}
-      {!!p.pins?.length && (
-        <View style={s.prompt}>
-          <T kind="bold" color={c.soft} style={{ fontSize: 15 }}>{t('Huy hiệu', 'Badges')}</T>
-          <View style={{ flexDirection: 'row', gap: 6 }}>
-            {p.pins.map((pin) => (
-              <View key={pin.id} style={{ flex: 1, alignItems: 'center', gap: 5 }}>
-                <Medal id={pin.id} tier={pinTier(pin)} size={88} live />
-                <T kind="bold" style={{ textAlign: 'center', fontSize: 14 }}>{t(...badgeLook[pin.id].name)}</T>
-              </View>
-            ))}
-          </View>
-        </View>
-      )}
+      <PinnedBadges key={p.id} person={p} />
       {shared.length > 0 && (
         <View style={s.prompt}>
           <T kind="bold" color={c.soft} style={{ fontSize: 15 }}>{other ? t('Hai bạn giống nhau', 'You both picked') : t('Chọn một', 'This or that')}</T>
@@ -187,6 +176,7 @@ export function PersonGlance({ person: p, note, asking, onPress }: { person: Per
           {top && <Pic art={stickerArt[top]} size={20} />}
         </View>
         <T kind="small" color={rate !== null && rate < 85 ? c.danger : c.soft} numberOfLines={1}>{facts.join(' · ')}</T>
+        <BadgeLine pins={p.pins} />
         {asking && alwaysThere(p) && <Always />}
         {both.length > 0 && <T kind="small" color={c.good} numberOfLines={1}>{t(`Cùng mê ${both.map((f) => dishName[f][0].toLowerCase()).join(', ')}`, `You both love ${both.map((f) => dishName[f][1].toLowerCase()).join(', ')}`)}</T>}
         {note ? <T numberOfLines={3}>{note}</T> : p.prompts[0] && <T kind="small" numberOfLines={2}>{`${t(...prompts[p.prompts[0].q])}: ${p.prompts[0].a}`}</T>}

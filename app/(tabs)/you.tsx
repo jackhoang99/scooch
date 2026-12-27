@@ -81,13 +81,16 @@ export default function You() {
             <Face person={me} size={worn ? 104 : 80} live />
             <View style={s.pencil}><PencilSimpleIcon size={16} color={c.white} weight="bold" /></View>
           </Pressable>
-          <View style={{ flex: 1 }}>
+          {/* A frame takes more room, so the name goes under the buttons rather than squeezed beside them. */}
+          <View style={{ flex: 1, paddingTop: worn ? 50 : 0, paddingRight: worn ? 0 : 108 }}>
             <T kind="big" numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 30, lineHeight: 42 }} accessibilityRole="header">{me.name}</T>
             {me.username ? <T kind="bold" numberOfLines={1}>@{me.username}</T> : null}
             {worn && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: -4 }}><Medal id={worn.id} tier={worn.tier} size={26} /><T kind="bold" color={c.soft} numberOfLines={1} style={{ flex: 1 }}>{t(...badgeLook[worn.id].name)}</T></View>}
           </View>
-          <Round label={inboxCount ? t(`Tin nhắn, ${inboxCount} mới`, `Messages, ${inboxCount} new`) : t('Tin nhắn', 'Messages')} onPress={() => router.push('/inbox')} style={{ alignSelf: 'flex-start' }}><ChatCircleDotsIcon size={24} color={c.ink} weight="bold" />{inboxCount > 0 && <View style={s.badge}><T kind="bold" color="#fff" style={{ fontSize: 11, lineHeight: 15 }}>{inboxCount > 9 ? '9+' : inboxCount}</T></View>}</Round>
-          <Round label={me.email ? t('Cài đặt', 'Settings') : t('Cài đặt. Email chưa xác nhận', 'Settings. Email not confirmed')} onPress={() => router.push('/settings')} style={{ alignSelf: 'flex-start' }}><GearSixIcon size={24} color={c.ink} weight="bold" />{!me.email && <View style={s.todo} />}</Round>
+          <View style={s.tools}>
+            <Round label={inboxCount ? t(`Tin nhắn, ${inboxCount} mới`, `Messages, ${inboxCount} new`) : t('Tin nhắn', 'Messages')} onPress={() => router.push('/inbox')} style={{ alignSelf: 'flex-start' }}><ChatCircleDotsIcon size={24} color={c.ink} weight="bold" />{inboxCount > 0 && <View style={s.badge}><T kind="bold" color="#fff" style={{ fontSize: 11, lineHeight: 15 }}>{inboxCount > 9 ? '9+' : inboxCount}</T></View>}</Round>
+            <Round label={me.email ? t('Cài đặt', 'Settings') : t('Cài đặt. Email chưa xác nhận', 'Settings. Email not confirmed')} onPress={() => router.push('/settings')} style={{ alignSelf: 'flex-start' }}><GearSixIcon size={24} color={c.ink} weight="bold" />{!me.email && <View style={s.todo} />}</Round>
+          </View>
         </View>
         <View style={s.stats}>
           <Stat n={me.meals} small={t('bữa đã ăn', me.meals === 1 ? 'meal' : 'meals')} />
@@ -184,6 +187,7 @@ const Hint = ({ title, icon, children }: { title: string; icon: React.ReactNode;
 
 const s = sheet(() => ({
   head: { borderRadius: 30, padding: 18, gap: 16 },
+  tools: { position: 'absolute', top: 0, right: 0, flexDirection: 'row', gap: 10 },
   stats: { flexDirection: 'row', backgroundColor: c.white, borderRadius: 20, paddingVertical: 10 },
   stat: { flex: 1, alignItems: 'center', paddingHorizontal: 2 },
   card: { backgroundColor: c.white, borderRadius: 24, padding: 16 },

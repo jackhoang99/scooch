@@ -3,25 +3,23 @@ import { useMemo, useState } from 'react'
 import { Pressable, Share, StyleSheet, View } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { areaMiddle, areas, cityMiddle } from '../shared/places'
-import { dishArt } from '../src/art'
+import { areas } from '../shared/places'
 import { BadgeBoard } from '../src/BadgeBoard'
 import { badges, factsOf, recap, spanOf, streak } from '../src/badges'
+import { EatenMap } from '../src/EatenMap'
 import { ArrowLeftIcon, CaretRightIcon } from '../src/icons'
-import { Map } from '../src/Map'
 import { Passport } from '../src/Passport'
 import { Recap } from '../src/Recap'
 import { useStore } from '../src/store'
 import { Head, useScrolled } from '../src/Head'
 import { c, sheet } from '../src/theme'
-import { Btn, Pic, Round, Sheet, T } from '../src/ui'
+import { Btn, Round, Sheet, T } from '../src/ui'
 import { DistrictBadge, DistrictBadges, districtStory, districtTiers } from '../src/DistrictBadges'
-import { day } from '../src/when'
-import { dishName, plural } from '../src/words'
+import { plural } from '../src/words'
 
 /** Where you've eaten, who with, and what you've earned along the way. Only you see this page. */
 export default function Journey() {
-  const { me, t, lang } = useStore()
+  const { me, t } = useStore()
   const { top, bottom } = useSafeAreaInsets()
   const { y, onScroll } = useScrolled()
   const [looking, setLooking] = useState(false)
@@ -37,9 +35,6 @@ export default function Journey() {
   const now = recap(h, spanOf('month', today.getFullYear(), today.getMonth()))
   const earned = all.filter((b) => b.level > 0).length
   const byArea = h.reduce<Record<string, number>>((n, e) => ((n[e.area] = (n[e.area] ?? 0) + 1), n), {})
-  // The map shows your own city; meals elsewhere stay in the list below it.
-  const mapped = Object.entries(byArea).filter(([a]) => areaMiddle[a] && (areas[me.city] as readonly string[]).includes(a))
-  const places = [...new globalThis.Map(h.filter((e) => e.place).map((e) => [`${e.place}|${e.area}`, e])).values()]
 
   const share = () =>
     Share.share({
@@ -84,24 +79,7 @@ export default function Journey() {
           {h.length === 0 ? (
             <T color={c.soft}>{t('Sau bữa đầu tiên, các phường bạn đã ăn sẽ hiện trên bản đồ.', 'After your first meal, the wards you’ve eaten in show up on the map.')}</T>
           ) : (
-            <>
-              <Map
-                height={230}
-                center={cityMiddle[me.city]}
-                label={t('Bản đồ các phường bạn đã ăn', 'Map of the wards you’ve eaten in')}
-                rings={mapped.map(([a, n]) => ({ id: a, ...areaMiddle[a], radius: 450 + n * 120, color: c.stool.red }))}
-                pins={mapped.map(([a, n]) => ({ id: a, ...areaMiddle[a], label: `${a} · ${n}` }))}
-              />
-              {places.slice(0, 12).map((e) => (
-                <View key={e.id} style={s.line}>
-                  <Pic art={dishArt[e.dish]} size={36} />
-                  <View style={{ flex: 1 }}>
-                    <T kind="bold" numberOfLines={1}>{e.place}</T>
-                    <T kind="small" color={c.soft} numberOfLines={1}>{`${t(...dishName[e.dish])} · ${e.area} · ${day(e.at, lang)}${e.hosted ? t(' · chủ bàn', ' · you hosted') : ''}`}</T>
-                  </View>
-                </View>
-              ))}
-            </>
+            <EatenMap city={me.city} history={h} />
           )}
         </View>
 

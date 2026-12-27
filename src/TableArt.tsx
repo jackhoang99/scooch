@@ -4,6 +4,7 @@ import { useReducedMotion } from 'react-native-reanimated'
 import Svg, { Circle, Ellipse, G, Line, Rect } from 'react-native-svg'
 import type { Color, Dish, Person, Vibe } from '../shared/core'
 import { dishArt, mascotArt } from './art'
+import { Face, wornBy } from './Face'
 import { CheckIcon, ClockIcon } from './icons'
 import { Pop, useLoop } from './motion'
 import { useStore } from './store'
@@ -11,7 +12,7 @@ import { c, sheet } from './theme'
 import { Pic } from './ui'
 import { vibeLook } from './vibes'
 
-type Sitter = Pick<Person, 'id' | 'name' | 'mascot' | 'color'>
+type Sitter = Pick<Person, 'id' | 'name' | 'mascot' | 'color' | 'pins' | 'tasted'>
 type Props = {
   size: number
   dish: Dish
@@ -124,8 +125,13 @@ export function TableArt({ size, dish, people, seats, asking, onEmpty, onPerson,
         const inside = (
           <>
             <View style={[styles.fill, missing && { opacity: 0.5 }]}>
-              <Stool size={mine} color={who?.color} faint={!!waits} />
-              {who && <Pic still art={mascotArt[who.mascot]} size={mine * 0.8} style={[styles.sitter, waits && { opacity: 0.55 }]} />}
+              {/* Someone wearing a badge sits in its frame; it takes the stool's place, a little bigger. */}
+              {who && wornBy(who) ? (
+                <View style={[styles.framed, { left: -mine * 0.06, top: -mine * 0.06 }, waits && { opacity: 0.55 }]}><Face person={who} size={mine * 1.12} still /></View>
+              ) : (
+                <Stool size={mine} color={who?.color} faint={!!waits} />
+              )}
+              {who && !wornBy(who) && <Pic still art={mascotArt[who.mascot]} size={mine * 0.8} style={[styles.sitter, waits && { opacity: 0.55 }]} />}
             </View>
             {(arrived || missing) && (
               <Pop when={arrived} big={1.5} style={[styles.tick, { width: mine * 0.38, height: mine * 0.38, borderRadius: mine * 0.19, backgroundColor: arrived ? '#1FA855' : '#8A93A8' }]}>
@@ -210,6 +216,7 @@ export function Stool({ size, color, faint }: { size: number; color?: Color; fai
 
 const styles = sheet(() => ({
   fill: { flex: 1 },
+  framed: { position: 'absolute' },
   sitter: { position: 'absolute', left: '10%', top: '7%' },
   tick: { position: 'absolute', right: '-12%', top: '-12%', borderWidth: 2, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
 }))

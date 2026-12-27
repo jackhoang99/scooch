@@ -1,7 +1,7 @@
 import { router } from 'expo-router'
 import { Pressable, View } from 'react-native'
 import type { Person, TableView } from '../shared/core'
-import { mascotArt } from './art'
+import { Face } from './Face'
 import { UserPlusIcon } from './icons'
 import { useDo, useStore } from './store'
 import { c, sheet } from './theme'
@@ -22,7 +22,7 @@ export function TableMates({ table: x, onPerson }: { table: TableView; onPerson?
         return (
           <View key={p.id} style={s.mate}>
             <Pressable onPress={() => onPerson?.(p)} disabled={!onPerson} accessibilityRole={onPerson ? 'button' : undefined} accessibilityLabel={onPerson ? t(`Xem hồ sơ ${p.name}`, `See ${p.name}’s profile`) : p.name} style={({ pressed }) => [s.who, pressed && { opacity: 0.7 }]}>
-              <View style={[s.face, { backgroundColor: c.stool[p.color] }]}><Pic art={mascotArt[p.mascot]} size={32} still /></View>
+              <Face person={p} size={42} still />
               <View style={{ flex: 1 }}>
                 <T kind="bold" numberOfLines={1}>{p.name}</T>
                 {p.id === x.host.id && <T kind="small" color={c.soft}>{t('Chủ bàn', 'Host')}</T>}
@@ -50,6 +50,5 @@ const s = sheet(() => ({
   box: { alignSelf: 'stretch', backgroundColor: c.white, borderRadius: 24, padding: 16, gap: 12 },
   mate: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   who: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  face: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   add: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 40, paddingHorizontal: 13, borderRadius: 13, backgroundColor: c.well },
 }))

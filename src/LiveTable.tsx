@@ -9,6 +9,7 @@ import { Album } from './Album'
 import { EndMeal } from './EndMeal'
 import { PersonSheet } from './PersonSheet'
 import { mascotArt } from './art'
+import { Face } from './Face'
 import { buzz } from './AskSheet'
 import { CameraIcon, LockSimpleIcon, ChatCircleDotsIcon, DiceFiveIcon, MapPinIcon, NavigationArrowIcon, ShieldCheckIcon } from './icons'
 import { leaveLive } from './liveMode'
@@ -136,8 +137,8 @@ export function LiveTable({ table: x, onMenu }: { table: TableView; onMenu: (s: 
                   const here = arrived.includes(p.id)
                   return (
                     <Pop key={p.id} when={here} big={1.2}>
-                      <View style={[s.face, { backgroundColor: c.stool[p.color], opacity: here ? 1 : 0.35 }]} accessibilityLabel={`${p.name}${here ? '' : t(' chưa tới', ' not here yet')}`}>
-                        <Pic art={mascotArt[p.mascot]} size={30} still={!here} />
+                      <View style={{ opacity: here ? 1 : 0.35 }} accessibilityLabel={`${p.name}${here ? '' : t(' chưa tới', ' not here yet')}`}>
+                        <Face person={p} size={46} still={!here} />
                       </View>
                     </Pop>
                   )
@@ -216,7 +217,6 @@ const s = sheet(() => ({
   hero: { borderRadius: 30, alignItems: 'center', justifyContent: 'center', paddingVertical: 22 },
   card: { backgroundColor: c.white, borderRadius: 26, padding: 18, gap: 14 },
   faces: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  face: { width: 46, height: 46, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   tileWrap: { width: '47%', flexGrow: 1 },
   tile: { height: 96, borderRadius: 24, padding: 16, justifyContent: 'space-between' },

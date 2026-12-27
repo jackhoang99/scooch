@@ -11,13 +11,13 @@ import { T } from './ui'
 export type { Pin, Ring } from './Map'
 
 /**
- * In the browser. The demo's places are made up, so it can draw them on an
- * OpenStreetMap map. Real places come from Google, whose terms only allow
+ * In the browser. The demo's places are made up, and the middle of a ward is our
+ * own, so those are drawn on an OpenStreetMap map. Real places come from Google, whose terms only allow
  * them on a Google map: with a Static Maps key they go on a Google map
  * picture, and without one the web app lists them instead.
  */
 export function Map(props: MapProps) {
-  return isDemo ? <Drawn {...props} /> : STATIC_KEY ? <Pictured {...props} /> : <Listed {...props} />
+  return isDemo || props.ours ? <Drawn {...props} /> : STATIC_KEY ? <Pictured {...props} /> : <Listed {...props} />
 }
 
 /** A Google Static Maps key for the web, if this build has one. Without it, real places are listed rather than drawn. */
@@ -82,10 +82,12 @@ function Pictured({ pins, rings = [], center, height, label }: MapProps) {
   )
 }
 
-function Drawn({ pins, rings = [], center, height, label, showsMe }: MapProps) {
+function Drawn({ pins, rings = [], center, height, label, showsMe, aim }: MapProps) {
   const box = useRef<HTMLElement | null>(null)
   const key = JSON.stringify([pins.map((p) => [p.id, p.lat, p.lng, p.label, p.count]), rings, center])
   const press = useRef(pins)
+  const pills = useRef<Record<string, HTMLElement>>({})
+  const drawn = useRef<{ map: L.Map; whole: L.LatLngBounds } | null>(null)
   press.current = pins
   useEffect(() => {
     const node = box.current
@@ -97,22 +99,43 @@ function Drawn({ pins, rings = [], center, height, label, showsMe }: MapProps) {
       L.circle([r.lat, r.lng], { radius: r.radius, color: r.color ?? c.ink, weight: 2, fillOpacity: 0.2 }).addTo(map)
       all.push([r.lat, r.lng])
     }
-    for (const p of pins) {
+    for (const [i, p] of pins.entries()) {
       const pill = document.createElement('div')
       pill.textContent = String(p.count ?? p.label)
       pill.setAttribute('aria-label', p.label)
       Object.assign(pill.style, {
         background: p.color ?? c.ink, color: c.white, font: '600 13px Lexend_600SemiBold, sans-serif', padding: '4px 9px', borderRadius: '12px',
         border: `2px solid ${c.white}`, whiteSpace: 'nowrap', transform: 'translate(-50%, -50%)', display: 'inline-block', cursor: p.onPress ? 'pointer' : 'default',
+        ...(p.count !== undefined && { minWidth: '32px', height: '32px', padding: '0 6px', borderRadius: '16px', boxSizing: 'border-box', lineHeight: '28px', textAlign: 'center' }),
       })
-      const m = L.marker([p.lat, p.lng], { icon: L.divIcon({ html: pill, className: '', iconSize: [0, 0] }) }).addTo(map)
+      pills.current[p.id] = pill
+      const m = L.marker([p.lat, p.lng], { icon: L.divIcon({ html: pill, className: '', iconSize: [0, 0] }), zIndexOffset: i * 1000 }).addTo(map)
       m.on('click', () => press.current.find((x) => x.id === p.id)?.onPress?.())
       all.push([p.lat, p.lng])
     }
     map.fitBounds(L.latLngBounds(all), { padding: [40, 40], maxZoom: 15 })
+    drawn.current = { map, whole: L.latLngBounds(all) }
     if (showsMe) map.locate({ watch: false }).on('locationfound', (e) => L.circleMarker(e.latlng, { radius: 7, color: c.white, weight: 3, fillColor: '#2F6BFF', fillOpacity: 1 }).addTo(map))
-    return () => void map.remove()
+    return () => {
+      drawn.current = null
+      map.remove()
+    }
   }, [key, showsMe])
+  const aimed = useRef(false)
+  useEffect(() => {
+    const d = drawn.current
+    if (d && aim) {
+      const p = d.map.latLngToContainerPoint([aim.lat, aim.lng])
+      const size = d.map.getSize()
+      d.map.panBy([p.x - size.x * aim.x, p.y - size.y / 2])
+    } else if (d && aimed.current) d.map.fitBounds(d.whole, { padding: [40, 40], maxZoom: 15 })
+    aimed.current = !!aim
+  }, [aim?.lat, aim?.lng, aim?.x]) // eslint-disable-line react-hooks/exhaustive-deps
+  // A new colour repaints the pin where it is, so the map stays where you'd moved it.
+  const colors = pins.map((p) => p.color ?? c.ink).join()
+  useEffect(() => {
+    for (const p of press.current) if (pills.current[p.id]) pills.current[p.id].style.background = p.color ?? c.ink
+  }, [colors])
   return <View ref={(n) => void (box.current = n as unknown as HTMLElement | null)} style={[s.box, { height }]} accessibilityLabel={label} />
 }
 

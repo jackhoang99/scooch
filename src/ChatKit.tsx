@@ -12,6 +12,7 @@ import { scheduleOnRN } from 'react-native-worklets'
 import { reactions } from '../shared/core'
 import type { Person, Quote, Reaction } from '../shared/core'
 import { mascotArt } from './art'
+import { Face } from './Face'
 import { buzz } from './AskSheet'
 import { ArrowBendUpLeftIcon, PushPinIcon, XIcon } from './icons'
 import { artOf } from './Stickers'
@@ -229,7 +230,7 @@ export function ReactionList({ reactions: all, people, me, onRemove }: { reactio
         const mine = id === me
         return (
           <Pressable key={id} disabled={!mine} onPress={onRemove} accessibilityRole={mine ? 'button' : undefined} style={({ pressed }) => [s.who, pressed && { opacity: 0.7 }]}>
-            <View style={[s.whoFace, { backgroundColor: p ? c.stool[p.color] : c.line }]}>{p && <Pic art={mascotArt[p.mascot]} size={26} still />}</View>
+            {p ? <Face person={p} size={40} still /> : <View style={[s.whoFace, { backgroundColor: c.line }]} />}
             <View style={{ flex: 1 }}>
               <T kind="bold">{mine ? t('Bạn', 'You') : (p?.name ?? '…')}</T>
               {mine && <T kind="small" color={c.soft}>{t('Chạm để gỡ', 'Tap to remove')}</T>}

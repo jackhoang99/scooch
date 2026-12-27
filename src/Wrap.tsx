@@ -19,7 +19,7 @@ import { BADGE_PINS } from '../shared/badges'
 import { useFrame } from './frame'
 import { rewards, tierOf } from './badges'
 import { FlipMedal } from './Medal'
-import { useBadges } from './newBadges'
+import { useBadges, useFirstWear } from './newBadges'
 
 /** Meals already wrapped up on this phone, so each one ends with a bang only once. */
 const KEY = 'scooch-wrapped'
@@ -53,6 +53,7 @@ export function Wrap() {
   const { me } = useStore()
   // Used here, where it's always running, so this phone knows which badges are old before a meal adds new ones.
   useBadges()
+  useFirstWear()
   const { data } = useData('tables', { city: me?.city ?? 'Sài Gòn' })
   const [ready, setReady] = useState(done !== null)
   useEffect(() => void loaded.then(() => setReady(true)), [])
