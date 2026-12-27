@@ -86,7 +86,7 @@ export function PlacePicker({ city, area, dish, picked, onPick, place, setPlace,
         </View>
         <Map height={150} center={picked} pins={[{ id: picked.placeId, lat: picked.lat, lng: picked.lng, label: picked.name }]} label={t(`Bản đồ: ${picked.name}`, `Map: ${picked.name}`)} />
         {middle && metres(middle, picked) > 2500 && (
-          <T kind="small" color={c.danger}>{t(`Quán này cách khu ${area} ${howFar(metres(middle, picked), true)}. Chọn đúng khu để khách tìm cho dễ nhé.`, `This place is ${howFar(metres(middle, picked), true)} from ${area}. Pick the right district so guests can find it.`)}</T>
+          <T kind="small" color={c.danger}>{t(`Quán này cách phường ${area} ${howFar(metres(middle, picked), true)}. Chọn đúng phường để khách tìm cho dễ nhé.`, `This place is ${howFar(metres(middle, picked), true)} from ${area}. Pick the right ward so guests can find it.`)}</T>
         )}
         <Btn tone="white" label={t('Đổi quán', 'Pick another place')} onPress={() => (onPick(null), setPlace(''), setAddress(''))} style={s.edge} />
       </View>
@@ -97,7 +97,7 @@ export function PlacePicker({ city, area, dish, picked, onPick, place, setPlace,
       <View style={{ gap: 14 }}>
         <Field label={t('Tên quán', 'Name of the place')} value={place} onChangeText={setPlace} maxLength={60} />
         <Field label={t('Địa chỉ', 'Address')} value={address} onChangeText={setAddress} maxLength={120} note={t('Chọn quán công cộng. Chỉ người bạn cho ngồi mới thấy tên quán và địa chỉ.', 'Pick a public place. Only people you let in see its name and address.')} />
-        <Btn tone="plain" label={t('Tìm trên Google Maps', 'Search Google Maps instead')} onPress={() => setByHand(false)} />
+        <Btn tone="plain" label={t('Tìm trên Google Maps', 'Search Google Maps instead')} onPress={() => (setByHand(false), setPlace(''), setAddress(''))} />
       </View>
     )
 
@@ -110,14 +110,14 @@ export function PlacePicker({ city, area, dish, picked, onPick, place, setPlace,
         maxLength={80}
         returnKeyType="search"
         onSubmitEditing={search}
-        note={area ? undefined : t('Chọn khu trước nhé.', 'Pick a district first.')}
+        note={area ? undefined : t('Chọn phường trước nhé.', 'Pick a ward first.')}
       />
       <Btn label={t('Tìm', 'Search')} disabled={!area || query.trim().length < 2 || busy} onPress={search} />
       {down && <T kind="bold" accessibilityLiveRegion="polite">{t('Google Maps chưa trả lời. Thử lại, hoặc tự nhập tên quán và địa chỉ bên dưới.', 'Google Maps isn’t answering. Try again, or type the name and address in below.')}</T>}
       {found && found.length > 0 && !showing && <Btn tone="plain" label={t(`Xem lại ${found.length} quán tìm được`, `See the ${found.length} places found again`)} onPress={() => setShowing(true)} />}
       <PlaceSheet open={showing} onClose={() => setShowing(false)} query={query} setQuery={setQuery} onSearch={search} area={area} found={found} onPick={pick} />
       <Btn tone={down ? 'white' : 'plain'} label={t('Không thấy quán? Tự nhập', 'Not there? Type it in')} onPress={() => setByHand(true)} />
-      <T kind="small" color={c.soft}>{t('Chỉ người bạn cho ngồi mới thấy tên quán và địa chỉ. Người khác chỉ thấy khu và số sao.', 'Only people you let in see the name and address. Others see only the district and the stars.')}</T>
+      <T kind="small" color={c.soft}>{t('Chỉ người bạn cho ngồi mới thấy tên quán và địa chỉ. Người khác chỉ thấy phường và số sao.', 'Only people you let in see the name and address. Others see only the ward and the stars.')}</T>
     </View>
   )
 }

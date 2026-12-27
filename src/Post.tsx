@@ -38,10 +38,10 @@ export function Mentions({ text, style, numberOfLines }: { text: string; style?:
   )
 }
 
-/** A post's topic, shown as a pill by the name: its first #hashtag, or else the dish. */
+/** A post's topic, shown as a pill by the name: its first #hashtag, or else the dish. Only a hashtag can be searched for: search looks at words, not dishes. */
 export const topicOf = (x: StoryView, t: (vi: string, en: string) => string) => {
   const tag = hashtags(x.caption)[0]
-  return tag ? { label: tag, q: `#${tag}` } : { label: t(...dishName[x.table.dish]), q: t(...dishName[x.table.dish]).toLowerCase() }
+  return tag ? { label: tag, q: `#${tag}` } : { label: t(...dishName[x.table.dish]), q: null }
 }
 
 /** The phone's own share sheet, with who and what. */
@@ -80,7 +80,7 @@ export function Post({ story: x, url, onMenu, onPerson, open = true, line }: { s
         <View style={s.top}>
           <Pressable onPress={() => onPerson(x.author)} hitSlop={6} style={{ flexShrink: 1 }}><T kind="bold" numberOfLines={1}>{userOf(x.author)}</T></Pressable>
           <CaretRightIcon size={12} color={c.soft} weight="bold" />
-          <Pressable onPress={() => searchFor(topic.q)} hitSlop={6} accessibilityRole="button" accessibilityLabel={t(`Chủ đề ${topic.label}`, `Topic ${topic.label}`)} style={{ flexShrink: 1 }}>
+          <Pressable onPress={() => topic.q && searchFor(topic.q)} disabled={!topic.q} hitSlop={6} accessibilityRole={topic.q ? 'button' : undefined} accessibilityLabel={t(`Chủ đề ${topic.label}`, `Topic ${topic.label}`)} style={{ flexShrink: 1 }}>
             <T numberOfLines={1} color={c.soft}>{topic.label}</T>
           </Pressable>
           <T color={c.soft} style={{ flexShrink: 0, marginLeft: 4, opacity: 0.8 }}>{ago(x.at, lang)}</T>

@@ -1,0 +1,55 @@
+import { Pressable, View } from 'react-native'
+import { badgeLook, nextUps, rewards, tierOf } from './badges'
+import { CaretRightIcon } from './icons'
+import { Medal } from './Medal'
+import { useBadges } from './newBadges'
+import { useStore } from './store'
+import { c, sheet } from './theme'
+import { T } from './ui'
+
+const SHOWN = 5
+
+/** Your badges in short, for your profile: the ones you wear, then your best, then what's closest. A way in to the journey page. */
+export function BadgeCard({ onPress }: { onPress: () => void }) {
+  const { t, me } = useStore()
+  const { all, fresh } = useBadges()
+  if (!all.length) return null
+  const tier = (b: (typeof all)[number]) => tierOf(b.level, b.levels.length)
+  const pins = (me?.pins ?? []).map((p) => p.id)
+  const place = (b: (typeof all)[number]) => (pins.includes(b.id) ? pins.indexOf(b.id) : pins.length)
+  const earned = all.filter((b) => b.level > 0).sort((a, b) => place(a) - place(b) || tier(b) - tier(a))
+  const row = [...earned, ...nextUps(all, SHOWN).filter((b) => !b.level)].slice(0, SHOWN)
+  const next = nextUps(all, 1)[0]
+  const goal = next?.levels[next.level]
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={t(`Huy hiệu, ${earned.length}/${all.length}. Xem hành trình của bạn`, `Badges, ${earned.length} of ${all.length}. See your journey`)} style={({ pressed }) => [s.box, pressed && { opacity: 0.85 }]}>
+      <View style={s.line}>
+        <T kind="title" style={{ flex: 1, fontSize: 20, lineHeight: 30 }}>{t('Huy hiệu', 'Badges')}</T>
+        <T kind="bold" color={c.soft}>{`${earned.length}/${all.length}`}</T>
+        <CaretRightIcon size={18} color={c.soft} weight="bold" />
+      </View>
+      {fresh.length > 0 && <View style={s.new}><Medal id={fresh[0].id} tier={1} size={30} /><T kind="bold" color="#101A3A" style={{ flexShrink: 1, fontSize: 14 }}>{`${t('Huy hiệu mới', 'New badge')}: ${t(...fresh[0].name)}${fresh.length > 1 ? ` +${fresh.length - 1}` : ''}`}</T></View>}
+      <View style={s.row}>{row.map((b) => <Medal key={b.id} id={b.id} tier={tier(b)} size={70} />)}</View>
+      {next && goal !== undefined && (
+        <View style={{ gap: 6 }}>
+          <View style={s.line}>
+            <T kind="bold" style={{ flex: 1 }}>{`${t('Tiếp theo', 'Next')}: ${t(...next.name)}`}</T>
+            <T kind="small" color={c.soft}>{`${next.have}/${goal}`}</T>
+          </View>
+          <View style={s.track}><View style={[s.fill, { width: `${Math.min(100, (next.have / goal) * 100)}%`, backgroundColor: badgeLook[next.id].to }]} /></View>
+          <T kind="small" color={c.soft}>{t(...next.how(goal))}</T>
+          <T kind="small" color={c.soft}>{`${t('Mở khoá', 'Unlocks')}: ${t(...rewards(next, next.level + 1)[0])}`}</T>
+        </View>
+      )}
+    </Pressable>
+  )
+}
+
+const s = sheet(() => ({
+  box: { backgroundColor: c.white, borderRadius: 26, padding: 18, gap: 14 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  new: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FFC21A', borderRadius: 17, paddingLeft: 8, paddingRight: 14, paddingVertical: 2 },
+  row: { flexDirection: 'row', justifyContent: 'space-between', marginHorizontal: -6 },
+  track: { height: 10, borderRadius: 5, backgroundColor: c.line, overflow: 'hidden' },
+  fill: { height: 10, borderRadius: 5 },
+}))

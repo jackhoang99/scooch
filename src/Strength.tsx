@@ -29,10 +29,10 @@ const missing = (p: Some): { tip: Two; step: number } | null => {
   if (!p.spice || !p.drinks) return { tip: ['Bạn ăn cay, uống bia tới đâu? Thêm vào nhé', 'Add how much chilli you take and whether you drink'], step: 2 }
   return null
 }
-/** Where a tap on the bar leads: the page with what's missing, or the whole form when nothing is. */
+/** Where a tap on the bar leads: the page with what's missing, or just the pages that count towards it when nothing is. */
 export const improve = (p: Some) => {
   const next = missing(p)
-  return next ? (`/edit?step=${next.step}` as const) : ('/edit' as const)
+  return next ? (`/edit?step=${next.step}` as const) : ('/edit?from=2' as const)
 }
 
 /** A bar, and the one thing that would fill it most. */

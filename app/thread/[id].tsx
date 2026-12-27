@@ -4,7 +4,7 @@ import { FlatList, KeyboardAvoidingView, Platform, Pressable, View } from 'react
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Person, Reaction, StoryView } from '../../shared/core'
 import { buzz } from '../../src/AskSheet'
-import { ArrowLeftIcon, AtIcon, PaperPlaneRightIcon } from '../../src/icons'
+import { ArrowLeftIcon, AtIcon, DotsThreeIcon, PaperPlaneRightIcon } from '../../src/icons'
 import { Loading } from '../../src/motion'
 import { usePhotoUrls } from '../../src/photos'
 import { Face, Mentions, Post, userOf } from '../../src/Post'
@@ -13,11 +13,12 @@ import { ReactButtons, ReactionChips } from '../../src/Reactions'
 import { useData, useDo, useStore } from '../../src/store'
 import { c, sheet, body } from '../../src/theme'
 import { INPUT, Btn, Chip, Chips, Field, Input, Round, Sheet, Stuck, T } from '../../src/ui'
+import { fold } from '../../src/search'
 import { ago } from '../../src/when'
 import { StoryMenu } from '../../src/PostMenu'
 
 /** The @word being typed at the end of the text, if any. */
-const typingAt = (text: string) => /(?:^|\s)@([A-Za-z0-9._]*)$/.exec(text)?.[1]
+const typingAt = (text: string) => /(?:^|\s)@([\p{L}\p{M}0-9._]*)$/u.exec(text)?.[1]
 
 /**
  * A post and its replies, Threads style: each reply hangs off the thread line,
@@ -40,11 +41,11 @@ export default function Thread() {
   const [why, setWhy] = useState('')
   const shut = () => (setHeld(null), setStep('menu'), setWhy(''))
   const back = () => (router.canGoBack() ? router.back() : router.replace('/explore'))
-  if (!x) return problem ? <Stuck problem={problem} /> : <Loading top={top} />
+  if (!x) return problem ? <Stuck problem={problem} words={problem === 'gone' ? t('Bài này không còn nữa.', 'This post is no longer here.') : undefined} /> : <Loading top={top} />
   const reactTo = (reply: string, reaction: Reaction | null) => void go(() => call('reactReply', { story: id, reply, reaction }))
   const word = typingAt(text)
-  const suggest = word === undefined ? [] : x.people.filter((p) => userOf(p).startsWith(word.toLowerCase())).slice(0, 5)
-  const mention = (p: Person) => setText(text.replace(/@([A-Za-z0-9._]*)$/, `@${userOf(p)} `))
+  const suggest = word === undefined ? [] : x.people.filter((p) => userOf(p).startsWith(fold(word))).slice(0, 5)
+  const mention = (p: Person) => setText(text.replace(/@([\p{L}\p{M}0-9._]*)$/u, `@${userOf(p)} `))
   const send = async () => {
     const words = text.trim()
     if (!words) return
@@ -70,7 +71,8 @@ export default function Thread() {
         contentContainerStyle={{ paddingBottom: 16, maxWidth: 620, width: '100%', alignSelf: 'center' }}
         ListHeaderComponent={<Post story={x.story} url={urls[x.story.photo]} onMenu={() => setMenu(x.story)} onPerson={setPerson} open={false} line={x.replies.length > 0} />}
         renderItem={({ item: r, index }) => (
-          <Pressable onLongPress={() => (buzz(), setHeld(r.id))} style={s.reply} accessibilityHint={r.mine ? t('Giữ để xoá', 'Long press to delete') : t('Giữ để báo cáo', 'Long press to report')}>
+          // Not one element to a screen reader, or the buttons inside couldn't be reached.
+          <Pressable accessible={false} onLongPress={() => (buzz(), setHeld(r.id))} style={s.reply}>
             <View style={{ alignItems: 'center', width: 40 }}>
               <Pressable onPress={() => setPerson(r.author)} hitSlop={6} accessibilityRole="button" accessibilityLabel={t(`Xem hồ sơ ${r.author.name}`, `See ${r.author.name}’s profile`)}><Face person={r.author} size={34} /></Pressable>
               {index < x.replies.length - 1 && <View style={s.thread} />}
@@ -78,7 +80,8 @@ export default function Thread() {
             <View style={{ flex: 1, gap: 2 }}>
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 <Pressable onPress={() => setPerson(r.author)} hitSlop={6}><T kind="bold">{userOf(r.author)}</T></Pressable>
-                <T color={c.soft}>{ago(r.at, lang)}</T>
+                <T color={c.soft} style={{ flex: 1 }}>{ago(r.at, lang)}</T>
+                <Pressable onPress={() => setHeld(r.id)} hitSlop={12} accessibilityRole="button" accessibilityLabel={t(`Tuỳ chọn cho bình luận của ${r.author.name}`, `Options for ${r.author.name}’s comment`)}><DotsThreeIcon size={20} color={c.soft} weight="bold" /></Pressable>
               </View>
               <Mentions text={r.text} />
               <ReactionChips counts={r.reactions ?? {}} mine={r.reacted ?? null} onReact={(v) => reactTo(r.id, v)} />
@@ -126,7 +129,7 @@ export default function Thread() {
         </Pressable>
       </View>
       <PersonSheet person={person} onClose={() => setPerson(null)} />
-      <StoryMenu story={menu} onClose={() => setMenu(null)} />
+      <StoryMenu story={menu} onClose={() => setMenu(null)} onGone={back} />
       <Sheet open={!!held} onClose={shut}>
         {(() => {
           const r = x.replies.find((y) => y.id === held)

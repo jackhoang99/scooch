@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Eaten } from '../shared/core.ts'
-import { badges, month, nextUp, streak } from '../src/badges.ts'
+import { badgeLook, badges, nextUps, recap, rewards, spanOf, streak, tierOf, unseenBadges } from '../src/badges.ts'
 
 const DAY = 24 * 3600_000
 // A Wednesday evening.
@@ -38,7 +38,7 @@ test('badges level up, secrets stay secret, and no-shows cost "Always there"', (
   assert.equal(get('sweet').secret, true)
   assert.equal(get('reliable').level, 1)
   assert.equal(badges(facts(h, { absent: 1 })).find((b) => b.id === 'reliable')!.have, 0)
-  const next = nextUp(all)!
+  const [next] = nextUps(all)
   assert.equal(next.secret, false)
   assert.ok(next.level < next.levels.length)
 })
@@ -46,5 +46,34 @@ test('badges level up, secrets stay secret, and no-shows cost "Always there"', (
 test('the month counts meals and first-time dishes', () => {
   const start = new Date(2026, 11, 1).getTime()
   const h = [meal(1, { dish: 'oc' }), meal(2), meal((now - start) / DAY + 3)]
-  assert.deepEqual(month(h, now), { meals: 2, newDishes: ['oc'], areas: 1 })
+  const { list, ...dec } = recap(h, spanOf('month', 2026, 11))
+  assert.equal(list.length, 2)
+  assert.deepEqual(dec, { meals: 2, newDishes: ['oc'], areas: 1, hosted: 0 })
+  assert.equal(recap(h, spanOf('month', 2026, 10)).meals, 1)
+  assert.equal(recap(h, spanOf('year', 2026, 0)).meals, 3)
+  assert.equal(recap(h, spanOf('year', 2025, 0)).meals, 0)
+  assert.equal(recap(h, spanOf('all', 0, 0)).meals, 3)
+})
+
+test('a meal at midnight on the first belongs to the new month', () => {
+  const { from, to } = spanOf('month', 2026, 11)
+  const at = (n: number) => meal(0, { at: n })
+  assert.equal(recap([at(from), at(from - 1), at(to), at(to - 1)], { from, to }).meals, 2)
+  assert.equal(to, new Date(2027, 0, 1).getTime())
+})
+
+test('a badge is new only when it goes up, and its last level is gold', () => {
+  const before = Object.fromEntries(badges(facts([meal(2), meal(3)])).map((b) => [b.id, b.level]))
+  const after = badges(facts([meal(1, { hosted: true }), meal(2), meal(3)]))
+  assert.deepEqual(unseenBadges(after, before).map((b) => b.id), ['host'])
+  assert.deepEqual(unseenBadges(after, Object.fromEntries(after.map((b) => [b.id, b.level]))), [])
+  assert.deepEqual([tierOf(0, 3), tierOf(1, 3), tierOf(2, 3), tierOf(3, 3), tierOf(1, 1), tierOf(1, 2), tierOf(2, 2)], [0, 1, 2, 3, 3, 1, 3])
+})
+
+test('every level of every badge gives you something, and no two badges share a look', () => {
+  const all = badges(facts([]))
+  for (const b of all) for (let i = 1; i <= b.levels.length; i++) assert.ok(rewards(b, i)[0]?.every(Boolean), `${b.id} ${i}`)
+  assert.match(rewards(all.find((b) => b.id === 'dawn')!, 1)[0][1], /Phở at dawn.*phở bowl/)
+  assert.equal(rewards(all.find((b) => b.id === 'host')!, 2).length, 2)
+  assert.equal(new Set(all.map((b) => badgeLook[b.id].to)).size, all.length)
 })

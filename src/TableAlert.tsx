@@ -32,18 +32,19 @@ export function AlertSheet({ city, open, onClose }: { city: City; open: boolean;
   const { go, busy } = useDo()
   const was = me?.alert?.city === city ? me.alert : null
   const [picked, setPicked] = useState<Dish[]>(was?.dishes ?? [])
-  const [where, setWhere] = useState<string[]>(was?.areas ?? [])
+  // An alert from before the list changed may name an area that's gone; it has no chip to turn off, so leave it out.
+  const [where, setWhere] = useState<string[]>((was?.areas ?? []).filter((a) => (areas[city] as readonly string[]).includes(a)))
   const flip = <T,>(xs: T[], x: T) => (xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x])
   return (
     <Sheet open={open} onClose={onClose}>
       <T kind="title">{t('Báo khi có bàn hợp', 'Tell me when a table opens')}</T>
-      <T color={c.soft}>{t(`Có bàn mới ở ${city} khớp với lựa chọn này là Scooch báo ngay. Không chọn gì là món nào, khu nào cũng được.`, `The moment a new table in ${city} matches, Scooch lets you know. Leave a row empty for any.`)}</T>
+      <T color={c.soft}>{t(`Có bàn mới ở ${city} khớp với lựa chọn này là Scooch báo ngay. Không chọn gì là món nào, phường nào cũng được.`, `The moment a new table in ${city} matches, Scooch lets you know. Leave a row empty for any.`)}</T>
       <View style={{ gap: 8 }}>
         <Label>{t('Món', 'Dishes')}</Label>
         <Chips>{dishes.map((d) => <Chip key={d} art={dishArt[d]} label={t(...dishName[d])} on={picked.includes(d)} onPress={() => setPicked(flip(picked, d))} />)}</Chips>
       </View>
       <View style={{ gap: 8 }}>
-        <Label>{t('Khu', 'Districts')}</Label>
+        <Label>{t('Phường', 'Wards')}</Label>
         <Chips>{(areas[city] as readonly string[]).map((a) => <Chip key={a} label={a} on={where.includes(a)} onPress={() => setWhere(flip(where, a))} />)}</Chips>
       </View>
       <Btn label={t('Bật thông báo', 'Turn on the alert')} disabled={busy} onPress={async () => (await go(() => call('alert', { city, dishes: picked, areas: where }))) && onClose()} />

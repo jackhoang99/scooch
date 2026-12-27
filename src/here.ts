@@ -82,7 +82,7 @@ export function useSharing() {
         listeners.forEach((f) => f())
         if (Date.now() - last < 20_000) return
         last = Date.now()
-        for (const id of key.split(',')) send.current('spot', { id, lat: p.coords.latitude, lng: p.coords.longitude }).catch(() => {})
+        for (const id of key.split(',')) send.current('spot', { id, lat: p.coords.latitude, lng: p.coords.longitude, keep: true }).catch(() => {})
       })
       if (stopped) sub.remove()
     })()

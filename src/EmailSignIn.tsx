@@ -28,6 +28,10 @@ export function EmailSignIn({ onBack }: { onBack: () => void }) {
   const [left, setLeft] = useState(0)
   const [busy, setBusy] = useState(false)
   const [wrong, setWrong] = useState<string | null>(null)
+  // Each code sent replaces the one before it, so after a second one we say which email to use.
+  const [sends, setSends] = useState<{ to: string; n: number; at: number } | null>(null)
+  const again = !!sends && sends.to === sentTo && sends.n > 1
+  const sentAt = sends ? new Date(sends.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''
   const box = useRef<ComponentRef<typeof TextInput>>(null)
   // Checked only when you press send; typing again clears what was said.
   const check = checkEmail(email)
@@ -71,6 +75,7 @@ export function EmailSignIn({ onBack }: { onBack: () => void }) {
           : t('Chưa gửi được mã. Kiểm tra email rồi thử lại.', 'Couldn’t send the code. Check the address and try again.'),
       )
     }
+    setSends((p) => ({ to, n: p?.to === to ? p.n + 1 : 1, at: Date.now() }))
     setLeft(WAIT)
   }
   const verify = async (token: string) => {
@@ -80,7 +85,11 @@ export function EmailSignIn({ onBack }: { onBack: () => void }) {
     setBusy(false)
     if (error) {
       setCode('')
-      setWrong(t('Mã chưa đúng hoặc đã hết hạn.', 'That code is wrong or has run out.'))
+      setWrong(
+        again
+          ? t(`Mã chưa đúng hoặc đã cũ. Dùng mã trong thư mới nhất, gửi lúc ${sentAt}.`, `That code is wrong or old. Use the one in the newest email, sent at ${sentAt}.`)
+          : t('Mã chưa đúng hoặc đã hết hạn.', 'That code is wrong or has run out.'),
+      )
       return
     }
     buzz('success')
@@ -149,6 +158,9 @@ export function EmailSignIn({ onBack }: { onBack: () => void }) {
               <Btn tone="plain" label={t('Đổi email', 'Change email')} onPress={() => (setSentTo(null), setCode(''), setWrong(null))} style={{ minHeight: 44 }} />
               <Btn tone="plain" label={sending ? t('Đang gửi…', 'Sending…') : left > 0 ? t(`Gửi lại sau ${left}s`, `Resend in ${left}s`) : t('Gửi lại mã', 'Resend code')} disabled={busy || sending || left > 0} onPress={send} style={{ minHeight: 44 }} />
             </View>
+            {again && !sending && (
+              <T kind="bold" accessibilityLiveRegion="polite">{t(`Đã gửi mã mới lúc ${sentAt}. Mã trong các thư trước không còn dùng được.`, `New code sent at ${sentAt}. Codes in earlier emails no longer work.`)}</T>
+            )}
             <T kind="small" color={c.soft}>{t('Không thấy thư? Xem trong mục Quảng cáo hoặc Spam.', 'Can’t see it? Check Promotions or Spam.')}</T>
           </>
         )}

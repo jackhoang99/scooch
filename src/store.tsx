@@ -395,6 +395,25 @@ export function useDo() {
   }
   return { go, busy }
 }
+/** For chat: each message waits for the one before it, so typing fast never drops one. */
+export function useLine() {
+  const { say } = useStore()
+  const line = useRef<Promise<unknown>>(Promise.resolve())
+  return (f: () => Promise<unknown>): Promise<boolean> => {
+    const mine = line.current.then(async () => {
+      try {
+        say(null)
+        await slowly(f())
+        return true
+      } catch (e) {
+        say(troubleOf(e))
+        return false
+      }
+    })
+    line.current = mine
+    return mine
+  }
+}
 export const troubleWords = problemText
 
 /** Pull to refresh: reload, and let the spinner show for a moment so it feels like something happened. */

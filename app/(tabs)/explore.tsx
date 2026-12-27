@@ -81,7 +81,7 @@ export default function Explore() {
         seen={seen}
         onSeen={mark}
         onClose={() => setWatching(null)}
-        onMenu={setMenu}
+        onMenu={(x) => setTimeout(() => setMenu(x), 400)}
         onPerson={(p) => setTimeout(() => setPerson(p), 400)}
       />
       <PersonSheet person={person} onClose={() => setPerson(null)} />

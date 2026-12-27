@@ -1,11 +1,15 @@
 import { Fragment } from 'react'
 import type { ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
-import { stickers } from '../shared/core'
+import { dishes, foodLevel, stickers } from '../shared/core'
 import type { Person } from '../shared/core'
+import { alwaysThere } from '../shared/badges'
 import { dishArt, mascotArt, stickerArt } from './art'
-import { BriefcaseIcon, CakeIcon, ChatsCircleIcon, HouseIcon, SparkleIcon, TranslateIcon } from './icons'
+import { badgeLook } from './badges'
+import { BriefcaseIcon, CakeIcon, ChatsCircleIcon, HouseIcon, SealCheckIcon, SparkleIcon, TranslateIcon } from './icons'
 import { useStore } from './store'
+import { Face, pinTier, wornBy } from './Face'
+import { Medal, metal } from './Medal'
 import { Stagger } from './motion'
 import { Stool } from './TableArt'
 import { c, sheet } from './theme'
@@ -24,6 +28,8 @@ export function PersonCard({ person: p }: { person: Person }) {
   const { t, lang, me } = useStore()
   const got = stickers.filter((x) => p.stickers[x])
   const title = milestone(p.meals)
+  const level = foodLevel(p.tasted)
+  const worn = wornBy(p)
   // On someone else, only the picks you share. On your own card, all of yours.
   const other = !!me && me.id !== p.id
   const shared = (p.picks ?? []).filter((x) => !other || me.picks?.some((y) => y.q === x.q && y.a === x.a))
@@ -42,14 +48,16 @@ export function PersonCard({ person: p }: { person: Person }) {
   return (
     <Stagger style={{ gap: 12 }}>
       <View style={[s.hero, { backgroundColor: `${c.stool[p.color]}47` }]}>
-        <View style={s.seat}>
-          <Stool size={150} color={p.color} />
-          <Pic art={mascotArt[p.mascot]} size={118} style={{ position: 'absolute', top: 12 }} />
+        <View style={[s.seat, worn && { top: 34 }]}>
+          {!worn && level === 3 && <View style={[s.ring, { borderColor: metal[3] }]} />}
+          {worn ? <Face person={p} size={158} live /> : <Stool size={150} color={p.color} />}
+          {!worn && <Pic art={mascotArt[p.mascot]} size={118} style={{ position: 'absolute', top: 12 }} />}
         </View>
         <View style={s.plate}>
           <T kind="big" numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 34, lineHeight: 46 }}>{p.name}</T>
           {p.username ? <T kind="bold" color={c.soft}>@{p.username}</T> : null}
-          {title && <T kind="bold">{t(...title)}</T>}
+          {worn && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: -4 }}><Medal id={worn.id} tier={worn.tier} size={28} /><T kind="bold">{t(...badgeLook[worn.id].name)}</T></View>}
+          {!worn && (title || level === 3) && <T kind="bold">{[title && t(...title), level === 3 && t(`Đủ ${dishes.length} món`, `All ${dishes.length} dishes`)].filter(Boolean).join(' · ')}</T>}
         </View>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.basics} contentContainerStyle={s.basicsRow}>
@@ -61,6 +69,20 @@ export function PersonCard({ person: p }: { person: Person }) {
         ))}
       </ScrollView>
       <Facts person={p} rate={rate} />
+      {alwaysThere(p) && <View style={s.always}><Always /></View>}
+      {!!p.pins?.length && (
+        <View style={s.prompt}>
+          <T kind="bold" color={c.soft} style={{ fontSize: 15 }}>{t('Huy hiệu', 'Badges')}</T>
+          <View style={{ flexDirection: 'row', gap: 6 }}>
+            {p.pins.map((pin) => (
+              <View key={pin.id} style={{ flex: 1, alignItems: 'center', gap: 5 }}>
+                <Medal id={pin.id} tier={pinTier(pin)} size={88} live />
+                <T kind="bold" style={{ textAlign: 'center', fontSize: 14 }}>{t(...badgeLook[pin.id].name)}</T>
+              </View>
+            ))}
+          </View>
+        </View>
+      )}
       {shared.length > 0 && (
         <View style={s.prompt}>
           <T kind="bold" color={c.soft} style={{ fontSize: 15 }}>{other ? t('Hai bạn giống nhau', 'You both picked') : t('Chọn một', 'This or that')}</T>
@@ -74,6 +96,15 @@ export function PersonCard({ person: p }: { person: Person }) {
         </View>
       )}
       {p.prompts.map((x) => <Prompt key={x.q} q={t(...prompts[x.q])} a={x.a} />)}
+      {p.signature && (
+        <View style={[s.prompt, s.dish]}>
+          <View style={[s.signature, { backgroundColor: c.ground[p.signature] }]}><Pic art={dishArt[p.signature]} size={42} /></View>
+          <View style={{ flex: 1 }}>
+            <T kind="bold" color={c.soft} style={{ fontSize: 15 }}>{t('Món tủ', 'Signature dish')}</T>
+            <T kind="title" style={{ fontSize: 22, lineHeight: 32 }}>{t(...dishName[p.signature])}</T>
+          </View>
+        </View>
+      )}
       {p.foods.length > 0 && (
         <View style={s.prompt}>
           <T kind="bold" color={c.soft} style={{ fontSize: 15 }}>{t('Ăn hoài không chán', 'Could eat every day')}</T>
@@ -124,8 +155,19 @@ const Fact = ({ big, small, warn }: { big: string; small: string; warn?: boolean
   </View>
 )
 
+/** The perk of the "Always there" badge: hosts see it next to a request. */
+function Always() {
+  const { t } = useStore()
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+      <SealCheckIcon size={17} color={c.good} weight="fill" />
+      <T kind="bold" color={c.good} style={{ fontSize: 13.5 }}>{t('Luôn có mặt', 'Always shows up')}</T>
+    </View>
+  )
+}
+
 /** One line on someone, for lists: enough to decide whether to look closer. */
-export function PersonGlance({ person: p, note, onPress }: { person: Person; note?: string; onPress?: () => void }) {
+export function PersonGlance({ person: p, note, asking, onPress }: { person: Person; note?: string; /** They're asking for a stool, so say if they always turn up. */ asking?: boolean; onPress?: () => void }) {
   const { t, lang, me } = useStore()
   const both = me && me.id !== p.id ? p.foods.filter((f) => me.foods.includes(f)).slice(0, 2) : []
   const rate = showUp(p)
@@ -137,7 +179,7 @@ export function PersonGlance({ person: p, note, onPress }: { person: Person; not
   ].filter(Boolean)
   const inside = (
     <>
-      <View style={[s.face, { backgroundColor: c.stool[p.color] }]}><Pic art={mascotArt[p.mascot]} size={44} /></View>
+      <Face person={p} size={wornBy(p) ? 64 : 54} />
       <View style={{ flex: 1, gap: 2 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <T kind="bold" numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>
@@ -145,6 +187,7 @@ export function PersonGlance({ person: p, note, onPress }: { person: Person; not
           {top && <Pic art={stickerArt[top]} size={20} />}
         </View>
         <T kind="small" color={rate !== null && rate < 85 ? c.danger : c.soft} numberOfLines={1}>{facts.join(' · ')}</T>
+        {asking && alwaysThere(p) && <Always />}
         {both.length > 0 && <T kind="small" color={c.good} numberOfLines={1}>{t(`Cùng mê ${both.map((f) => dishName[f][0].toLowerCase()).join(', ')}`, `You both love ${both.map((f) => dishName[f][1].toLowerCase()).join(', ')}`)}</T>}
         {note ? <T numberOfLines={3}>{note}</T> : p.prompts[0] && <T kind="small" numberOfLines={2}>{`${t(...prompts[p.prompts[0].q])}: ${p.prompts[0].a}`}</T>}
       </View>
@@ -161,6 +204,10 @@ export function PersonGlance({ person: p, note, onPress }: { person: Person; not
 const s = sheet(() => ({
   hero: { height: 300, borderRadius: 30, overflow: 'hidden', justifyContent: 'flex-end', padding: 14 },
   seat: { position: 'absolute', top: 26, left: 0, right: 0, alignItems: 'center' },
+  ring: { position: 'absolute', top: -14, width: 168, height: 168, borderRadius: 52, borderWidth: 7 },
+  signature: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
+  always: { backgroundColor: c.goodFill, borderRadius: 18, paddingVertical: 10, alignItems: 'center' },
+  dish: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   plate: { backgroundColor: c.white, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 8, alignSelf: 'flex-start', maxWidth: '100%' },
   basics: { flexGrow: 0, backgroundColor: c.white, borderRadius: 22 },
   basicsRow: { alignItems: 'center', paddingHorizontal: 16, minHeight: 56 },
@@ -174,5 +221,4 @@ const s = sheet(() => ({
   facts: { flexDirection: 'row', gap: 8 },
   fact: { flex: 1, backgroundColor: c.white, borderRadius: 22, paddingVertical: 10, paddingHorizontal: 6, alignItems: 'center' },
   glance: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  face: { width: 54, height: 54, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
 }))

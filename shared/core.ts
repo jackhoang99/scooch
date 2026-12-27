@@ -3,6 +3,8 @@
  * these on the phone. For real users the same rules live in Postgres, in
  * supabase/migrations, and the two must be changed together.
  */
+import { badgeIds, badgeLevels, BADGE_PINS } from './badges.ts'
+import type { BadgeId, Pin } from './badges.ts'
 import { areas, cities, cityMiddle, inVietnam, metres } from './places.ts'
 import type { City } from './places.ts'
 
@@ -120,6 +122,10 @@ export type User = Profile & {
   /** People they'd happily eat with again. Two people who pick each other become food friends. */
   again?: string[]
   bank?: Bank | null
+  /** The dish they show off on their profile, once they've tried enough of them. */
+  signature?: Dish | null
+  /** Badges they chose to show on their profile, in their order. */
+  pinned?: BadgeId[]
   /** When each late cancel happened, newest last: three in a month means a week off. */
   cancelTimes?: number[]
   /** Until when a late cancel pauses them. A pause that runs longer is for missed meals. */
@@ -267,6 +273,11 @@ export type Person = Pick<Profile, 'name' | 'username' | 'mascot' | 'color' | 'b
   absent: number
   lateCancels: number
   stickers: Partial<Record<Sticker, number>>
+  /** How many different dishes they've eaten here, for their food level. Missing from older servers. */
+  tasted?: number
+  signature?: Dish | null
+  /** Badges they chose to show, with the level each has reached now. Missing from older servers. */
+  pins?: Pin[]
 }
 export type TableView = Omit<Plan, 'place' | 'address' | 'placeId' | 'lat' | 'lng'> & {
   id: string
@@ -364,6 +375,12 @@ const DAY = 24 * HOUR
 /** A meal counts as over two hours after it starts. */
 export const MEAL = 2 * HOUR
 /** How long a host can say the meal will be, in minutes. */
+/** Different dishes eaten for each food level. The first unlocks a signature dish, the last a gold ring. */
+export const FOOD_LEVELS = [3, 7, dishes.length] as const
+/** 0 to 3, from how many different dishes someone has eaten. */
+export const foodLevel = (tasted = 0) => FOOD_LEVELS.filter((n) => tasted >= n).length
+/** Tables someone can have open at once, and once they've hosted `after` meals that happened. */
+export const OPEN_TABLES = { normal: 5, more: 8, after: 5 }
 export const lengths = [60, 90, 120, 180, 240]
 /** How long this table's meal is. Tables from before hosts could choose last two hours. */
 export const lasts = (x: { mins?: number }) => (x.mins ? x.mins * 60_000 : MEAL)
@@ -519,26 +536,39 @@ const missed = (marks: number, others: number) => marks >= Math.min(2, others) &
 
 /** Meals eaten, stickers and no-shows for everyone, in one pass. */
 const records = ({ db, now }: Ctx) => {
-  const all: Record<string, { meals: number; absent: number; stickers: Partial<Record<Sticker, number>> }> = {}
+  const all: Record<string, { meals: number; absent: number; stickers: Partial<Record<Sticker, number>>; dishes: Set<Dish> }> = {}
   for (const t of Object.values(db.tables)) {
     if (now < overAt(t) || t.seated.length < 2) continue
     for (const id of t.seated) {
-      const r = (all[id] ??= { meals: 0, absent: 0, stickers: {} })
+      const r = (all[id] ??= { meals: 0, absent: 0, stickers: {}, dishes: new Set() })
       const said = t.seated.filter((o) => o !== id).map((o) => t.thanks[o]?.[id])
       if (missed(said.filter((s) => s === 'absent').length, t.seated.length - 1)) r.absent++
-      else r.meals++
+      else {
+        r.meals++
+        r.dishes.add(t.dish)
+      }
       for (const s of said) if (s && s !== 'absent') r.stickers[s] = (r.stickers[s] ?? 0) + 1
     }
   }
   return all
 }
+/** Pinned badges as they stand now: one that's no longer earned (a no-show, say) drops off. */
+const pinsOf = (c: Ctx, id: string, rec: ReturnType<typeof records>): Pin[] => {
+  const pinned = c.db.users[id]?.pinned ?? []
+  if (!pinned.length) return []
+  const got = levelsOf(c, id, rec)
+  return pinned.filter((b) => got[b] > 0).map((b) => ({ id: b, level: got[b] }))
+}
+const levelsOf = (c: Ctx, id: string, rec: ReturnType<typeof records>) =>
+  badgeLevels({ city: c.db.users[id].city, passport: passport(c, id), stickers: rec[id]?.stickers ?? {}, friends: friendsOf(c.db, id).length, absent: rec[id]?.absent ?? 0, lateCancels: c.db.users[id].cancels ?? 0 })
 const person = (c: Ctx, id: string, rec: ReturnType<typeof records>): Person => {
   const u = c.db.users[id]
   const { meals, absent, stickers: got } = rec[id] ?? { meals: 0, absent: 0, stickers: {} }
+  const food = { tasted: rec[id]?.dishes.size ?? 0, signature: u?.signature ?? null, pins: pinsOf(c, id, rec) }
   const basics = { home: u?.home ?? '', sign: u?.sign ?? '', mbti: u?.mbti ?? '', spice: u?.spice ?? 0, drinks: u?.drinks ?? 0, picks: u?.picks ?? [] }
-  if (!u) return { id, name: '…', username: '', mascot: 'koala', color: 'blue', birthYear: 2000, foods: [], diets: [], talk: 2, languages: [], prompts: [], work: '', ...basics, meals, absent, lateCancels: 0, stickers: got }
+  if (!u) return { id, name: '…', username: '', mascot: 'koala', color: 'blue', birthYear: 2000, foods: [], diets: [], talk: 2, languages: [], prompts: [], work: '', ...basics, meals, absent, lateCancels: 0, stickers: got, ...food }
   const { name, mascot, color, birthYear, foods, diets: d, talk, languages: l, prompts, work } = u
-  return { id, name, username: u.username ?? '', mascot, color, birthYear, foods, diets: d, talk, languages: l ?? ['vi'], prompts: prompts ?? [], work: work ?? '', ...basics, meals, absent, lateCancels: u.cancels ?? 0, stickers: got }
+  return { id, name, username: u.username ?? '', mascot, color, birthYear, foods, diets: d, talk, languages: l ?? ['vi'], prompts: prompts ?? [], work: work ?? '', ...basics, meals, absent, lateCancels: u.cancels ?? 0, stickers: got, ...food }
 }
 
 /** After a no-show counts: a warning, then two weeks off, then the account closes. */
@@ -582,6 +612,9 @@ const passport = (c: Ctx, id: string): Passport => {
     history: history.sort((a, b) => b.at - a.at),
   }
 }
+/** At their limit of open tables, which goes up once they've hosted a few meals. */
+const hostFull = (c: Ctx) =>
+  Object.values(c.db.tables).filter((t) => t.host === c.id && t.at > c.now).length >= (passport(c, c.id).history.filter((e) => e.hosted).length >= OPEN_TABLES.after ? OPEN_TABLES.more : OPEN_TABLES.normal)
 /** Lowercase without Vietnamese accents, so "banh mi" finds "Bánh mì". */
 const fold = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase()
 const apart = (db: Db, a: string, b: string) => !!(db.users[a]?.blocked.includes(b) || db.users[b]?.blocked.includes(a))
@@ -796,6 +829,16 @@ const lateCancel = (c: Ctx, who: string) => {
   u.lateUntil = until
   if (!u.pausedUntil || u.pausedUntil < until) u.pausedUntil = until
 }
+/** Take a table away and tell everyone who had a seat, or was waiting for one, why. */
+const callOff = (c: Ctx, t: Table, reason: CancelReason, note: string) => {
+  const told = [...t.seated, ...t.asks.filter((x) => x.state !== 'declined').flatMap((x) => [x.from, ...(x.plus ? [x.plus] : [])])].filter((p) => p !== t.host)
+  for (const p of new Set(told)) {
+    const u = c.db.users[p]
+    if (!u) continue
+    u.notices = [...(u.notices ?? []), { id: newId(c.now), title: t.title, at: t.at, host: c.db.users[t.host].name, reason, note, when: c.now }].slice(-10)
+  }
+  delete c.db.tables[t.id]
+}
 const ban = (c: Ctx, who: string, why: string) => {
   const u = c.db.users[who]
   if (!u || u.banned) return
@@ -803,7 +846,7 @@ const ban = (c: Ctx, who: string, why: string) => {
   c.db.reports.push({ by: 'scooch', about: who, why, table: '', at: c.now })
   for (const t of Object.values(c.db.tables)) {
     if (t.at <= c.now) continue
-    if (t.host === who) delete c.db.tables[t.id]
+    if (t.host === who) callOff(c, t, 'other', '')
     else if (t.seated.includes(who) || t.asks.some((a) => a.from === who)) {
       leaveTable(c, t, who)
       refill(c, t)
@@ -936,6 +979,8 @@ export const actions = {
     if (!old && a.agreed !== true) throw new Nope('agree-first')
     // Women-only tables rely on this answer, so it can't be switched later.
     if (old && old.gender !== p.gender) throw new Nope('bad-input')
+    // Nor who people know you as: name, username and birth year stay as they were when you joined.
+    if (old && (old.name !== p.name || old.birthYear !== p.birthYear || (a.username && old.username && a.username !== old.username))) throw new Nope('bad-input')
     let username = old?.username ?? freeUsername(c.db, handle(p.name), c.id)
     if (a.username !== undefined && a.username !== '') {
       if (typeof a.username !== 'string') throw new Nope('bad-input')
@@ -961,6 +1006,29 @@ export const actions = {
     if (!/^[0-9A-Za-z]+$/.test(account)) throw new Nope('bad-input')
     const holder = text(a.bank.holder, 2, 50).toUpperCase()
     u.bank = { bank: one(a.bank.bank, Object.keys(banks) as BankCode[]), account, holder }
+  },
+  /** The dish to show on your profile, or null for none: one you've eaten, from food level 1. */
+  signature(c: Ctx, a: { dish: Dish | null }) {
+    const u = me(c)
+    if (a?.dish === null) {
+      u.signature = null
+      return
+    }
+    const dish = one(a?.dish, dishes)
+    const eaten = records(c)[c.id]?.dishes
+    if (!eaten?.has(dish) || foodLevel(eaten.size) < 1) throw new Nope('bad-input')
+    u.signature = dish
+  },
+  /** The badges to show on your profile, up to three, in order. Only ones you've earned. */
+  pins(c: Ctx, a: { ids: BadgeId[] }) {
+    const u = me(c)
+    // Checked against the list, then kept in the order they were picked.
+    if (some(a?.ids, badgeIds).length !== a.ids.length) throw new Nope('bad-input')
+    const ids = [...a.ids]
+    if (ids.length > BADGE_PINS) throw new Nope('bad-input')
+    const got = levelsOf(c, c.id, records(c))
+    if (ids.some((b) => !got[b])) throw new Nope('bad-input')
+    u.pinned = ids
   },
   /** "I'd eat with them again." Private: nobody learns who didn't pick them. */
   again(c: Ctx, a: { person: string; yes: boolean }) {
@@ -1005,7 +1073,7 @@ export const actions = {
     if (at < c.now + 15 * 60_000) throw new Nope('past')
     if (at > c.now + 30 * DAY) throw new Nope('bad-input')
     free(c, c.id, at)
-    if (Object.values(c.db.tables).filter((t) => t.host === c.id && t.at > c.now).length >= 5) throw new Nope('too-many')
+    if (hostFull(c)) throw new Nope('too-many')
     const womenOnly = a.womenOnly === true
     if (womenOnly && c.db.users[c.id].gender !== 'woman') throw new Nope('bad-input')
     const pay = one(a.pay, pays)
@@ -1241,14 +1309,7 @@ export const actions = {
       // Calling off a table people are counting on: on the day it shows, and within four hours it pauses you too.
       if (guests && t.at - c.now < LATE_CANCEL) lateCancel(c, c.id)
       else if (guests && t.at - c.now < DAY) c.db.users[c.id].cancels = (c.db.users[c.id].cancels ?? 0) + 1
-      // Everyone who had a seat or was waiting for one hears why.
-      const told = [...t.seated, ...t.asks.filter((x) => x.state !== 'declined').flatMap((x) => [x.from, ...(x.plus ? [x.plus] : [])])].filter((p) => p !== c.id)
-      for (const p of new Set(told)) {
-        const u = c.db.users[p]
-        if (!u) continue
-        u.notices = [...(u.notices ?? []), { id: newId(c.now), title: t.title, at: t.at, host: c.db.users[c.id].name, reason, note, when: c.now }].slice(-10)
-      }
-      delete c.db.tables[t.id]
+      callOff(c, t, reason, note)
     } else if (t.seated.includes(c.id)) {
       if (t.at - c.now < LATE_CANCEL) lateCancel(c, c.id)
       leaveTable(c, t, c.id)
@@ -1272,7 +1333,7 @@ export const actions = {
     if (c.now >= t.at) throw new Nope('past')
     if (a.yes === true) {
       active(c)
-      if (Object.values(c.db.tables).filter((x) => x.host === c.id && x.at > c.now).length >= 5) throw new Nope('too-many')
+      if (hostFull(c)) throw new Nope('too-many')
       t.host = c.id
       // The host sits first.
       t.seated = [c.id, ...t.seated.filter((p) => p !== c.id)]
@@ -1377,13 +1438,14 @@ export const actions = {
   },
 
   /** Share where you are with the table, or stop. Only around the meal, and only seated people see it. */
-  spot(c: Ctx, a: { id: string; lat?: number; lng?: number; off?: boolean }) {
+  spot(c: Ctx, a: { id: string; lat?: number; lng?: number; off?: boolean; /** A background update: move a share that's on, never start one. */ keep?: boolean }) {
     const t = atTable(c, a?.id)
     if (a.off === true) {
       if (t.spots) delete t.spots[c.id]
       return
     }
     if (!sharingOpen(c, t)) throw new Nope('past')
+    if (a.keep === true && !t.spots?.[c.id]) return
     // Sharing lasts an hour from when it started; after that it has to be turned on again.
     const since = t.spots?.[c.id]?.since ?? c.now
     if (c.now - since >= SHARE_FOR) {
@@ -1432,7 +1494,12 @@ export const actions = {
     const sticker = one(a.sticker, [...stickers, 'absent'] as const)
     if (sticker === 'absent' && t.arrived?.[a.person]) throw new Nope('bad-input')
     mine[a.person] = sticker
-    if (mine[a.person] === 'absent') judge(c, a.person)
+    if (sticker === 'absent') {
+      // One mark isn't the table's word: judge at the mark that settles it, not on every mark.
+      const marks = t.seated.filter((o) => o !== a.person && t.thanks[o]?.[a.person] === 'absent').length
+      const others = t.seated.length - 1
+      if (missed(marks, others) && !missed(marks - 1, others)) judge(c, a.person)
+    }
   },
   /** Private feedback besides the sticker: a few notes and an optional line. Only the person it's about sees it, without names. */
   feedback(c: Ctx, a: { id: string; person: string; notes: string[]; text?: string }) {
@@ -1463,7 +1530,7 @@ export const actions = {
   forget(c: Ctx) {
     me(c)
     for (const t of Object.values(c.db.tables)) {
-      if (t.host === c.id && t.at > c.now) delete c.db.tables[t.id]
+      if (t.host === c.id && t.at > c.now) callOff(c, t, 'other', '')
       else {
         if (t.at > c.now) {
           leaveTable(c, t, c.id)

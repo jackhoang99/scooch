@@ -89,19 +89,19 @@ const morePosts: MorePost[] = [
   ['pho', 'Phở bò 6 giờ sáng', 'Bến Thành', ['huy', 'linh', 'khoa'], 'Dậy sớm vì tô phở này là đáng 🥹 nước dùng ngọt thanh #phởbò #ănsáng #saigon', [['linh', 'Lần sau rủ mình nữa nha @huy'], ['khoa', 'Quán này đỉnh thật']]],
   ['banhmi', 'Bánh mì và tập nói tiếng Anh', 'Tân Định', ['son', 'ngan', 'tu'], 'Vừa ăn bánh mì vừa luyện speaking, @ngan nói hay xỉu #bánhmì #englishclub', [['ngan', 'Hehe cảm ơn @son 🫶'], ['tu', 'Tuần sau mình mang thêm bạn nhé']]],
   ['oc', 'Ốc đêm Chợ Lớn', 'Chợ Lớn', ['duy', 'maichi', 'tam', 'kiet'], 'Ốc hương xào bơ tỏi là chân ái. Cả bàn gọi thêm 3 dĩa #ốc #ănđêm #chợlớn', [['maichi', 'Ốc len xào dừa mới là số 1!'], ['kiet', 'Đi lại liền'], ['tam', '@duy chỉ quán chuẩn ghê']]],
-  ['caphe', 'Cà phê làm việc', 'Thảo Điền', ['thao', 'quynh'], 'Hai đứa ngồi làm việc 3 tiếng, nói chuyện được 5 phút 😂 #càphê #cowork #thảođiền', [['quynh', 'Năng suất nhất tuần luôn']]],
-  ['lau', 'Lẩu nấm chay', 'Phú Nhuận', ['yen', 'lan', 'tam'], 'Lẩu nấm thanh mà ngọt, ai bảo đồ chay nhạt đâu #lẩu #chay #phúnhuận', [['lan', 'Nước chấm tương là bí quyết'], ['tam', 'Tháng sau làm thêm bàn nha @yen']]],
-  ['comtam', 'Cơm tấm trưa thứ hai', 'Bình Thạnh', ['minh', 'vy', 'phuc'], 'Thứ hai đỡ buồn nhờ sườn nướng than #cơmtấm #ăntrưa #saigon', [['vy', 'Sườn to bằng mặt 😭']]],
-  ['trasua', 'Trà sữa và board game', 'Phú Mỹ Hưng', ['an', 'trang', 'kiet', 'nhi'], 'Chơi Ma Sói tới 11 giờ đêm, @trang là sói mà cả bàn không ai đoán ra #trasữa #boardgame', [['trang', 'Diễn sâu mà 😎'], ['nhi', 'Lần sau phải lật mặt bạn'], ['kiet', 'Tuần này chơi tiếp không?']]],
-  ['banhxeo', 'Bánh xèo miền Trung', 'Gò Vấp', ['son', 'maichi', 'hoa'], 'Bánh xèo giòn rụm, cuốn với rau rừng y như ở quê #bánhxèo #miềntrung', [['hoa', 'Nhớ nhà ghê'], ['maichi', '@son quê Quảng Ngãi mà làm tour ẩm thực luôn đi']]],
-  ['nuong', 'Đồ nướng và nhạc indie', 'Bình Thạnh', ['long', 'dat', 'khoa'], 'Nướng, nghe Vũ, kể chuyện tình cũ. Combo hoàn hảo #đồnướng #indie #saigon', [['dat', 'Playlist của @long chuẩn quá'], ['khoa', 'Gửi playlist đi bạn ơi']]],
+  ['caphe', 'Cà phê làm việc', 'An Khánh', ['thao', 'quynh'], 'Hai đứa ngồi làm việc 3 tiếng, nói chuyện được 5 phút 😂 #càphê #cowork #thảođiền', [['quynh', 'Năng suất nhất tuần luôn']]],
+  ['lau', 'Lẩu nấm chay', 'Xuân Hòa', ['yen', 'lan', 'tam'], 'Lẩu nấm thanh mà ngọt, ai bảo đồ chay nhạt đâu #lẩu #chay #xuânhòa', [['lan', 'Nước chấm tương là bí quyết'], ['tam', 'Tháng sau làm thêm bàn nha @yen']]],
+  ['comtam', 'Cơm tấm trưa thứ hai', 'Thạnh Mỹ Tây', ['minh', 'vy', 'phuc'], 'Thứ hai đỡ buồn nhờ sườn nướng than #cơmtấm #ăntrưa #saigon', [['vy', 'Sườn to bằng mặt 😭']]],
+  ['trasua', 'Trà sữa và board game', 'Tân Hưng', ['an', 'trang', 'kiet', 'nhi'], 'Chơi Ma Sói tới 11 giờ đêm, @trang là sói mà cả bàn không ai đoán ra #trasữa #boardgame', [['trang', 'Diễn sâu mà 😎'], ['nhi', 'Lần sau phải lật mặt bạn'], ['kiet', 'Tuần này chơi tiếp không?']]],
+  ['banhxeo', 'Bánh xèo miền Trung', 'Hòa Hưng', ['son', 'maichi', 'hoa'], 'Bánh xèo giòn rụm, cuốn với rau rừng y như ở quê #bánhxèo #miềntrung', [['hoa', 'Nhớ nhà ghê'], ['maichi', '@son quê Quảng Ngãi mà làm tour ẩm thực luôn đi']]],
+  ['nuong', 'Đồ nướng và nhạc indie', 'Thạnh Mỹ Tây', ['long', 'dat', 'khoa'], 'Nướng, nghe Vũ, kể chuyện tình cũ. Combo hoàn hảo #đồnướng #indie #saigon', [['dat', 'Playlist của @long chuẩn quá'], ['khoa', 'Gửi playlist đi bạn ơi']]],
   ['che', 'Chè và chuyện crush', 'Tân Định', ['baoanh', 'vy', 'quynh'], 'Ba ly chè, ba câu chuyện crush, không ai có kết có hậu 🥲 #chè #tâmsự', [['vy', 'Có hậu mà, chỉ là chưa tới thôi'], ['quynh', 'Kể tiếp phần 2 đi @baoanh']]],
-  ['haisan', 'Hải sản cuối tuần', 'Thủ Đức', ['phuc', 'long', 'an', 'hoa'], 'Ghẹ rang me với tôm nướng muối ớt, no tới tối luôn #hảisản #cuốituần', [['an', 'Đáng từng đồng'], ['long', 'Lần sau thêm sò điệp nha']]],
-  ['xien', 'Xiên que vỉa hè', 'Bình Thạnh', ['dat', 'tam', 'yen'], 'Ghế nhựa, xiên que, gió đêm. Sài Gòn là đây #xiênque #vỉahè #ănđêm', [['yen', 'Xiên phô mai là nhất']]],
+  ['haisan', 'Hải sản cuối tuần', 'Cầu Ông Lãnh', ['phuc', 'long', 'an', 'hoa'], 'Ghẹ rang me với tôm nướng muối ớt, no tới tối luôn #hảisản #cuốituần', [['an', 'Đáng từng đồng'], ['long', 'Lần sau thêm sò điệp nha']]],
+  ['xien', 'Xiên que vỉa hè', 'Thạnh Mỹ Tây', ['dat', 'tam', 'yen'], 'Ghế nhựa, xiên que, gió đêm. Sài Gòn là đây #xiênque #vỉahè #ănđêm', [['yen', 'Xiên phô mai là nhất']]],
   ['bundau', 'Bún đậu và chuyện nghỉ việc', 'Tân Định', ['linh', 'huy', 'ngan'], 'Bàn này có 2 người vừa nghỉ việc và 1 người sắp nghỉ 😅 #búnđậu #đổinghề', [['huy', 'Mình là người sắp nghỉ 🙋'], ['ngan', 'Cố lên @huy!']]],
   ['chay', 'Ăn chay lần đầu', 'Bến Thành', ['ngan', 'khoa', 'lan'], 'Lần đầu ăn chay mà thấy nhẹ bụng ghê, sẽ quay lại #chay #lầnđầu', [['khoa', 'Món nấm kho tiêu ngon nhất']]],
   ['pho', 'Phở khuya cho cú đêm', 'Bến Thành', ['dat', 'trang'], '1 giờ sáng, tô phở nóng và một người lạ nói chuyện hợp ghê #phởbò #ănđêm', [['trang', 'Cú đêm gặp cú đêm 🦉']]],
-  ['banhmi', 'Chạy bộ rồi bánh mì', 'Thảo Điền', ['nhi', 'hoa', 'an'], 'Chạy 5km xong ăn 2 ổ bánh mì, coi như hoà 😂 #bánhmì #chạybộ #thảođiền', [['hoa', 'Hoà là thắng rồi'], ['an', '@nhi mai chạy tiếp không?']]],
+  ['banhmi', 'Chạy bộ rồi bánh mì', 'An Khánh', ['nhi', 'hoa', 'an'], 'Chạy 5km xong ăn 2 ổ bánh mì, coi như hoà 😂 #bánhmì #chạybộ #thảođiền', [['hoa', 'Hoà là thắng rồi'], ['an', '@nhi mai chạy tiếp không?']]],
 ]
 
 /** The test people already in the database, by username. */
@@ -162,45 +162,45 @@ type Ahead = [dish: string, title: string, area: string, who: string[], day: num
 const aheadTables: Ahead[] = [
   ['pho', 'Phở sáng trước giờ làm', 'Tân Định', ['khoa', 'minh'], 0, 21, 4, 'each', 70_000, { vibe: 'chill', mins: 60, question: 'Bạn ăn phở với gì?' }],
   ['oc', 'Ốc đêm cho người mới quen', 'Chợ Lớn', ['duy', 'kiet', 'tam'], 1, 20, 6, 'split', 150_000, { vibe: 'lively' }],
-  ['caphe', 'Cà phê luyện tiếng Anh', 'Thảo Điền', ['thao'], 1, 9, 4, 'each', 60_000, { lang: 'both', vibe: 'chill', question: 'What do you want to get better at in English?' }],
-  ['lau', 'Lẩu Thái cuối tuần', 'Phú Nhuận', ['yen', 'lan'], 2, 19, 6, 'split', 180_000, { vibe: 'foodie' }],
+  ['caphe', 'Cà phê luyện tiếng Anh', 'An Khánh', ['thao'], 1, 9, 4, 'each', 60_000, { lang: 'both', vibe: 'chill', question: 'What do you want to get better at in English?' }],
+  ['lau', 'Lẩu Thái cuối tuần', 'Xuân Hòa', ['yen', 'lan'], 2, 19, 6, 'split', 180_000, { vibe: 'foodie' }],
   ['banhmi', 'Bánh mì và đi bộ phố cổ', 'Bến Thành', ['son'], 2, 8, 3, 'each', 40_000, { mins: 90, question: 'Góc phố Sài Gòn bạn thích nhất?' }],
-  ['trasua', 'Trà sữa cho hội chị em', 'Phú Mỹ Hưng', ['vy', 'baoanh'], 2, 15, 5, 'each', 55_000, { womenOnly: true, vibe: 'chill' }],
-  ['nuong', 'Đồ nướng và nhạc sống', 'Bình Thạnh', ['long', 'dat'], 3, 19, 6, 'split', 200_000, { vibe: 'lively', mins: 180 }],
+  ['trasua', 'Trà sữa cho hội chị em', 'Tân Hưng', ['vy', 'baoanh'], 2, 15, 5, 'each', 55_000, { womenOnly: true, vibe: 'chill' }],
+  ['nuong', 'Đồ nướng và nhạc sống', 'Thạnh Mỹ Tây', ['long', 'dat'], 3, 19, 6, 'split', 200_000, { vibe: 'lively', mins: 180 }],
   ['matcha', 'Matcha và sketchbook', 'Tân Định', ['quynh'], 3, 14, 3, 'each', 75_000, { vibe: 'quiet', question: 'Bạn hay vẽ gì?' }],
-  ['comtam', 'Cơm tấm trưa văn phòng', 'Bình Thạnh', ['phuc', 'an'], 4, 12, 4, 'each', 50_000, { mins: 60 }],
-  ['chay', 'Ăn chay thử một lần', 'Gò Vấp', ['tu'], 4, 18, 4, 'split', 120_000, { lgbtq: true, vibe: 'deep', question: 'Một điều bạn muốn thử năm nay?' }],
-  ['haisan', 'Hải sản bờ sông', 'Thủ Đức', ['hoa', 'nhi', 'ngan'], 5, 18, 6, 'split', 250_000, { vibe: 'foodie', mins: 180 }],
-  ['che', 'Chè khuya và chuyện phim', 'Phú Nhuận', ['trang'], 5, 21, 4, 'each', 35_000, { vibe: 'chill', question: 'Phim gần nhất làm bạn khóc?' }],
-  ['bundau', 'Bún đậu cho dân startup', 'Thảo Điền', ['linh', 'huy'], 6, 12, 5, 'treat', 0, { lang: 'both', question: 'Bạn đang làm dự án gì?' }],
-  ['xien', 'Xiên que và board game', 'Gò Vấp', ['maichi'], 6, 19, 5, 'price', 90_000, { vibe: 'lively', question: 'Board game ruột của bạn?' }],
-  ['banhxeo', 'Bánh xèo miền Tây', 'Bình Thạnh', ['lan', 'yen'], 7, 18, 4, 'split', 100_000, { vibe: 'foodie' }],
+  ['comtam', 'Cơm tấm trưa văn phòng', 'Thạnh Mỹ Tây', ['phuc', 'an'], 4, 12, 4, 'each', 50_000, { mins: 60 }],
+  ['chay', 'Ăn chay thử một lần', 'Hòa Hưng', ['tu'], 4, 18, 4, 'split', 120_000, { lgbtq: true, vibe: 'deep', question: 'Một điều bạn muốn thử năm nay?' }],
+  ['haisan', 'Hải sản bờ sông', 'Cầu Ông Lãnh', ['hoa', 'nhi', 'ngan'], 5, 18, 6, 'split', 250_000, { vibe: 'foodie', mins: 180 }],
+  ['che', 'Chè khuya và chuyện phim', 'Xuân Hòa', ['trang'], 5, 21, 4, 'each', 35_000, { vibe: 'chill', question: 'Phim gần nhất làm bạn khóc?' }],
+  ['bundau', 'Bún đậu cho dân startup', 'An Khánh', ['linh', 'huy'], 6, 12, 5, 'treat', 0, { lang: 'both', question: 'Bạn đang làm dự án gì?' }],
+  ['xien', 'Xiên que và board game', 'Hòa Hưng', ['maichi'], 6, 19, 5, 'price', 90_000, { vibe: 'lively', question: 'Board game ruột của bạn?' }],
+  ['banhxeo', 'Bánh xèo miền Tây', 'Thạnh Mỹ Tây', ['lan', 'yen'], 7, 18, 4, 'split', 100_000, { vibe: 'foodie' }],
 ]
 
 /** Another round of Explore posts, different from the ones above. */
 const morePosts2: MorePost[] = [
   ['matcha', 'Matcha chiều thứ bảy', 'Tân Định', ['quynh', 'vy'], 'Matcha latte ít ngọt và hai tiếng ngồi vẽ, chiều nay đẹp ghê 🍵 #matcha #chiềuthứbảy', [['vy', 'Tranh của @quynh xịn quá']]],
-  ['lau', 'Lẩu mắm ngày mưa', 'Phú Nhuận', ['lan', 'phuc', 'nhi'], 'Mưa Sài Gòn mà có nồi lẩu mắm thì hết buồn #lẩumắm #ngàymưa', [['phuc', 'Nồi thứ hai vẫn hết sạch 😂'], ['nhi', 'Lần sau nhớ rủ']]],
+  ['lau', 'Lẩu mắm ngày mưa', 'Xuân Hòa', ['lan', 'phuc', 'nhi'], 'Mưa Sài Gòn mà có nồi lẩu mắm thì hết buồn #lẩumắm #ngàymưa', [['phuc', 'Nồi thứ hai vẫn hết sạch 😂'], ['nhi', 'Lần sau nhớ rủ']]],
   ['oc', 'Ốc và bóng đá', 'Chợ Lớn', ['kiet', 'duy', 'long'], 'Coi bóng đá, ăn ốc, la hét như chưa từng được la #ốc #bóngđá', [['duy', 'Bàn bên cạnh nhìn hoài 😅'], ['long', 'Tuần sau trận lớn, đặt bàn đi @kiet']]],
   ['caphe', 'Cà phê muối buổi sáng', 'Bến Thành', ['thao', 'son'], 'Lần đầu uống cà phê muối, mặn mặn ngọt ngọt mà ghiền #càphêmuối #buổisáng', [['son', 'Chỗ này còn bán bánh flan ngon nữa']]],
-  ['banhmi', 'Bánh mì và tiếng Hàn', 'Phú Mỹ Hưng', ['huy', 'ngan', 'an'], 'Hôm nay học được 10 từ tiếng Hàn và ăn hết 3 ổ bánh mì #bánhmì #tiếnghàn', [['ngan', '감사합니다 @huy 😆'], ['an', 'Từ nào khó nhất?']]],
-  ['nuong', 'Nướng ngói Đà Lạt', 'Gò Vấp', ['dat', 'tam', 'yen', 'trang'], 'Nướng ngói khói nghi ngút, như đang ở Đà Lạt #đồnướng #nướngngói', [['trang', 'Ba chỉ bò mềm tan'], ['yen', 'Mùi khói còn trên áo luôn'], ['tam', '@dat chọn quán đỉnh']]],
-  ['comtam', 'Cơm tấm khuya', 'Phú Nhuận', ['minh', 'khoa'], '11 giờ đêm, dĩa cơm tấm sườn bì chả và câu chuyện về nghề code #cơmtấm #ănkhuya', [['khoa', 'Code xong ăn là chuẩn']]],
-  ['che', 'Chè Thái và chuyện du lịch', 'Bình Thạnh', ['baoanh', 'hoa', 'maichi'], 'Chè Thái sầu riêng và kế hoạch đi Phú Quốc tháng sau ✈️ #chè #dulịch', [['hoa', 'Cho mình đi ké với'], ['maichi', 'Lên lịch luôn đi @baoanh']]],
+  ['banhmi', 'Bánh mì và tiếng Hàn', 'Tân Hưng', ['huy', 'ngan', 'an'], 'Hôm nay học được 10 từ tiếng Hàn và ăn hết 3 ổ bánh mì #bánhmì #tiếnghàn', [['ngan', '감사합니다 @huy 😆'], ['an', 'Từ nào khó nhất?']]],
+  ['nuong', 'Nướng ngói Đà Lạt', 'Hòa Hưng', ['dat', 'tam', 'yen', 'trang'], 'Nướng ngói khói nghi ngút, như đang ở Đà Lạt #đồnướng #nướngngói', [['trang', 'Ba chỉ bò mềm tan'], ['yen', 'Mùi khói còn trên áo luôn'], ['tam', '@dat chọn quán đỉnh']]],
+  ['comtam', 'Cơm tấm khuya', 'Xuân Hòa', ['minh', 'khoa'], '11 giờ đêm, dĩa cơm tấm sườn bì chả và câu chuyện về nghề code #cơmtấm #ănkhuya', [['khoa', 'Code xong ăn là chuẩn']]],
+  ['che', 'Chè Thái và chuyện du lịch', 'Thạnh Mỹ Tây', ['baoanh', 'hoa', 'maichi'], 'Chè Thái sầu riêng và kế hoạch đi Phú Quốc tháng sau ✈️ #chè #dulịch', [['hoa', 'Cho mình đi ké với'], ['maichi', 'Lên lịch luôn đi @baoanh']]],
   ['pho', 'Phở gà Hà Nội giữa Sài Gòn', 'Tân Định', ['linh', 'tu'], 'Phở gà chuẩn vị Hà Nội, có cả quẩy giòn #phởgà #hànội', [['tu', 'Nhớ Hà Nội quá']]],
-  ['trasua', 'Trà sữa và chuyện học bổng', 'Thủ Đức', ['nhi', 'an', 'quynh'], 'Ba đứa săn học bổng, hứa với nhau năm sau đi du học hết #trasữa #duhọc', [['an', 'Cố lên cả nhà 💪'], ['quynh', '@nhi nộp hồ sơ chưa?']]],
+  ['trasua', 'Trà sữa và chuyện học bổng', 'Cầu Ông Lãnh', ['nhi', 'an', 'quynh'], 'Ba đứa săn học bổng, hứa với nhau năm sau đi du học hết #trasữa #duhọc', [['an', 'Cố lên cả nhà 💪'], ['quynh', '@nhi nộp hồ sơ chưa?']]],
 ]
 
 /** Past meals for a real account: [dish, title, district, test people (host first), days ago, hour (Vietnam time)]. */
 const eatenFor: [string, string, string, string[], number, number][] = [
   ['oc', 'Ốc đêm Chợ Lớn', 'Chợ Lớn', ['duy', 'kiet'], 2, 20],
-  ['caphe', 'Cà phê sáng thứ bảy', 'Thảo Điền', ['thao'], 4, 9],
-  ['lau', 'Lẩu nấm ngày mưa', 'Phú Nhuận', ['yen', 'lan'], 5, 19],
+  ['caphe', 'Cà phê sáng thứ bảy', 'An Khánh', ['thao'], 4, 9],
+  ['lau', 'Lẩu nấm ngày mưa', 'Xuân Hòa', ['yen', 'lan'], 5, 19],
   ['banhmi', 'Bánh mì và tiếng Anh', 'Tân Định', ['son', 'ngan'], 7, 8],
-  ['nuong', 'Nướng cuối tuần', 'Bình Thạnh', ['long', 'dat', 'khoa'], 9, 19],
+  ['nuong', 'Nướng cuối tuần', 'Thạnh Mỹ Tây', ['long', 'dat', 'khoa'], 9, 19],
   ['matcha', 'Matcha và sketchbook', 'Tân Định', ['quynh'], 11, 15],
-  ['comtam', 'Cơm tấm trưa', 'Bình Thạnh', ['minh', 'phuc'], 13, 12],
-  ['che', 'Chè khuya Phú Nhuận', 'Phú Nhuận', ['trang', 'vy'], 16, 21],
+  ['comtam', 'Cơm tấm trưa', 'Thạnh Mỹ Tây', ['minh', 'phuc'], 13, 12],
+  ['che', 'Chè khuya Xuân Hòa', 'Xuân Hòa', ['trang', 'vy'], 16, 21],
 ]
 
 /** Seats a real account at past meals hosted by test people: hosted ahead, asked for and let in by the rules, then moved back in time. */
@@ -336,7 +336,7 @@ async function seed() {
   // Hosted a few weeks out (so nobody's busy), filled, then moved back in time.
   let stories = 0
   for (const [i, [dish, vi, , who, capVi]] of [...memories, ...moreMemories].entries()) {
-    const area = ['Bến Thành', 'Tân Định', 'Bình Thạnh', 'Thảo Điền', 'Phú Nhuận', 'Gò Vấp'][i % 6]
+    const area = ['Bến Thành', 'Tân Định', 'Thạnh Mỹ Tây', 'An Khánh', 'Xuân Hòa', 'Hòa Hưng'][i % 6]
     const spot = demoPlace(demoPlaceId(dish, area, 100 + i), dish, area, 'vi')
     const made = await as(who[0], 'host', {
       dish, title: vi, city: 'Sài Gòn', area, place: spot.name, address: spot.address, at: Date.now() + (21 * 24 + i * 5) * HOUR,

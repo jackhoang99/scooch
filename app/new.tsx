@@ -84,11 +84,19 @@ function Form({ onRestart }: { onRestart: () => void }) {
   const closed = here?.cityOpen === false
   const at = hour === null ? 0 : atHour(date, hour)
   const thousand = Number(amount)
-  const ok = [
-    true,
-    !closed && hour !== null && isFree(date, hour) && !!area && place.trim().length >= 2 && address.trim().length >= 5,
-    title.trim().length >= 3,
-    question.trim().length >= 3 && (pay === 'treat' || (thousand >= 10 && thousand <= 5000)),
+  // The first thing still needed on this step, said above the grey button. Nothing missing means you can go on.
+  const missing = [
+    '',
+    closed ? t('Chọn thành phố đã mở để tiếp tục.', 'Pick a city that’s open to go on.')
+    : hour === null || !isFree(date, hour) ? t('Chọn giờ ăn nữa nhé.', 'Pick a time to go on.')
+    : !area ? t('Chọn phường nữa nhé.', 'Pick a ward to go on.')
+    : place.trim().length < 2 ? t('Chọn quán nữa nhé.', 'Pick the place to go on.')
+    : address.trim().length < 5 ? t('Ghi địa chỉ quán, ít nhất 5 ký tự.', 'Add the address, at least 5 characters.')
+    : '',
+    title.trim().length < 3 ? t('Ghi chủ đề của bàn, ít nhất 3 ký tự.', 'Add a topic, at least 3 characters.') : '',
+    pay !== 'treat' && !(thousand >= 10 && thousand <= 5000) ? t('Ghi số tiền mỗi người, từ 10 nghìn tới 5 triệu.', 'Add the cost each, from 10 thousand to 5 million ₫.')
+    : question.trim().length < 3 ? t('Ghi một câu hỏi cho khách, ít nhất 3 ký tự.', 'Add a question for guests, at least 3 characters.')
+    : '',
   ][step]
   const heads = [t('Ăn món gì?', 'What are you eating?'), t('Khi nào, ở đâu?', 'When and where?'), t('Nói chuyện gì?', 'What’s the talk?'), t('Tiền nong và câu hỏi', 'Money and one question')]
 
@@ -147,7 +155,7 @@ function Form({ onRestart }: { onRestart: () => void }) {
         {step === 1 && (
           <>
             <WhenPicker days={days} date={date} setDate={setDate} hour={hour} setHour={setHour} mins={mins} setMins={setMins} />
-            <Chips>{cities.map((c) => <Chip key={c} label={c} on={c === city} onPress={() => (setCity(c), setArea(''), setGoogle(null))} />)}</Chips>
+            <Chips>{cities.map((c) => <Chip key={c} label={c} on={c === city} onPress={() => c !== city && (setCity(c), setArea(''), setGoogle(null), setPlace(''), setAddress(''))} />)}</Chips>
             {closed ? (
               <T kind="bold">{t(`Scooch chưa mở ở ${city}. Đã có ${here?.waiting ?? 0} người chờ, sắp rồi!`, `Scooch isn’t open in ${city} yet. ${here?.waiting ?? 0} people are waiting, soon!`)}</T>
             ) : (
@@ -193,14 +201,15 @@ function Form({ onRestart }: { onRestart: () => void }) {
               <Chips>{pays.map((p) => <Chip key={p} label={t(...payName[p])} on={p === pay} onPress={() => setPay(p)} />)}</Chips>
               <T kind="small">{t(...payNote[pay])}</T>
             </View>
-            {pay !== 'treat' && <Field label={pay === 'price' ? t('Giá mỗi người, nghìn đồng', 'Price each, in thousand ₫') : t('Dự kiến mỗi người, nghìn đồng', 'Likely cost each, in thousand ₫')} value={amount} onChangeText={(a) => setAmount(a.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={4} note={thousand >= 10 ? `${money(thousand * 1000)} = ${(thousand * 1000).toLocaleString('vi-VN')}₫` : undefined} />}
+            {pay !== 'treat' && <Field label={pay === 'price' ? t('Giá mỗi người, nghìn đồng', 'Price each, in thousand ₫') : t('Dự kiến mỗi người, nghìn đồng', 'Likely cost each, in thousand ₫')} value={amount} onChangeText={(a) => setAmount(a.replace(/\D/g, ''))} keyboardType="number-pad" maxLength={4} note={amount && (thousand < 10 || thousand > 5000) ? t('Từ 10 nghìn tới 5 triệu. 80 nghĩa là 80.000₫.', 'Between 10 thousand and 5 million ₫. 80 means 80,000₫.') : thousand >= 10 ? `${money(thousand * 1000)} = ${(thousand * 1000).toLocaleString('vi-VN')}₫` : undefined} />}
             <Field label={t('Hỏi người muốn ngồi ké', 'Ask people who want a seat')} value={question} onChangeText={setQuestion} maxLength={120} />
             <Chips>{questions.map((x) => <Chip key={x[0]} label={t(...x)} onPress={() => setQuestion(t(...x))} />)}</Chips>
           </>
         )}
       </ScrollView>
       <View style={[{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: bottom + 16 }, typing && s.away]}>
-        <Btn label={step < 3 ? t('Tiếp', 'Next') : t('Mở bàn', 'Open the table')} onPress={next} disabled={!ok || busy} />
+        {!!missing && !busy && <T kind="small" color={c.soft} accessibilityLiveRegion="polite" style={{ textAlign: 'center', marginBottom: 8 }}>{missing}</T>}
+        <Btn label={step < 3 ? t('Tiếp', 'Next') : t('Mở bàn', 'Open the table')} onPress={next} disabled={!!missing || busy} />
       </View>
     </KeyboardAvoidingView>
   )

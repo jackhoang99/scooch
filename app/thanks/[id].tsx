@@ -118,7 +118,7 @@ export default function Thanks() {
             </Chips>
             <Field label={t('Kể thêm nếu muốn', 'Tell us more if you like')} value={why} onChangeText={setWhy} multiline maxLength={500} style={{ minHeight: 80, textAlignVertical: 'top' }} />
             <Btn tone="danger" label={t('Gửi riêng cho Scooch', 'Send privately to Scooch')} disabled={busy || !why.trim()} onPress={async () => {
-              if (await go(() => call('report', { id, person: p.id, why: `After the meal: ${why}` }))) (setOff(false), setWhy(''))
+              if (await go(() => call('report', { id, person: p.id, why: `After the meal: ${why}` }))) (setOff(false), setWhy(''), setNotes([]), setLine(''), setStamped(null))
             }} />
           </Sheet>
         </ScrollView>
@@ -153,6 +153,6 @@ const s = sheet(() => ({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center' },
   sticker: { width: '31%', minHeight: 116, backgroundColor: c.white, borderRadius: 24, alignItems: 'center', justifyContent: 'center', gap: 5, padding: 8 },
   chosen: { borderWidth: 3, borderColor: c.ink },
-  more: { backgroundColor: '#FFFFFFB3', borderRadius: 20, padding: 14, gap: 8 },
+  more: { backgroundColor: c.frost, borderRadius: 20, padding: 14, gap: 8 },
   done: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 18 },
 }))

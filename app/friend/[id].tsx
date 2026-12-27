@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { ChatSticker, FriendMessage, Person, Reaction } from '../../shared/core'
 import { Gestures, MessageMenu, PinnedBar, QuoteBox, ReactionList, ReactionPill, ReplyBar, SeenBy, quoteWords } from '../../src/ChatKit'
 import { dishArt, extra, mascotArt } from '../../src/art'
+import { Face } from '../../src/Face'
 import { buzz } from '../../src/AskSheet'
 import { ArrowBendUpLeftIcon, ArrowLeftIcon, CopyIcon, FlagIcon, NavigationArrowIcon, PaperPlaneRightIcon, PlusIcon, PushPinIcon, PushPinSlashIcon, StickerIcon } from '../../src/icons'
 import { findMe } from '../../src/here'
@@ -17,7 +18,7 @@ import { dismissMode, useKeyboardOpen } from '../../src/keyboard'
 import { Appear, Loading } from '../../src/motion'
 import { PersonCard } from '../../src/PersonCard'
 import { play } from '../../src/sound'
-import { troubleWords, useData, useDo, useStore } from '../../src/store'
+import { troubleWords, useData, useDo, useLine, useStore } from '../../src/store'
 import { c, sheet } from '../../src/theme'
 import { INPUT, Btn, Group, Input, Pic, Round, Row, Sheet, T } from '../../src/ui'
 import { friendKey, markRead } from '../../src/unread'
@@ -31,6 +32,7 @@ export default function FriendChat() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const { t, lang, me, call } = useStore()
   const { go, busy } = useDo()
+  const inLine = useLine()
   const { top, bottom } = useSafeAreaInsets()
   const { data, problem } = useData('friendChat', { person: id })
   const [text, setText] = useState('')
@@ -92,7 +94,7 @@ export default function FriendChat() {
     setText('')
     setReply(null)
     play('send')
-    if (!(await go(() => call('tell', { person: id, text: now, reply: answering?.id ?? null })))) (setText((later) => later || now), setReply(answering))
+    if (!(await inLine(() => call('tell', { person: id, text: now, reply: answering?.id ?? null })))) (setText((later) => (later ? `${later} ${now}` : now)), setReply((later) => later ?? answering))
   }
   const stick = (sticker: ChatSticker) => {
     setMore(null)
@@ -185,7 +187,7 @@ export default function FriendChat() {
         }}
         ListEmptyComponent={
           <View style={s.empty}>
-            <View style={[s.big, { backgroundColor: c.stool[person.color] }]}><Pic art={mascotArt[person.mascot]} size={72} /></View>
+            <Face person={person} size={92} live />
             <T kind="title" style={{ textAlign: 'center' }}>{t(`Chào ${person.name} một tiếng`, `Say hi to ${person.name}`)}</T>
             <T style={{ textAlign: 'center' }} color={c.soft}>{t('Hẹn bữa tiếp theo ở đây. Lời mời vào bàn cũng sẽ hiện ở đây.', 'Plan your next meal here. Invites to a table show up here too.')}</T>
           </View>
@@ -194,8 +196,8 @@ export default function FriendChat() {
       {reply && <ReplyBar name={nameOf(reply.from)} quote={{ id: reply.id, from: reply.from, text: reply.text, kind: reply.kind }} onCancel={() => setReply(null)} />}
       <View style={[s.input, { paddingBottom: typing ? 10 : bottom + 10 }, reply && { borderTopWidth: 0 }]}>
         <Round label={t('Sticker và vị trí', 'Stickers and location')} onPress={() => setMore('menu')} style={{ backgroundColor: c.paper }}><PlusIcon size={22} color={c.ink} weight="bold" /></Round>
-        <Input value={text} onChangeText={setText} onSubmitEditing={() => void send()} submitBehavior="submit" returnKeyType="send" maxLength={500} placeholder={t(`Nhắn ${person.name}`, `Message ${person.name}`)} placeholderTextColor="#6B7396" accessibilityLabel={t(`Nhắn ${person.name}`, `Message ${person.name}`)} style={s.field} />
-        <Round label={t('Gửi', 'Send')} onPress={() => void send()} disabled={busy || !text.trim()} style={{ backgroundColor: c.ink, opacity: text.trim() ? 1 : 0.35 }}><PaperPlaneRightIcon size={21} color={c.white} weight="fill" /></Round>
+        <Input value={text} onChangeText={setText} onSubmitEditing={() => void send()} submitBehavior="submit" blurOnSubmit={false} returnKeyType="send" maxLength={500} placeholder={t(`Nhắn ${person.name}`, `Message ${person.name}`)} placeholderTextColor="#6B7396" accessibilityLabel={t(`Nhắn ${person.name}`, `Message ${person.name}`)} style={s.field} />
+        <Round label={t('Gửi', 'Send')} onPress={() => void send()} disabled={!text.trim()} style={{ backgroundColor: c.ink, opacity: text.trim() ? 1 : 0.35 }}><PaperPlaneRightIcon size={21} color={c.white} weight="fill" /></Round>
       </View>
       <Sheet open={!!more} onClose={() => setMore(null)}>
         {more === 'menu' && (
@@ -314,7 +316,6 @@ const s = sheet(() => ({
   top: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 12, backgroundColor: c.white, borderBottomWidth: 2, borderColor: c.line },
   who: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
   face: { width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  big: { width: 100, height: 100, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
   empty: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 10, padding: 20 },
   day: { alignSelf: 'center', backgroundColor: c.white, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 4, marginVertical: 4 },
   flash: { borderRadius: 22, backgroundColor: '#FFE7A3', padding: 4, margin: -4 },

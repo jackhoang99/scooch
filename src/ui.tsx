@@ -1,3 +1,4 @@
+import { router } from 'expo-router'
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect'
 import * as Haptics from 'expo-haptics'
 import { play } from './sound'
@@ -200,14 +201,15 @@ export const Row = ({ icon, label, value, onPress, danger, tint = c.paper, right
   )
 }
 
-/** When there's nothing to show and no connection: what happened, and a way to try again. */
-export function Stuck({ problem }: { problem: keyof typeof troubleWords }) {
+/** When there's nothing to show: what happened, and a way to try again, or a way back when trying again can't help. */
+export function Stuck({ problem, words }: { problem: keyof typeof troubleWords; words?: string }) {
   const { t, refresh } = useStore()
+  const over = problem === 'gone' || problem === 'not-yours'
   return (
     <View style={s.stuck}>
       <Pic art={extra.sleep} size={96} />
-      <T kind="title" style={{ textAlign: 'center' }}>{t(...troubleWords[problem])}</T>
-      <Btn label={t('Thử lại', 'Try again')} onPress={refresh} />
+      <T kind="title" style={{ textAlign: 'center' }}>{words ?? t(...troubleWords[problem])}</T>
+      {over ? <Btn label={t('Quay lại', 'Go back')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} /> : <Btn label={t('Thử lại', 'Try again')} onPress={refresh} />}
     </View>
   )
 }

@@ -14,7 +14,7 @@ import { Map } from '../../src/Map'
 import { metres } from '../../shared/places'
 import { dismissMode, useKeyboardOpen } from '../../src/keyboard'
 import { Appear, Loading, Pop, Pulse } from '../../src/motion'
-import { troubleWords, useData, useDo, useStore } from '../../src/store'
+import { troubleWords, useData, useDo, useLine, useStore } from '../../src/store'
 import { c, sheet } from '../../src/theme'
 import { INPUT, Btn, Group, Input, Pic, Round, Row, Sheet, T } from '../../src/ui'
 import { play } from '../../src/sound'
@@ -27,6 +27,7 @@ export default function Chat() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const { t, lang, me, call } = useStore()
   const { go, busy } = useDo()
+  const inLine = useLine()
   const { top, bottom } = useSafeAreaInsets()
   const { data: x, problem } = useData('table', { id })
   const [text, setText] = useState('')
@@ -74,11 +75,13 @@ export default function Chat() {
     if (!up.current && unseen) setUnseen(0)
   }
   const newest = () => list.current?.scrollToOffset({ offset: 0, animated: true })
-  if (problem)
+  // No chat on a table that did load means you have no seat there: still asking, or the stool went to someone else.
+  const outside = !!x && !x.chat
+  if (problem || outside)
     return (
       <View style={[s.gone, { paddingTop: top }]}>
         <Pic art={extra.sleep} size={96} />
-        <T kind="title" style={{ textAlign: 'center' }}>{t(...troubleWords[problem])}</T>
+        <T kind="title" style={{ textAlign: 'center' }}>{problem ? t(...troubleWords[problem]) : t('Bạn chưa có ghế ở bàn này nên chưa xem được tin nhắn.', 'You don’t have a stool at this table, so you can’t see its chat.')}</T>
         <Btn label={t('Quay lại', 'Go back')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/plans'))} />
       </View>
     )
@@ -118,7 +121,7 @@ export default function Chat() {
     setReply(null)
     play('send')
     newest()
-    if (!(await go(() => call('say', { id, text: now, reply: answering?.id ?? null })))) (setText((later) => later || now), setReply(answering))
+    if (!(await inLine(() => call('say', { id, text: now, reply: answering?.id ?? null })))) (setText((later) => (later ? `${later} ${now}` : now)), setReply((later) => later ?? answering))
   }
   // Until you've said something, offer openers: a hello, and a reply to each table mate's first prompt.
   const quiet = !x.chat.some((m) => m.from === me?.id && m.kind === 'text')
@@ -171,7 +174,8 @@ export default function Chat() {
   const reportIt = async (m: Message) => {
     if (await go(() => call('report', { id, person: m.from, why: `Chat: ${m.text}`.slice(0, 500) }))) {
       setHeld(null)
-      router.replace('/plans')
+      if (router.canDismiss()) router.dismissAll()
+      router.navigate('/plans')
     }
   }
   return (
@@ -249,8 +253,8 @@ export default function Chat() {
       {reply && <ReplyBar name={nameOf(reply.from)} quote={{ id: reply.id, from: reply.from, text: reply.text, kind: reply.kind }} onCancel={() => setReply(null)} />}
       <View style={[s.input, { paddingBottom: typing ? 10 : bottom + 10 }, reply && { borderTopWidth: 0 }]}>
         <Round label={t('Sticker, vị trí và câu hỏi', 'Stickers, location and questions')} onPress={() => setMore('menu')} style={{ backgroundColor: c.paper }}><PlusIcon size={22} color={c.ink} weight="bold" /></Round>
-        <Input value={text} onChangeText={setText} onSubmitEditing={() => send()} submitBehavior="submit" returnKeyType="send" maxLength={500} placeholder={t('Nhắn cả bàn', 'Message the table')} placeholderTextColor="#6B7396" accessibilityLabel={t('Nhắn cả bàn', 'Message the table')} style={s.field} />
-        <Round label={t('Gửi', 'Send')} onPress={() => send()} disabled={busy || !text.trim()} style={{ backgroundColor: c.ink, opacity: text.trim() ? 1 : 0.35 }}><PaperPlaneRightIcon size={21} color={c.white} weight="fill" /></Round>
+        <Input value={text} onChangeText={setText} onSubmitEditing={() => send()} submitBehavior="submit" blurOnSubmit={false} returnKeyType="send" maxLength={500} placeholder={t('Nhắn cả bàn', 'Message the table')} placeholderTextColor="#6B7396" accessibilityLabel={t('Nhắn cả bàn', 'Message the table')} style={s.field} />
+        <Round label={t('Gửi', 'Send')} onPress={() => send()} disabled={!text.trim()} style={{ backgroundColor: c.ink, opacity: text.trim() ? 1 : 0.35 }}><PaperPlaneRightIcon size={21} color={c.white} weight="fill" /></Round>
       </View>
       <Sheet open={!!more} onClose={() => setMore(null)}>
         {more === 'menu' && (

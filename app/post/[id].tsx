@@ -58,7 +58,9 @@ export default function Post() {
     }, ['Đang đăng tin…', 'Adding to your story…'])
     if (ok) {
       buzz('success')
-      router.replace('/explore')
+      // Back to the tabs already there: replacing this page would put a second set on top.
+      if (router.canDismiss()) router.dismissAll()
+      router.navigate('/explore')
     }
   }
 

@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useLocalSearchParams } from 'expo-router'
+import { useEffect, useState } from 'react'
 import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Path } from 'react-native-svg'
@@ -8,7 +9,7 @@ import { sendWelcome } from '../src/email'
 import { PhoneSignIn } from '../src/PhoneSignIn'
 import { askPhone } from '../src/supabase'
 import { ProfileForm } from '../src/ProfileForm'
-import { markWelcome } from '../src/welcome'
+import { keepInvite, markWelcome } from '../src/welcome'
 import { Stagger } from '../src/motion'
 import { TableArt } from '../src/TableArt'
 import { isDemo, useStore } from '../src/store'
@@ -27,6 +28,11 @@ export default function Hello() {
   const { t, lang, setLang, signedIn, checking } = useStore()
   const { top, bottom } = useSafeAreaInsets()
   const { width } = useFrame()
+  // A link to a table brings its id along when it turns into this screen.
+  const { id: table } = useLocalSearchParams<{ id?: string }>()
+  useEffect(() => {
+    if (table) keepInvite(table)
+  }, [table])
   const [room, setRoom] = useState(0)
   const [started, setStarted] = useState(false)
   // Sign in with an emailed code (or a texted one, once phone sign-in is back on).

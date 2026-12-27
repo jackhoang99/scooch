@@ -8,8 +8,11 @@ import type { ComponentRef } from 'react'
 import Animated from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { mascotArt } from '../../src/art'
-import { ChatCircleDotsIcon, EyeIcon, GearSixIcon, HeartIcon } from '../../src/icons'
-import { Passport } from '../../src/Passport'
+import { ChatCircleDotsIcon, EyeIcon, GearSixIcon, HeartIcon, PencilSimpleIcon } from '../../src/icons'
+import { badgeLook } from '../../src/badges'
+import { Medal } from '../../src/Medal'
+import { Face, wornBy } from '../../src/Face'
+import { BadgeCard } from '../../src/BadgeCard'
 import { PersonCard, showUp } from '../../src/PersonCard'
 import { Strength, improve } from '../../src/Strength'
 import { useData, useDo, useStore } from '../../src/store'
@@ -20,8 +23,7 @@ import { useCount } from '../../src/motion'
 import { c, sheet } from '../../src/theme'
 import { noticesFor } from '../../src/notices'
 import { Btn, Group, Label, Pic, Round, Row, Sheet, T } from '../../src/ui'
-import { day, gen } from '../../src/when'
-import { milestone } from '../../src/words'
+import { day } from '../../src/when'
 
 export default function You() {
   const { me, call, t, lang } = useStore()
@@ -42,7 +44,7 @@ export default function You() {
   useEffect(toFriends, [jump]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!me) return null
   const rate = showUp(me)
-  const title = milestone(me.meals)
+  const worn = wornBy(me)
   const { data: chats } = useData('friendChats', undefined)
   const { unreadFriend, unread } = useReadMarks()
   const { data: tables } = useData('tables', { city: me.city })
@@ -74,12 +76,15 @@ export default function You() {
 
       {/* Who you are at a glance, the numbers hosts check, and the two things you'd do with it. */}
       <View style={[s.head, { backgroundColor: `${c.stool[me.color]}33` }]}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-          <View style={[s.face, { backgroundColor: c.stool[me.color] }]}><Pic art={mascotArt[me.mascot]} size={64} /></View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: worn ? 20 : 14 }}>
+          <Pressable onPress={() => router.push('/edit?step=0')} accessibilityRole="button" accessibilityLabel={t('Đổi linh vật và khung', 'Change your mascot and frame')} style={({ pressed }) => pressed && { transform: [{ scale: 0.95 }] }}>
+            <Face person={me} size={worn ? 104 : 80} live />
+            <View style={s.pencil}><PencilSimpleIcon size={16} color={c.white} weight="bold" /></View>
+          </Pressable>
           <View style={{ flex: 1 }}>
             <T kind="big" numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 30, lineHeight: 42 }} accessibilityRole="header">{me.name}</T>
             {me.username ? <T kind="bold" numberOfLines={1}>@{me.username}</T> : null}
-            <T kind="bold" color={c.soft} numberOfLines={1}>{[title ? t(...title) : t('Mới tới', 'New here'), lang === 'vi' ? gen(me.birthYear, lang) : `’${String(me.birthYear).slice(2)}`, me.work].filter(Boolean).join(' · ')}</T>
+            {worn && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: -4 }}><Medal id={worn.id} tier={worn.tier} size={26} /><T kind="bold" color={c.soft} numberOfLines={1} style={{ flex: 1 }}>{t(...badgeLook[worn.id].name)}</T></View>}
           </View>
           <Round label={inboxCount ? t(`Tin nhắn, ${inboxCount} mới`, `Messages, ${inboxCount} new`) : t('Tin nhắn', 'Messages')} onPress={() => router.push('/inbox')} style={{ alignSelf: 'flex-start' }}><ChatCircleDotsIcon size={24} color={c.ink} weight="bold" />{inboxCount > 0 && <View style={s.badge}><T kind="bold" color="#fff" style={{ fontSize: 11, lineHeight: 15 }}>{inboxCount > 9 ? '9+' : inboxCount}</T></View>}</Round>
           <Round label={me.email ? t('Cài đặt', 'Settings') : t('Cài đặt. Email chưa xác nhận', 'Settings. Email not confirmed')} onPress={() => router.push('/settings')} style={{ alignSelf: 'flex-start' }}><GearSixIcon size={24} color={c.ink} weight="bold" />{!me.email && <View style={s.todo} />}</Round>
@@ -97,7 +102,7 @@ export default function You() {
 
       <View style={s.card}><Strength person={me} onPress={() => router.push(improve(me))} /></View>
 
-      <Passport passport={me.passport} onPress={() => router.push('/journey')} />
+      <BadgeCard onPress={() => router.push('/journey')} />
 
       <View style={{ gap: 8 }} onLayout={(e) => ((friendsAt.current = e.nativeEvent.layout.y), toFriends())}>
         <Group title={t('Bạn ăn', 'Food friends')}>
@@ -179,7 +184,6 @@ const Hint = ({ title, icon, children }: { title: string; icon: React.ReactNode;
 
 const s = sheet(() => ({
   head: { borderRadius: 30, padding: 18, gap: 16 },
-  face: { width: 84, height: 84, borderRadius: 28, alignItems: 'center', justifyContent: 'center', boxShadow: `0 6px 0 ${c.shade}26` },
   stats: { flexDirection: 'row', backgroundColor: c.white, borderRadius: 20, paddingVertical: 10 },
   stat: { flex: 1, alignItems: 'center', paddingHorizontal: 2 },
   card: { backgroundColor: c.white, borderRadius: 24, padding: 16 },
@@ -190,6 +194,7 @@ const s = sheet(() => ({
   badge: { position: 'absolute', top: -4, right: -4, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, borderWidth: 2, borderColor: c.white, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E8412F' },
   todo: { position: 'absolute', top: 2, right: 2, width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: c.white, backgroundColor: '#E8412F' },
   fresh: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#E8412F' },
+  pencil: { position: 'absolute', right: -7, top: -7, width: 30, height: 30, borderRadius: 15, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center' },
   mini: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   hintIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: c.well, alignItems: 'center', justifyContent: 'center' },
 }))

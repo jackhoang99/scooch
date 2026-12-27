@@ -15,15 +15,16 @@ type Step = 'menu' | 'edit' | 'down' | 'report' | 'reported'
  * Someone else's: their profile, their table, sharing, and reporting.
  * Everything happens in one sheet, since iPhones drop a second one that opens as the first closes.
  */
-export function StoryMenu({ story: x, onClose }: { story: StoryView | null; onClose: () => void }) {
+export function StoryMenu({ story: x, onClose, onGone }: { story: StoryView | null; onClose: () => void; /** You deleted or reported it, so there's nothing left to look at. */ onGone?: () => void }) {
   const { t, call, me } = useStore()
   const { go, busy } = useDo()
   const [step, setStep] = useState<Step>('menu')
   const [why, setWhy] = useState('')
   const [words, setWords] = useState('')
   const [person, setPerson] = useState<Person | null>(null)
-  const done = () => {
+  const done = (gone = step === 'reported') => {
     onClose()
+    if (gone && onGone) setTimeout(onGone, 400)
     setStep('menu')
     setWhy('')
   }
@@ -33,7 +34,7 @@ export function StoryMenu({ story: x, onClose }: { story: StoryView | null; onCl
   const icon = (I: typeof FlagIcon, color = c.ink) => <I size={20} color={color} weight="bold" />
   return (
     <>
-      <Sheet open={!!x} onClose={done}>
+      <Sheet open={!!x} onClose={() => done()}>
         {x && step === 'menu' && (
           <>
             <T kind="title" numberOfLines={2}>{own ? t('Bài của bạn', 'Your post') : t(`Bài của ${x.author.name}`, `${x.author.name}’s post`)}</T>
@@ -61,7 +62,7 @@ export function StoryMenu({ story: x, onClose }: { story: StoryView | null; onCl
           <>
             <T kind="title">{t('Gỡ bài này?', 'Delete this post?')}</T>
             <T>{t('Bài sẽ biến mất với tất cả mọi người, cùng các bình luận. Không lấy lại được.', 'It disappears for everyone, along with its comments. This can’t be undone.')}</T>
-            <Btn tone="danger" label={t('Gỡ bài', 'Delete')} disabled={busy} onPress={async () => (await go(() => call('unpost', { story: x.id }))) && done()} />
+            <Btn tone="danger" label={t('Gỡ bài', 'Delete')} disabled={busy} onPress={async () => (await go(() => call('unpost', { story: x.id }))) && done(true)} />
             <Btn tone="white" label={t('Giữ lại', 'Keep it')} onPress={() => setStep('menu')} />
           </>
         )}
@@ -79,7 +80,7 @@ export function StoryMenu({ story: x, onClose }: { story: StoryView | null; onCl
           <>
             <T kind="title">{t('Cảm ơn bạn đã báo', 'Thanks for telling us')}</T>
             <T>{t('Đội Scooch sẽ xem lại. Bạn sẽ không thấy bài này nữa.', 'The Scooch team will review it. You won’t see this post again.')}</T>
-            <Btn label={t('Xong', 'Done')} onPress={done} />
+            <Btn label={t('Xong', 'Done')} onPress={() => done()} />
           </>
         )}
       </Sheet>

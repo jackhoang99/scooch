@@ -1,9 +1,15 @@
 import { router } from 'expo-router'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { USERNAME, colors, diets, dishes, handle, languages, mascots, mbtis, signs } from '../shared/core'
 import type { Gender, Profile } from '../shared/core'
+import { BADGE_PINS } from '../shared/badges'
+import type { BadgeId } from '../shared/badges'
+import { badges, factsOf } from './badges'
+import { Face } from './Face'
+import { FramePicker, frameOf } from './FramePicker'
+import { fold } from './search'
 import { cities } from '../shared/places'
 import { dishArt, mascotArt } from './art'
 import { ArrowLeftIcon, CheckIcon, PlusIcon, XIcon } from './icons'
@@ -26,13 +32,13 @@ const blank: Draft = {
 }
 
 /** Six short steps to join, asking about you the way a dating profile does, and the same form again to edit later. */
-export function ProfileForm({ onBack, onSaved, only }: { onBack: () => void; onSaved?: () => void; /** Just this page of the form, saved from right there. */ only?: number }) {
+export function ProfileForm({ onBack, onSaved, only, from = 0 }: { onBack: () => void; onSaved?: () => void; /** Just this page of the form, saved from right there. */ only?: number; /** The page to start on, skipping the ones before it. */ from?: number }) {
   const { me, call, t, say } = useStore()
   const { go, busy } = useDo()
   const { top, bottom } = useSafeAreaInsets()
   const typing = useKeyboardOpen()
   const keep = useKeepInView()
-  const [step, setStep] = useState(only ?? 0)
+  const [step, setStep] = useState(only ?? from)
   const [p, setP] = useState<Draft>(() => (me ? { ...blank, ...me } : blank))
   const [year, setYear] = useState(me ? String(me.birthYear) : '')
   const set = (more: Partial<Draft>) => setP((old) => ({ ...old, ...more }))
@@ -52,33 +58,58 @@ export function ProfileForm({ onBack, onSaved, only }: { onBack: () => void; onS
     }, 200)
     return () => (on = false, clearTimeout(id))
   }, [shown, me, call])
+  // Frames come from badges, so they're only here once you're in. A locked one can be tried on, never saved.
+  const all = useMemo(() => (me ? badges(factsOf(me)) : []), [me])
+  const pins = me?.pins?.map((x) => x.id)
+  const worn = pins?.[0] ?? null
+  const [tab, setTab] = useState<'mascot' | 'frame'>('mascot')
+  const [frame, setFrame] = useState<BadgeId | null>(worn)
+  const [trying, setTrying] = useState<BadgeId | null>(worn)
+  const tried = all.find((b) => b.id === trying)
   // Which prompt slot the picker is choosing for, if it is open.
   const [picking, setPicking] = useState<number | null>(null)
   // The slot whose prompt was just chosen: its answer box opens the keyboard straight away.
   const [fresh, setFresh] = useState<number | null>(null)
-  const ok = [
-    p.name.trim().length > 0 && USERNAME.test(shown) && free !== false,
-    /^\d{4}$/.test(year) && !!p.gender,
-    p.foods.length > 0,
-    p.languages.length > 0,
-    true,
-    p.prompts.length === PROMPT_SLOTS && p.prompts.every((x) => x.a.trim()) && (!!me || agreed),
+  const answered = p.prompts.filter((x) => x.a.trim()).length
+  // The first thing still needed on this step, said above the grey button. Nothing missing means you can go on.
+  const missing = [
+    !p.name.trim() ? t('Ghi tên của bạn nữa nhé.', 'Add your name to go on.')
+    : !USERNAME.test(shown) ? t('Tên người dùng cần 2–20 ký tự.', 'Your username needs 2–20 characters.')
+    : free === false ? t('Chọn tên người dùng khác nhé.', 'Pick another username to go on.')
+    : '',
+    !/^\d{4}$/.test(year) ? t('Ghi năm sinh, đủ 4 số.', 'Add your birth year, all 4 digits.')
+    : Number(year) < 1930 ? t('Năm sinh phải từ 1930 trở đi.', 'The birth year has to be 1930 or later.')
+    : !p.gender ? t('Chọn giới tính nữa nhé.', 'Pick your gender to go on.')
+    : '',
+    !p.foods.length ? t('Chọn ít nhất một món bạn thích.', 'Pick at least one dish you like.') : '',
+    !p.languages.length ? t('Chọn ít nhất một ngôn ngữ.', 'Pick at least one language.') : '',
+    '',
+    answered < PROMPT_SLOTS ? t(`Còn ${PROMPT_SLOTS - answered} câu chưa trả lời.`, PROMPT_SLOTS - answered === 1 ? '1 prompt left to answer.' : `${PROMPT_SLOTS - answered} prompts left to answer.`)
+    : !me && !agreed ? t('Đánh dấu ô đồng ý với Quy tắc nữa nhé.', 'Tick the box to agree to the Rules.')
+    : '',
   ][step]
 
   const oldest = new Date().getFullYear() - 19
 
-  const next = async () => {
+  const next = () => {
     if (step === 1 && Number(year) > oldest) return say('too-young')
     if (step < STEPS - 1 && only === undefined) return setStep(step + 1)
+    return save()
+  }
+  const save = async () => {
     const { name, mascot, color, city, foods, diets: d, talk, gender, languages: l, prompts: pr, work, home, sign, mbti, spice, drinks, picks } = p
     const saved = {
       name, mascot, color, city, foods, diets: d, talk, gender: gender!, birthYear: Number(year), languages: l,
-      prompts: pr.map((x) => ({ ...x, a: x.a.trim() })), work: work.trim(), home: home.trim(), sign, mbti, spice, drinks, picks,
+      prompts: pr.map((x) => ({ ...x, a: x.a.trim() })).filter((x) => x.a), work: work.trim(), home: home.trim(), sign, mbti, spice, drinks, picks,
       agreed: me ? undefined : agreed,
       // Left out when it hasn't changed, so saving something else never trips over it.
       username: shown === me?.username ? undefined : shown,
     }
-    if (await go(() => call('save', saved), ['Đang lưu hồ sơ…', 'Saving your profile…'])) onSaved?.()
+    const all = async () => {
+      await call('save', saved)
+      if (pins && frame !== worn) await call('pins', { ids: frame ? [frame, ...pins.filter((x) => x !== frame)].slice(0, BADGE_PINS) : [] })
+    }
+    if (await go(all, ['Đang lưu hồ sơ…', 'Saving your profile…'])) onSaved?.()
   }
 
   const choose = (q: number) => {
@@ -101,16 +132,27 @@ export function ProfileForm({ onBack, onSaved, only }: { onBack: () => void; onS
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? undefined : 'height'} style={{ flex: 1, backgroundColor: c.paper }}>
       <View style={[s.top, { paddingTop: top + 10 }]}>
-        <Round label={t('Quay lại', 'Back')} onPress={() => (step && only === undefined ? setStep(step - 1) : onBack())}><ArrowLeftIcon size={22} color={c.ink} weight="bold" /></Round>
-        {only === undefined && <View style={s.dots} accessibilityLabel={t(`Bước ${step + 1} trên ${STEPS}`, `Step ${step + 1} of ${STEPS}`)}>
-          {Array.from({ length: STEPS }, (_, i) => <View key={i} style={[s.dot, i <= step && { backgroundColor: c.ink }]} />)}
+        <Round label={t('Quay lại', 'Back')} onPress={() => (step > from && only === undefined ? setStep(step - 1) : onBack())}><ArrowLeftIcon size={22} color={c.ink} weight="bold" /></Round>
+        {only === undefined && <View style={s.dots} accessibilityLabel={t(`Bước ${step - from + 1} trên ${STEPS - from}`, `Step ${step - from + 1} of ${STEPS - from}`)}>
+          {Array.from({ length: STEPS - from }, (_, i) => <View key={i} style={[s.dot, i + from <= step && { backgroundColor: c.ink }]} />)}
         </View>}
       </View>
       {/* On iPhone the list makes room for the keyboard itself and keeps the box you're typing in above it. */}
       <ScrollView key={step} {...keep} keyboardShouldPersistTaps="handled" keyboardDismissMode={dismissMode} contentContainerStyle={s.in}>
         {step === 0 && (
           <>
-            <T kind="big">{t('Bạn là ai trong bàn?', 'Who are you at the table?')}</T>
+            <T kind="big">{only === 0 ? t('Linh vật và khung', 'Mascot and frame') : t('Bạn là ai trong bàn?', 'Who are you at the table?')}</T>
+            {me ? (
+              <View style={[s.hero, { paddingVertical: 18, gap: 26 }]}>
+                <Face person={{ ...me, mascot: p.mascot, color: p.color }} size={tried ? 168 : 130} worn={tried ? frameOf(tried) : null} live />
+                {/* Who you are to people you've eaten with, so it stays as it was when you joined. */}
+                <View style={{ alignItems: 'center', gap: 2 }}>
+                  <T kind="title">{me.name}</T>
+                  <T kind="bold" color={c.soft}>{[me.username && `@${me.username}`, t(`sinh ${me.birthYear}`, `born ${me.birthYear}`)].filter(Boolean).join(' · ')}</T>
+                </View>
+              </View>
+            ) : (
+            <>
             <View style={s.hero}>
               <Stool size={150} color={p.color} />
               <Pic art={mascotArt[p.mascot]} size={118} style={{ position: 'absolute', top: 12 }} />
@@ -119,7 +161,7 @@ export function ProfileForm({ onBack, onSaved, only }: { onBack: () => void; onS
             <Field
               label={t('Tên người dùng', 'Username')}
               value={shown}
-              onChangeText={(u) => (setOwnName(true), setUsername(u.toLowerCase().replace(/[^a-z0-9._]/g, '')))}
+              onChangeText={(u) => (setOwnName(true), setUsername(fold(u).replace(/[^a-z0-9._]/g, '')))}
               maxLength={20}
               autoCapitalize="none"
               autoCorrect={false}
@@ -131,6 +173,22 @@ export function ProfileForm({ onBack, onSaved, only }: { onBack: () => void; onS
                 : t(`✓ @${shown} còn trống. Mọi người thấy bạn là @${shown}.`, `✓ @${shown} is free. People see you as @${shown}.`)
               }
             />
+            </>
+            )}
+            {pins && (
+              <View style={s.tabs} accessibilityRole="tablist">
+                {([['mascot', t('Linh vật', 'Mascot')], ['frame', `${t('Khung', 'Frame')} · ${all.filter((b) => b.level).length}/${all.length}`]] as const).map(([k, words]) => (
+                  <Pressable key={k} onPress={() => setTab(k)} accessibilityRole="tab" accessibilityState={{ selected: tab === k }} style={[s.tab, tab === k && { backgroundColor: c.ink }]}><T kind="bold" color={tab === k ? c.white : c.soft}>{words}</T></Pressable>
+                ))}
+              </View>
+            )}
+            {me && pins && tab === 'frame' ? (
+              <FramePicker person={{ ...me, mascot: p.mascot, color: p.color }} all={all} trying={trying} wearing={frame} clears={pins.length > 1} onTry={(b) => {
+                setTrying(b?.id ?? null)
+                if (!b || b.level) setFrame(b?.id ?? null)
+              }} />
+            ) : (
+            <>
             <View style={s.grid}>
               {mascots.map((m) => (
                 <Pressable key={m} onPress={() => set({ mascot: m })} accessibilityRole="button" accessibilityLabel={m} accessibilityState={{ selected: p.mascot === m }} style={[s.mascot, p.mascot === m && { borderColor: c.ink }]}>
@@ -143,22 +201,28 @@ export function ProfileForm({ onBack, onSaved, only }: { onBack: () => void; onS
                 <Pressable key={k} onPress={() => set({ color: k })} accessibilityRole="button" accessibilityLabel={k} accessibilityState={{ selected: p.color === k }} style={[s.color, { backgroundColor: c.stool[k] }, p.color === k && { borderColor: c.ink }]} />
               ))}
             </View>
+            </>
+            )}
           </>
         )}
         {step === 1 && (
           <>
+            {me ? <T kind="big">{t('Bạn ở thành phố nào?', 'Which city are you in?')}</T> : (
+            <>
             <T kind="big">{t('Đôi dòng cho an toàn', 'A few things for safety')}</T>
             <Field label={t('Năm sinh', 'Birth year')} value={year} onChangeText={(y) => {
               const d = y.replace(/\D/g, '')
               setYear(d)
               // The number pad has no Done key: put it away once the year is complete.
               if (d.length === 4) Keyboard.dismiss()
-            }} keyboardType="number-pad" maxLength={4} note={t(`Dành cho người sinh năm ${oldest} trở về trước. Người khác thấy năm sinh của bạn.`, `For people born in ${oldest} or earlier. Others can see your birth year.`)} />
+            }} keyboardType="number-pad" maxLength={4} note={/^\d{4}$/.test(year) && Number(year) < 1930 ? t('Năm sinh phải từ 1930 trở đi.', 'The birth year has to be 1930 or later.') : t(`Dành cho người sinh năm ${oldest} trở về trước. Người khác thấy năm sinh của bạn.`, `For people born in ${oldest} or earlier. Others can see your birth year.`)} />
             <Group title={t('Giới tính', 'Gender')} note={t('Chỉ dùng cho bàn dành riêng cho nữ, không hiện trên hồ sơ và không đổi được sau này.', 'Only used for women-only tables. It isn’t shown on your profile and can’t be changed later.')}>
               {([['woman', 'Nữ', 'Woman'], ['man', 'Nam', 'Man'], ['other', 'Khác', 'Another']] as const).map(([g, vi, en]) => (
-                <Chip key={g} label={t(vi, en)} on={p.gender === g} onPress={() => !me && set({ gender: g })} style={me && p.gender !== g ? { opacity: 0.4 } : undefined} />
+                <Chip key={g} label={t(vi, en)} on={p.gender === g} onPress={() => set({ gender: g })} />
               ))}
             </Group>
+            </>
+            )}
             <Group title={t('Bạn ăn ở đâu?', 'Where do you eat?')}>
               {cities.map((c) => <Chip key={c} label={c} on={p.city === c} onPress={() => set({ city: c })} />)}
             </Group>
@@ -284,11 +348,17 @@ export function ProfileForm({ onBack, onSaved, only }: { onBack: () => void; onS
       </ScrollView>
       {/* Out of the way while you type; it's back as soon as the keyboard goes down. */}
       <View style={[{ paddingHorizontal: 22, paddingTop: 10, paddingBottom: bottom + 16 }, typing && s.away]}>
+        {!!missing && !busy && <T kind="small" color={c.soft} accessibilityLiveRegion="polite" style={{ textAlign: 'center', marginBottom: 8 }}>{missing}</T>}
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+        {/* Editing one thing shouldn't mean going through every page. */}
+        {me && only === undefined && step < STEPS - 1 && <Btn tone="white" label={t('Lưu', 'Save')} onPress={save} disabled={!!missing || busy} style={{ flex: 1 }} />}
         <Btn
+          style={{ flex: 1 }}
           label={only !== undefined ? t('Lưu', 'Save') : step === 4 && !p.picks.length ? t('Bỏ qua', 'Skip') : step < STEPS - 1 ? t('Tiếp', 'Next') : me ? t('Lưu', 'Save') : t('Xem bàn nào còn chỗ', 'See who has room')}
           onPress={next}
-          disabled={!ok || busy}
+          disabled={!!missing || busy}
         />
+        </View>
       </View>
       <PromptPicker open={picking !== null} taken={p.prompts.filter((_, j) => j !== picking).map((x) => x.q)} onPick={choose} onClose={() => setPicking(null)} />
     </KeyboardAvoidingView>
@@ -329,6 +399,8 @@ const s = sheet(() => ({
   in: { padding: 22, gap: 22 },
   away: { position: 'absolute', opacity: 0, pointerEvents: 'none' },
   hero: { alignItems: 'center', justifyContent: 'center' },
+  tabs: { flexDirection: 'row', backgroundColor: c.white, borderRadius: 18, padding: 4 },
+  tab: { flex: 1, minHeight: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
   mascot: { width: 54, height: 54, borderRadius: 18, backgroundColor: c.white, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: 'transparent' },
   colors: { flexDirection: 'row', justifyContent: 'center', gap: 12 },

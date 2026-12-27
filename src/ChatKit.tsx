@@ -135,9 +135,9 @@ export function MessageMenu({ open, mine, reacted, onReact, items, preview, onCl
   const side = { alignSelf: mine ? ('flex-end' as const) : ('flex-start' as const) }
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable onPress={onClose} accessibilityLabel={t('Đóng', 'Close')} style={s.dim}>
+      <Pressable accessible={false} onPress={onClose} style={s.dim}>
         {open && (
-          <View style={s.menuCol}>
+          <View style={s.menuCol} onAccessibilityEscape={onClose}>
             <Animated.View entering={ZoomIn.duration(180)} style={[s.bar, side]}>
               {reactions.map((r, i) => (
                 <Animated.View key={r} entering={FadeInDown.delay(30 + i * 25).springify().damping(13)}>

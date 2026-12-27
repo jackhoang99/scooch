@@ -160,7 +160,7 @@ export function StoryViewer({ groups, start, urls, seen, onSeen, onClose, onMenu
       {group && x && (
         <View style={[s.screen, { paddingTop: top + 8, paddingBottom: bottom + 10 }]}>
           <View style={{ width: w, flex: 1, alignSelf: 'center' }}>
-            <Pressable onPressIn={pressIn} onPressOut={(e) => pressOut(e.nativeEvent.pageX)} style={s.stage} accessibilityLabel={x.caption || x.table.title}>
+            <Pressable accessible={false} onPressIn={pressIn} onPressOut={(e) => pressOut(e.nativeEvent?.pageX ?? width)} style={s.stage}>
               {dish ? (
                 <View style={[StyleSheet.absoluteFill, s.center, { backgroundColor: c.ground[dish] }]}><Pic art={dishArt[dish]} size={w * 0.6} /></View>
               ) : (

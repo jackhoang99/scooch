@@ -7,13 +7,14 @@ import type { ReactNode } from 'react'
 import { Pressable, ScrollView, Share, StyleSheet, View } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { ASK_CUTOFF, CANCEL_CUTOFF, allowed, HERE_FROM, LATE_CANCEL, badReasons, cancelReasons, endOf, lasts, removeReasons } from '../../shared/core'
+import { ASK_CUTOFF, CANCEL_CUTOFF, GAP, allowed, HERE_FROM, LATE_CANCEL, badReasons, cancelReasons, endOf, lasts, removeReasons } from '../../shared/core'
 import { areaMiddle } from '../../shared/places'
 import type { CancelReason, Person, RemoveReason } from '../../shared/core'
 import { Album } from '../../src/Album'
 import { Countdown } from '../../src/Countdown'
 import { AskSheet, buzz } from '../../src/AskSheet'
 import { extra, mascotArt, stickerArt } from '../../src/art'
+import { Face } from '../../src/Face'
 import { ArrowLeftIcon, CalendarPlusIcon, ChatCircleDotsIcon, CheckIcon, ClockIcon, CoinsIcon, CrownIcon, FlagIcon, MapPinIcon, NavigationArrowIcon, PencilSimpleIcon, SealCheckIcon, ShareNetworkIcon, StarIcon, TranslateIcon, TrashIcon } from '../../src/icons'
 import { calendarLink } from '../../src/calendar'
 import { EditTable } from '../../src/EditTable'
@@ -51,11 +52,12 @@ export default function TableScreen() {
   const x = loaded ?? peekTable(id)
   // Tapped the host's question on a card: the table opens first, then the question pops up over it.
   const popped = useRef(false)
+  const tryIt = useRef(() => {})
   const canAsk = !!x && x.mine === 'none' && !x.invited && allowed(x, me?.gender) && Date.now() < x.at - ASK_CUTOFF
   useEffect(() => {
     if (!ask || popped.current || !canAsk) return
     popped.current = true
-    const k = setTimeout(() => setAsking(true), 450)
+    const k = setTimeout(() => tryIt.current(), 450)
     return () => clearTimeout(k)
   }, [ask, canAsk])
   const [asking, setAsking] = useState(false)
@@ -78,6 +80,13 @@ export default function TableScreen() {
   const { y, onScroll } = useScrolled()
   const rating = useRating(id, !!x?.rated, lang)
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'))
+  // Check-in opens, cancelling closes and the meal starts by the clock, so look again now and then even when nothing else changes.
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const k = setInterval(() => tick((n) => n + 1), 15_000)
+    return () => clearInterval(k)
+  }, [])
+  const { data: plans } = useData('tables', { city: me?.city ?? 'Sài Gòn' })
 
   if (!x && !problem) return <Loading top={top} />
   if (!x || problem)
@@ -99,7 +108,10 @@ export default function TableScreen() {
   // A women-only table, seen by someone else: they can look, not ask.
   const notForMe = !allowed(x, me?.gender)
   // Trying for a stool opens the question, or says why it can't.
-  const tryAsk = () => (notForMe ? say('women-only') : Date.now() < x.at - ASK_CUTOFF ? setAsking(true) : say('too-late'))
+  // Say so before they write an answer, not after.
+  const clash = !!plans?.mine.some((y) => y.id !== x.id && (y.mine === 'host' || y.mine === 'seated') && Math.abs(y.at - x.at) < GAP)
+  const tryAsk = () => (notForMe ? say('women-only') : Date.now() >= x.at - ASK_CUTOFF ? say('too-late') : (me?.pausedUntil ?? 0) > Date.now() ? say('paused') : clash ? say('clash') : setAsking(true))
+  tryIt.current = tryAsk
   const inside = !!x.where
   const shared = x.mine === 'host' ? [] : x.host.foods.filter((f) => me?.foods.includes(f))
   const place = x.where && `${x.where.place}, ${x.where.address}, ${x.city}`
@@ -127,7 +139,7 @@ export default function TableScreen() {
   const iConfirmed = !!me && x.confirmed.includes(me.id)
   // How late you last said you'd be, so the buttons show it and the same thing isn't sent twice.
   const told = Number(x.chat?.findLast((m) => m.kind === 'late' && m.from === me?.id)?.text ?? 0)
-  const canLate = inside && Math.abs(soon) <= 30 * 60_000
+  const canLate = inside && !x.over && Math.abs(soon) <= 30 * 60_000
   const canPost = inside && started && Date.now() < endOf(x)
   const arrived = x.arrived ?? []
   const canCheckIn = inside && !!x.arrived && Date.now() >= x.at - HERE_FROM && Date.now() <= endOf(x)
@@ -184,13 +196,16 @@ export default function TableScreen() {
         )}
         {x.asks.map((a) => (
           <View key={a.person.id} style={s.box}>
-            <PersonGlance person={a.person} note={a.answer} onPress={() => setPerson(a.person)} />
+            <PersonGlance person={a.person} note={a.answer} asking onPress={() => setPerson(a.person)} />
             {a.state === 'waiting' && a.expires && <T kind="small" color={c.soft}>{t(`Hết hạn sau ${timeLeft(a.expires - Date.now(), lang)} nếu chưa trả lời`, `Runs out in ${timeLeft(a.expires - Date.now(), lang)} if you don’t answer`)}</T>}
             {a.plus && (
               <View style={{ gap: 6 }}>
                 <T kind="small" color={c.soft}>{t(`Đi cùng bạn ăn của ${a.person.name} (cần 2 ghế)`, `Bringing a food friend (needs 2 stools)`)}</T>
-                <PersonGlance person={a.plus} onPress={() => setPerson(a.plus)} />
+                <PersonGlance person={a.plus} asking onPress={() => setPerson(a.plus)} />
               </View>
+            )}
+            {a.state === 'waiting' && free >= (a.plus ? 2 : 1) && room < (a.plus ? 2 : 1) && (
+              <T kind="small" color={c.danger}>{t('Ghế này bạn đã mời bạn ăn và đang chờ trả lời. Cho người này vào thì có thể hết chỗ.', 'You’ve offered this stool to a food friend who hasn’t answered yet. Letting this person in may leave them without one.')}</T>
             )}
             {a.state === 'standby' ? (
               <View style={s.line}>
@@ -232,7 +247,7 @@ export default function TableScreen() {
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
               {x.people.map((p) => (
                 <Pressable key={p.id} onPress={() => setPerson(p)} accessibilityRole="button" accessibilityLabel={t(`Xem hồ sơ ${p.name}`, `See ${p.name}’s profile`)} style={({ pressed }) => [s.guest, pressed && { transform: [{ scale: 0.96 }] }]}>
-                  <View style={[s.guestFace, { backgroundColor: c.stool[p.color] }]}><Pic art={mascotArt[p.mascot]} size={46} /></View>
+                  <View style={{ marginTop: 4, marginBottom: 10 }}><Face person={p} size={50} /></View>
                   <T kind="bold" numberOfLines={1} style={{ fontSize: 14 }}>{p.name}</T>
                   <T kind="small" color={c.soft} numberOfLines={1}>{p.id === x.host.id ? t('Chủ bàn', 'Host') : gen(p.birthYear, lang)}</T>
                 </Pressable>
@@ -394,7 +409,7 @@ export default function TableScreen() {
               height={inside ? 220 : 160}
               center={spot}
               showsMe={!!here}
-              label={inside ? t('Bản đồ tới quán', 'Map to the place') : t(`Bàn này ở khu ${x.area}`, `This table is in ${x.area}`)}
+              label={inside ? t('Bản đồ tới quán', 'Map to the place') : t(`Bàn này ở phường ${x.area}`, `This table is in ${x.area}`)}
               pins={inside ? onMap : []}
               rings={inside && x.where?.lat != null ? [] : [{ id: 'area', ...(areaMiddle[x.area] ?? spot), radius: 700 }]}
             />
@@ -528,6 +543,12 @@ export default function TableScreen() {
             )}</T>
           </View>
         )}
+        {x.mine === 'host' && x.people.length > 1 && soon >= LATE_CANCEL && soon < 24 * 3600_000 && (
+          <View style={s.warn}>
+            <T kind="bold" color={c.danger}>{t('Còn chưa tới 24 tiếng', 'Less than 24 hours to go')}</T>
+            <T color={c.danger}>{t('Huỷ bây giờ sẽ hiện trên hồ sơ của bạn là một lần huỷ sát giờ.', 'Cancelling now shows on your profile as a late cancel.')}</T>
+          </View>
+        )}
         <Btn tone="danger" label={x.mine === 'host' ? t('Huỷ bàn', 'Cancel table') : t('Nhường ghế', 'Give up my seat')} disabled={busy || (x.mine === 'host' && !reason)} onPress={async () => (await go(() => call('leave', x.mine === 'host' ? { id, reason: reason!, note: note.trim() } : { id }))) && (setLeaving(false), x.mine === 'host' && back())} />
         <Btn tone="white" label={t('Vẫn đi', 'Still going')} onPress={() => setLeaving(false)} />
         {x.mine === 'host' && x.people.length > 1 && <Btn tone="plain" label={t('Nhờ người khác làm chủ bàn', 'Make someone else host instead')} onPress={() => (setLeaving(false), setTimeout(() => setHanding(true), 400))} />}
@@ -612,7 +633,6 @@ const s = sheet(() => ({
   here: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 12, padding: 3, borderRadius: 14, backgroundColor: c.paper },
   question: { backgroundColor: c.ink, borderRadius: 22, borderBottomLeftRadius: 6, padding: 16, gap: 4 },
   guest: { width: 84, alignItems: 'center', gap: 2, backgroundColor: c.white, borderRadius: 22, paddingVertical: 10, paddingHorizontal: 6 },
-  guestFace: { width: 58, height: 58, borderRadius: 20, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
   badge: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: c.goodFill, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6 },
   tiles: { flexDirection: 'row', gap: 8 },
   tile: { flex: 1, alignItems: 'center', gap: 6, backgroundColor: c.white, borderRadius: 22, paddingVertical: 12, paddingHorizontal: 4 },

@@ -11,7 +11,7 @@ import { Pic, T } from './ui'
 export function TableMates({ table: x, onPerson }: { table: TableView; onPerson?: (p: Person) => void }) {
   const { t, me, call } = useStore()
   const { go, busy } = useDo()
-  const mates = x.people.filter((p) => p.id !== me?.id)
+  const mates = x.people.filter((p) => p.id !== me?.id && !me?.blockedPeople.some((b) => b.id === p.id))
   if (!mates.length) return null
   return (
     <View style={s.box}>

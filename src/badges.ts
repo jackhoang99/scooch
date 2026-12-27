@@ -1,7 +1,7 @@
-import { dishes } from '../shared/core.ts'
-import type { Dish, Eaten, Passport, Sticker } from '../shared/core.ts'
-import { areas } from '../shared/places.ts'
-import type { City } from '../shared/places.ts'
+import { badgeCounts, badgeGoals } from '../shared/badges.ts'
+import type { BadgeId, Facts } from '../shared/badges.ts'
+import { OPEN_TABLES } from '../shared/core.ts'
+import type { Eaten, Me } from '../shared/core.ts'
 import { plural } from './words.ts'
 import type { Two } from './words.ts'
 
@@ -13,7 +13,7 @@ import type { Two } from './words.ts'
  * stay secret until they're earned.
  */
 export type Badge = {
-  id: string
+  id: BadgeId
   icon: string
   name: Two
   /** What earns the next level, or what earned the last one. */
@@ -24,51 +24,78 @@ export type Badge = {
   /** Levels reached, 0 to levels.length. */
   level: number
   secret: boolean
+  /** What a level unlocks, by level. Only on badges where it follows from what you did; the rest are keepsakes. */
+  perks: Partial<Record<number, Two>>
 }
 
-/** Only what the journey page needs from the signed-in person. */
-export type Facts = { city: City; passport: Passport; stickers: Partial<Record<Sticker, number>>; friends: number; absent: number; lateCancels: number }
+/** The facts badges are counted from, for the signed-in person. */
+export const factsOf = (me: Me): Facts => ({ city: me.city, passport: me.passport, stickers: me.stickers, friends: me.friends.length, absent: me.absent, lateCancels: me.lateCancels })
 
-const hourOf = (at: number) => new Date(at).getHours() + new Date(at).getMinutes() / 60
-const most = (xs: string[]) => Math.max(0, ...Object.values(xs.reduce<Record<string, number>>((n, x) => ((n[x] = (n[x] ?? 0) + 1), n), {})))
-const sweets: Dish[] = ['che', 'trasua', 'matcha', 'caphe']
+/**
+ * What trying dishes unlocks, by food level. Perks show who you are or let you host more:
+ * never a head start on someone else's stool, and nothing to do with safety.
+ */
+export const foodPerks: Badge['perks'] = {
+  1: ['Khoe một món tủ trên hồ sơ', 'Show a signature dish on your profile'],
+  3: ['Viền vàng quanh linh vật của bạn', 'A gold ring around your mascot'],
+}
+
+/** How each badge looks and reads: its sticker (drawn in badgeArt.tsx), its frame (drawn in frameArt.tsx) and what `more` the frame gets at tier 2 or 3. What earns it is in shared/badges.ts. */
+export const badgeLook: Record<BadgeId, { icon: string; to: string; frame: Two; more?: Partial<Record<2 | 3, Two>>; name: Two; how: Badge['how']; perks?: Badge['perks']; secret?: true }> = {
+  dishes: { icon: '🍽️', to: '#E8552D', frame: ['khung đĩa men xanh', 'a blue enamel plate frame'], more: { 2: ['Thêm lát chanh và viền hoa', 'A slice of lime and more painted flowers'], 3: ['Viền vàng, rau thơm và ớt', 'A gold rim, herbs and chilli'] }, name: ['Thợ săn món', 'Dish hunter'], how: (n) => [`Ăn ${n} món khác nhau`, `Eat ${n} different dishes`], perks: { 1: foodPerks[1] } },
+  areas: { icon: '🗺️', to: '#15936A', frame: ['khung chợ Bến Thành', 'a Bến Thành market frame'], more: { 2: ['Thêm nhà phố hai bên', 'Shophouses on both sides'], 3: ['Mái vàng, ngôi sao và thêm nhà phố', 'A gold roof, a star and more shophouses'] }, name: ['Dân sành phố', 'City local'], how: (n) => [`Ăn ở ${n} phường trong thành phố của bạn`, `Eat in ${n} wards of your city`] },
+  cities: { icon: '🛵', to: '#1F6FD6', frame: ['khung đường phượt', 'an open road frame'], more: { 3: ['Vạch đường vàng và cây dừa', 'Gold road lines and a palm tree'] }, name: ['Đi đâu cũng ăn', 'On the road'], how: (n) => [`Ăn chung ở ${n} thành phố`, `Share a table in ${n} cities`] },
+  people: { icon: '👋', to: '#E08A1E', frame: ['khung bàn ghế nhựa', 'a plastic stools frame'], more: { 2: ['Thêm bốn ghế quanh bàn', 'Four more stools round the table'], 3: ['Mặt bàn vàng', 'A gold table'] }, name: ['Hết là người lạ', 'Strangers no more'], how: (n) => [`Gặp ${n} người mới`, `Meet ${n} new people`] },
+  friends: { icon: '💛', to: '#DB3F83', frame: ['khung vòng tay tình bạn', 'a friendship bracelet frame'], more: { 2: ['Thêm hạt trắng', 'White beads'], 3: ['Chỉ vàng, tim vàng và hạt tím', 'Gold thread, a gold heart and purple beads'] }, name: ['Bạn ăn', 'Food friends'], how: (n) => [`Có ${n} bạn ăn (hai người cùng chọn nhau)`, `Have ${plural(n, 'food friend')} (you both picked each other)`] },
+  host: { icon: '🪑', to: '#C92E2E', frame: ['khung quán vỉa hè', 'a street stall frame'], more: { 2: ['Treo thêm đèn lồng', 'Lanterns on your stall'], 3: ['Mái che vàng và ngôi sao', 'A gold awning and a star'] }, name: ['Chủ bàn', 'Host'], how: (n) => [`Làm chủ ${n} bàn đã ăn xong`, `Host ${plural(n, 'meal')} that happened`], perks: { 2: [`Mở ${OPEN_TABLES.more} bàn cùng lúc thay vì ${OPEN_TABLES.normal}`, `Have ${OPEN_TABLES.more} tables open at once, not ${OPEN_TABLES.normal}`] } },
+  weekly: { icon: '📅', to: '#4F55CF', frame: ['khung lịch xé', 'a tear-off calendar frame'], name: ['Bàn quen', 'Regular table'], how: (n) => [`Mở cùng một bàn ${n} lần`, `Host the same table ${n} times`] },
+  reliable: { icon: '✅', to: '#22884A', frame: ['khung tre', 'a bamboo frame'], more: { 3: ['Tre vàng, thêm lá', 'Golden bamboo with more leaves'] }, name: ['Nói là tới', 'Always there'], how: (n) => [`${n} bữa, chưa bùng kèo hay huỷ sát giờ lần nào`, `${plural(n, 'meal')} without a no-show or late cancel`], perks: { 1: ['Dấu “Luôn có mặt” khi bạn xin ghế', 'An “Always shows up” tick when you ask for a stool'] } },
+  early: { icon: '🌅', to: '#EE7B3A', frame: ['khung bình minh', 'a sunrise frame'], more: { 3: ['Nắng vàng và đàn chim', 'Golden rays and birds'] }, name: ['Dậy sớm', 'Early bird'], how: (n) => [`${n} bữa bắt đầu trước 9 giờ sáng`, `${plural(n, 'meal')} starting before 9am`] },
+  night: { icon: '🌙', to: '#3D2E9C', frame: ['khung đèn neon', 'a neon sign frame'], more: { 3: ['Thêm một vòng neon và ngôi sao', 'A second neon tube and another star'] }, name: ['Cú đêm', 'Night owl'], how: (n) => [`${n} bữa từ 8 giờ tối`, `${plural(n, 'meal')} from 8pm`] },
+  swap: { icon: '🗣️', to: '#0F7FA8', frame: ['khung bong bóng thoại', 'a speech bubble frame'], more: { 3: ['Chữ vàng, ngôi sao và trái tim', 'Gold letters, a star and a heart'] }, name: ['Trao đổi ngôn ngữ', 'Language swap'], how: (n) => [`${n} bàn nói cả Việt lẫn Anh`, `${plural(n, 'table')} in Vietnamese and English`] },
+  big: { icon: '🎉', to: '#A52CB5', frame: ['khung lồng đèn', 'a festival lantern frame'], more: { 3: ['Viền vàng, thêm sáu lồng đèn', 'A gold border and six more lanterns'] }, name: ['Bàn đông', 'Full house'], how: (n) => [`${n} bàn từ 6 người trở lên`, `${plural(n, 'table')} of six or more`] },
+  stickers: { icon: '🌟', to: '#C98A00', frame: ['khung dán sticker', 'a sticker frame'], more: { 3: ['Giấy vàng, thêm ba sticker', 'Gold paper and three more stickers'] }, name: ['Được quý', 'Well liked'], how: (n) => [`Nhận ${n} loại sticker khác nhau`, `Get ${n} different kinds of sticker`] },
+  again: { icon: '🔁', to: '#D43A55', frame: ['khung thư tay', 'an airmail letter frame'], more: { 3: ['Con tem, sáp vàng và đôi cánh', 'A stamp, gold wax and wings'] }, name: ['Muốn ăn cùng nữa', 'Again please'], how: (n) => [`${n} người muốn ăn cùng bạn lần nữa`, `${n} people want to eat with you again`] },
+  sweet: { icon: '🍧', to: '#B84FC4', frame: ['khung ly chè', 'a chè dessert frame'], name: ['Hảo ngọt', 'Sweet tooth'], how: () => ['Chè, trà sữa và cà phê, mỗi thứ một lần', 'Chè, milk tea and coffee, once each'], secret: true },
+  dawn: { icon: '🍜', to: '#D65A3A', frame: ['khung tô phở', 'a phở bowl frame'], name: ['Phở lúc bình minh', 'Phở at dawn'], how: () => ['Ăn phở trước 8 giờ sáng', 'Phở before 8am'], secret: true },
+  snails: { icon: '🐌', to: '#5F8A2E', frame: ['khung con ốc', 'a snail shell frame'], name: ['Ốc tới bến', 'Snail trail'], how: () => ['Ăn ốc ở ba phường khác nhau', 'Snails in three wards'], secret: true },
+}
 
 export function badges(f: Facts): Badge[] {
-  const h = f.passport.history
-  const cityAreas = areas[f.city] as readonly string[]
-  const count = (p: (e: Eaten) => boolean) => h.filter(p).length
-  const make = (id: string, icon: string, name: Two, how: Badge['how'], have: number, levels: number[], secret = false): Badge => ({
-    id, icon, name, how, have, levels, level: levels.filter((l) => have >= l).length, secret,
+  const have = badgeCounts(f)
+  const goals = badgeGoals(f.city)
+  return (Object.keys(badgeLook) as BadgeId[]).map((id) => {
+    const { icon, name, how, perks = {}, secret = false } = badgeLook[id]
+    return { id, icon, name, how, perks, secret, have: have[id], levels: goals[id], level: goals[id].filter((n) => have[id] >= n).length }
   })
-  return [
-    make('dishes', '🥢', ['Thợ săn món', 'Dish hunter'], (n) => [`Ăn ${n} món khác nhau`, `Eat ${n} different dishes`], f.passport.dishes.length, [3, 7, dishes.length]),
-    make('areas', '🗺️', [`Dân ${f.city}`, `${f.city} local`], (n) => [`Ăn ở ${n} khu của ${f.city}`, `Eat in ${n} districts of ${f.city}`],
-      f.passport.areas.filter((a) => cityAreas.includes(a)).length, [3, 6, cityAreas.length]),
-    make('cities', '🛵', ['Đi đâu cũng ăn', 'On the road'], (n) => [`Ăn chung ở ${n} thành phố`, `Share a table in ${n} cities`], new Set(h.map((e) => e.city)).size, [2, 3]),
-    make('people', '👋', ['Hết là người lạ', 'Strangers no more'], (n) => [`Gặp ${n} người mới`, `Meet ${n} new people`], f.passport.people, [5, 20, 50]),
-    make('friends', '💛', ['Bạn ăn', 'Food friends'], (n) => [`Có ${n} bạn ăn (hai người cùng chọn nhau)`, `Have ${n} food friends (you both picked each other)`], f.friends, [1, 3, 10]),
-    make('host', '🪑', ['Chủ bàn', 'Host'], (n) => [`Làm chủ ${n} bàn đã ăn xong`, `Host ${plural(n, 'meal')} that happened`], count((e) => e.hosted), [1, 5, 15]),
-    make('weekly', '📅', ['Bàn quen', 'Regular table'], (n) => [`Mở cùng một bàn ${n} lần`, `Host the same table ${n} times`], most(h.filter((e) => e.hosted).map((e) => `${e.dish}|${e.area}|${e.place}`)), [3]),
-    make('reliable', '✅', ['Nói là tới', 'Always there'], (n) => [`${n} bữa, chưa bùng kèo hay huỷ sát giờ lần nào`, `${plural(n, 'meal')} without a no-show or late cancel`],
-      f.absent || f.lateCancels ? 0 : h.length, [5, 15]),
-    make('early', '🌅', ['Dậy sớm', 'Early bird'], (n) => [`${n} bữa bắt đầu trước 9 giờ sáng`, `${plural(n, 'meal')} starting before 9am`], count((e) => hourOf(e.at) < 9), [1, 5]),
-    make('night', '🌙', ['Cú đêm', 'Night owl'], (n) => [`${n} bữa từ 8 giờ tối`, `${plural(n, 'meal')} from 8pm`], count((e) => hourOf(e.at) >= 20), [1, 5]),
-    make('swap', '🗣️', ['Trao đổi ngôn ngữ', 'Language swap'], (n) => [`${n} bàn nói cả Việt lẫn Anh`, `${plural(n, 'table')} in Vietnamese and English`], count((e) => e.lang === 'both'), [1, 5]),
-    make('big', '🎉', ['Bàn đông', 'Full house'], (n) => [`${n} bàn từ 6 người trở lên`, `${plural(n, 'table')} of six or more`], count((e) => e.people >= 6), [1, 5]),
-    make('stickers', '🌟', ['Được quý', 'Well liked'], (n) => [`Nhận ${n} loại sticker khác nhau`, `Get ${n} different kinds of sticker`], Object.keys(f.stickers).length, [3, 6]),
-    make('again', '🔁', ['Muốn ăn cùng nữa', 'Again please'], (n) => [`${n} người muốn ăn cùng bạn lần nữa`, `${n} people want to eat with you again`], f.stickers.heart ?? 0, [5, 20]),
-    // Secrets: shown as a question mark until earned.
-    make('sweet', '🍧', ['Hảo ngọt', 'Sweet tooth'], () => ['Chè, trà sữa và cà phê, mỗi thứ một lần', 'Chè, milk tea and coffee, once each'], sweets.filter((d) => f.passport.dishes.includes(d)).length, [3], true),
-    make('dawn', '🍜', ['Phở lúc bình minh', 'Phở at dawn'], () => ['Ăn phở trước 8 giờ sáng', 'Phở before 8am'], count((e) => e.dish === 'pho' && hourOf(e.at) < 8), [1], true),
-    make('snails', '🐌', ['Ốc tới bến', 'Snail trail'], () => ['Ăn ốc ở ba khu khác nhau', 'Snails in three districts'], new Set(h.filter((e) => e.dish === 'oc').map((e) => e.area)).size, [3], true),
-  ]
 }
 
-/** The locked badge closest to its next level: what to aim for. Secrets never count. */
-export const nextUp = (all: Badge[]) =>
+/** Bronze, silver or gold for a level. The last level is always gold, however many come before it. */
+export const tierOf = (level: number, levels: number) => (level === 0 ? 0 : level >= levels ? 3 : level)
+
+/**
+ * What reaching a level gives you. Every badge dresses up your profile: a frame and a title first,
+ * then a better frame each level. A few also unlock something to use.
+ */
+export function rewards(b: Badge, level: number): Two[] {
+  const tier = tierOf(level, b.levels.length)
+  const { frame, more } = badgeLook[b.id]
+  const look: Two = level === 1 ? [`Danh hiệu “${b.name[0]}” và ${frame[0]}`, `“${b.name[1]}” title and ${frame[1]}`] : more![tier as 2 | 3]!
+  const perk = b.perks[level]
+  return perk ? [look, perk] : [look]
+}
+
+/** Badges that went up since they were last shown. */
+export const unseenBadges = (all: Badge[], seen: Record<string, number>) => all.filter((b) => b.level > (seen[b.id] ?? 0))
+
+/**
+ * The badges closest to their next level: what to aim for. Secrets never count, and nobody is
+ * told to visit another city for one. */
+export const nextUps = (all: Badge[], n = 3) =>
   all
-    .filter((b) => !b.secret && b.level < b.levels.length)
-    .sort((a, b) => b.have / b.levels[b.level] - a.have / a.levels[a.level])[0] ?? null
+    .filter((b) => !b.secret && b.id !== 'cities' && b.level < b.levels.length)
+    .sort((a, b) => b.have / b.levels[b.level] - a.have / a.levels[a.level])
+    .slice(0, n)
 
 const WEEK = 7 * 24 * 3600_000
 /** Weeks counted from a Monday, in the phone's own time. */
@@ -99,15 +126,24 @@ export function streak(history: Eaten[], now: number) {
   return { weeks: n, due: !weeks.has(thisWeek) }
 }
 
-/** This month so far: meals, dishes tried for the first time, and districts. */
-export function month(history: Eaten[], now: number) {
-  const d = new Date(now)
-  const start = new Date(d.getFullYear(), d.getMonth(), 1).getTime()
-  const here = history.filter((e) => e.at >= start)
-  const before = new Set(history.filter((e) => e.at < start).map((e) => e.dish))
+/** A month or a year, or everything, on the phone's calendar. `to` is where the next one starts. */
+export type Span = 'month' | 'year' | 'all'
+export function spanOf(span: Span, year: number, month: number) {
+  if (span === 'all') return { from: -Infinity, to: Infinity }
+  return span === 'year'
+    ? { from: new Date(year, 0, 1).getTime(), to: new Date(year + 1, 0, 1).getTime() }
+    : { from: new Date(year, month, 1).getTime(), to: new Date(year, month + 1, 1).getTime() }
+}
+
+/** What happened between two moments: the meals, dishes tried for the first time ever, wards, and meals hosted. */
+export function recap(history: Eaten[], { from, to }: { from: number; to: number }) {
+  const list = history.filter((e) => e.at >= from && e.at < to)
+  const before = new Set(history.filter((e) => e.at < from).map((e) => e.dish))
   return {
-    meals: here.length,
-    newDishes: [...new Set(here.map((e) => e.dish))].filter((x) => !before.has(x)),
-    areas: new Set(here.map((e) => e.area)).size,
+    list,
+    meals: list.length,
+    newDishes: [...new Set(list.map((e) => e.dish))].filter((x) => !before.has(x)),
+    areas: new Set(list.map((e) => e.area)).size,
+    hosted: list.filter((e) => e.hosted).length,
   }
 }

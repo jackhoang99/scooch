@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, before, test } from 'node:test'
 import pg from 'pg'
+import { badgeLevels } from '../shared/badges.ts'
 
 const ref = 'dqdnetkmeqokfjeilazd'
 // DB_URL points the tests at a local copy instead (npm run test:db:local, after `supabase start`).
@@ -852,14 +853,18 @@ test('usernames: unique, from the name until picked, and on every person', async
   const [a, b] = [(await ok('cam1', 'me')).username, (await ok('cam2', 'me')).username]
   assert.equal(a, 'cam')
   assert.equal(b, 'cam2')
-  await nope('cam2', 'save', who('Cẩm', { username: 'cam' }), 'taken')
-  await nope('cam2', 'save', who('Cẩm', { username: 'no way' }), 'bad-input')
-  await ok('cam2', 'save', who('Cẩm', { username: 'Cam.HN' }))
-  assert.equal((await ok('cam2', 'me')).username, 'cam.hn')
-  await ok('cam2', 'save', who('Cẩm'))
-  assert.equal((await ok('cam2', 'me')).username, 'cam.hn')
+  await signUp('cam3')
+  await nope('cam3', 'save', who('Cẩm', { username: 'cam' }), 'taken')
+  await nope('cam3', 'save', who('Cẩm', { username: 'no way' }), 'bad-input')
+  await ok('cam3', 'save', who('Cẩm', { username: 'Cam.HN' }))
+  // Name, username and birth year are settled once you've joined; the rest can change.
+  await nope('cam3', 'save', who('Cẩm', { username: 'cam.new' }), 'bad-input')
+  await nope('cam3', 'save', who('Cẩm Tú'), 'bad-input')
+  await nope('cam3', 'save', who('Cẩm', { birthYear: 1990 }), 'bad-input')
+  await ok('cam3', 'save', who('Cẩm', { username: 'cam.hn', mascot: 'fox' }))
+  assert.deepEqual([(await ok('cam3', 'me')).username, (await ok('cam3', 'me')).mascot], ['cam.hn', 'fox'])
   assert.deepEqual([(await ok('cam1', 'name_free', { username: 'cam.hn' })).free, (await ok('cam1', 'name_free', { username: 'cam.sg' })).free], [false, true])
-  const meal = await pastMeal('cam1', 'cam2', 3)
+  const meal = await pastMeal('cam1', 'cam3', 3)
   assert.deepEqual((await ok('cam1', 'table', { id: meal })).people.map((p: { username: string }) => p.username).sort(), ['cam', 'cam.hn'])
 })
 
@@ -929,4 +934,120 @@ test('signing in with an email: the profile starts with it confirmed, and one we
   await db.query(`update auth.users set email = 'ivy@example.com', email_confirmed_at = now() where id = $1`, [users.jo])
   await ok('jo', 'save', who('Jo'))
   assert.equal((await ok('jo', 'me')).email ?? null, null)
+})
+
+test('calling off: no penalty without guests, and people turned down hear nothing', async () => {
+  for (const n of ['ken', 'lee', 'moe']) { await signUp(n); await ok(n, 'save', who(n)) }
+  const { id } = await ok('ken', 'host', plan())
+  for (const n of ['lee', 'moe']) await ok(n, 'ask', { id, answer: 'hi' })
+  await ok('ken', 'decide', { id, person: users.moe, yes: false })
+  await ok('ken', 'leave', { id })
+  const ken = await ok('ken', 'me')
+  assert.deepEqual([ken.standing, ken.lateCancels], ['ok', 0])
+  assert.equal((await ok('lee', 'me')).notices.length, 1)
+  assert.equal((await ok('moe', 'me')).notices.length, 0)
+})
+
+test('a host who deletes their account tells the guests, and hands nobody their powers', async () => {
+  for (const n of ['nam', 'oan', 'pia']) { await signUp(n); await ok(n, 'save', who(n)) }
+  const ahead = (await ok('nam', 'host', plan({ at: Date.now() + 30 * HOUR }))).id
+  const now = (await ok('nam', 'host', plan())).id
+  for (const id of [ahead, now])
+    for (const n of ['oan', 'pia']) { await ok(n, 'ask', { id, answer: 'hi' }); await ok('nam', 'decide', { id, person: users[n], yes: true }) }
+  await shift(now, Date.now() - 10 * 60_000)
+  await ok('nam', 'forget')
+  assert.equal((await ok('oan', 'me')).notices.length, 1)
+  await nope('oan', 'end', { id: now }, 'not-yours')
+  await nope('oan', 'here', { id: now, person: users.pia }, 'not-yours')
+  await ok('oan', 'here', { id: now })
+})
+
+test('someone banned can’t come back with the same email', async () => {
+  await signUp('quy')
+  await db.query(`update auth.users set phone = null, email = 'quy@example.com', email_confirmed_at = now() where id = $1`, [users.quy])
+  await ok('quy', 'save', who('Quy'))
+  await db.query(`select public.close_account($1, 'test')`, [users.quy])
+  await ok('quy', 'forget')
+  await signUp('quy')
+  await db.query(`update auth.users set phone = null, email = 'quy@example.com', email_confirmed_at = now() where id = $1`, [users.quy])
+  await nope('quy', 'save', who('Quy'), 'banned')
+})
+
+test('a background location update never starts sharing again', async () => {
+  for (const n of ['rin', 'sam']) { await signUp(n); await ok(n, 'save', who(n)) }
+  const { id } = await ok('rin', 'host', plan())
+  await ok('sam', 'ask', { id, answer: 'hi' })
+  await ok('rin', 'decide', { id, person: users.sam, yes: true })
+  await shift(id, Date.now() + 30 * 60_000)
+  const at = { id, lat: 10.79, lng: 106.69 }
+  await ok('rin', 'spot', { ...at, keep: true })
+  assert.equal((await ok('rin', 'table', { id })).sharing, false)
+  await ok('rin', 'spot', at)
+  await ok('rin', 'spot', { ...at, keep: true })
+  assert.equal((await ok('rin', 'table', { id })).sharing, true)
+})
+
+test('trying more dishes unlocks a signature dish, and hosting meals more open tables', async () => {
+  for (const n of ['sen', 'tho']) {
+    await signUp(n)
+    await ok(n, 'save', who(n === 'sen' ? 'Sen' : 'Thọ'))
+  }
+  const day = 24 * HOUR
+  const menu = ['pho', 'comtam', 'lau', 'oc', 'chay', 'che', 'caphe']
+  const eat = async (from: number, to: number, host = users.tho) => {
+    for (let i = from; i < to; i++) {
+      const { rows } = await db.query(
+        `insert into public.meals (host, dish, title, city, area, place, address, at, seats, pay, amount, question)
+         values ($1, $2, 'Past', 'Sài Gòn', 'Tân Định', 'Q', '1 Street', now() - make_interval(days => $3), 2, 'each', 50000, 'Q?') returning id`, [host, menu[i], i + 2])
+      await db.query('insert into public.seats (meal, person) values ($1, $2), ($1, $3)', [rows[0].id, users.sen, users.tho])
+    }
+  }
+  await eat(0, 2)
+  await nope('sen', 'signature', { dish: 'pho' }, 'bad-input')
+  await eat(2, 3)
+  assert.equal((await ok('sen', 'me')).tasted, 3)
+  await nope('sen', 'signature', { dish: 'che' }, 'bad-input')
+  await nope('sen', 'signature', {}, 'bad-input')
+  await ok('sen', 'signature', { dish: 'pho' })
+  const { id } = await ok('sen', 'host', plan({ at: Date.now() + 10 * day }))
+  assert.equal((await ok('tho', 'table', { id })).host.signature, 'pho')
+  await ok('sen', 'signature', { dish: null })
+  assert.equal((await ok('sen', 'me')).signature, null)
+  for (let i = 1; i < 5; i++) await ok('sen', 'host', plan({ at: Date.now() + (10 + i) * day }))
+  await eat(3, 7)
+  await nope('sen', 'host', plan({ at: Date.now() + 20 * day }), 'too-many')
+  await eat(0, 5, users.sen)
+  for (let i = 5; i < 8; i++) await ok('sen', 'host', plan({ at: Date.now() + (10 + i) * day }))
+  await nope('sen', 'host', plan({ at: Date.now() + 20 * day }), 'too-many')
+})
+
+test('pinned badges are earned ones, counted the way the app counts them', async () => {
+  for (const n of ['uyen', 'viet']) {
+    await signUp(n)
+    await ok(n, 'save', who(n === 'uyen' ? 'Uyên' : 'Việt'))
+  }
+  await nope('uyen', 'pins', { ids: ['host'] }, 'bad-input')
+  const menu = ['pho', 'che', 'trasua', 'caphe', 'oc']
+  for (const [i, dish] of menu.entries()) {
+    // Seven in the morning in Vietnam, so the hours are checked too.
+    const { rows } = await db.query(
+      `insert into public.meals (host, dish, title, city, area, place, address, at, seats, pay, amount, question, lang)
+       values ($1, $2, 'Past', 'Sài Gòn', $3, 'Q', '1 Street', ((current_date - $4::int) + time '07:00') at time zone 'Asia/Ho_Chi_Minh', 2, 'each', 50000, 'Q?', 'both') returning id`,
+      [users.uyen, dish, ['Bến Thành', 'Tân Định', 'An Khánh'][i % 3], i + 2])
+    await db.query('insert into public.seats (meal, person) values ($1, $2), ($1, $3)', [rows[0].id, users.uyen, users.viet])
+    await db.query(`insert into public.thanks (meal, by, whom, sticker) values ($1, $2, $3, 'heart')`, [rows[0].id, users.viet, users.uyen])
+  }
+  const mine = await ok('uyen', 'me')
+  const { rows } = await db.query('select public.badge_levels($1) as r', [users.uyen])
+  assert.deepEqual(rows[0].r, badgeLevels({ ...mine, friends: mine.friends.length }))
+  assert.deepEqual([rows[0].r.host, rows[0].r.early, rows[0].r.dawn, rows[0].r.sweet, rows[0].r.reliable], [2, 2, 1, 1, 1])
+  await ok('uyen', 'pins', { ids: ['reliable', 'host'] })
+  const { id } = await ok('uyen', 'host', plan({ at: Date.now() + 200 * HOUR }))
+  assert.deepEqual((await ok('viet', 'table', { id })).host.pins, [{ id: 'reliable', level: 1 }, { id: 'host', level: 2 }])
+  await nope('uyen', 'pins', { ids: ['night'] }, 'bad-input')
+  await nope('uyen', 'pins', { ids: ['nothing'] }, 'bad-input')
+  await nope('uyen', 'pins', { ids: ['host', 'host'] }, 'bad-input')
+  await nope('uyen', 'pins', { ids: ['host', 'early', 'dawn', 'sweet'] }, 'bad-input')
+  await db.query('update public.profiles set cancels = 1 where id = $1', [users.uyen])
+  assert.deepEqual((await ok('uyen', 'me')).pins, [{ id: 'host', level: 2 }])
 })

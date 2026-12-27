@@ -20,7 +20,7 @@ Someone picks a dish, a place, a time and something to talk about. You see their
 
 **Come back.** Two people who both say "I'd eat with them again" become food friends. Friends get a chat of their own, and a host can invite one to their table: the friend gets a notification and an invite in the chat, and the stool is theirs once they accept, with no question to answer. Hosts can edit a table before it starts: the words, the stools and the language at any time, the time only while nobody else has a seat.
 
-**Browse your way.** Swipe tables as cards, scan them as a list, or see them on a map that counts the tables in each district, filtered to today, this weekend, the food you like, under 70k, small tables, English, women only or tables with your food friends. Search by dish, district, topic or host (accents optional: "pho" finds phở), and tap the bookmark to save a table for later. Saved tables wait in Plans; the list stays on your phone, so hosts never see who saved them. Light or dark follows your phone, or pick one under You → Settings → Appearance. Small sounds mark the moments that matter (a chime when you're in, a ding for good news); turn them off under You → Settings → Sounds.
+**Browse your way.** Swipe tables as cards, scan them as a list, or see them on a map that counts the tables in each ward, filtered to today, this weekend, the food you like, under 70k, small tables, English, women only or tables with your food friends. Search by dish, ward, topic or host (accents optional: "pho" finds phở), and tap the bookmark to save a table for later. Saved tables wait in Plans; the list stays on your phone, so hosts never see who saved them. Light or dark follows your phone, or pick one under You → Settings → Appearance. Small sounds mark the moments that matter (a chime when you're in, a ding for good news); turn them off under You → Settings → Sounds.
 
 Sounds: SINE kit by Yasuhiro Tsuchiya, from [SND](https://snd.dev).
 
@@ -29,7 +29,7 @@ Sounds: SINE kit by Yasuhiro Tsuchiya, from [SND](https://snd.dev).
 ## Made for feeling safe
 
 - The place and address only appear once the host has given you a seat.
-- Women can open tables that only women can see.
+- Women can open tables that only women can join. Everyone sees them, but only women can ask for a stool.
 - Food friends can send each other stickers and where they are right now, once.
 - The table's chat takes stickers and live location. Location opens an hour before the meal, and each share stops by itself after an hour, or when the meal ends.
 - Inside a meal you've eaten (and after handing out stickers), "Add friend" sends a request the other person can accept.
@@ -54,7 +54,7 @@ Money is agreed up front: pay for your own, split evenly, a set price, or the ho
 - **Ratings.** Anyone who can see a table sees the place's Google rating. Only people with a seat learn which place it is.
 - **Map and distance.** Browse tables as cards or on a map, or sort them by "Near me". Before you have a seat, pins and distances only point to the neighbourhood.
 - **Sharing where you are.** From an hour before the meal until it ends, people at the table can choose to show each other where they are while the app is open. It stops by itself after an hour.
-- **Your journey.** Your profile opens a page with a weekly streak that forgives one quiet week, this month's meals, a map and list of where you've eaten, and badges with levels, a few of them secret. It rewards trying new dishes and districts, meeting people and turning up, never just eating more. There is no leaderboard.
+- **Your journey.** Your profile opens a page with a weekly streak that forgives one quiet week, this month's meals (tap for past months, years and all time), a map and list of where you've eaten, and badges with levels, a few of them secret. It rewards trying new dishes and wards, meeting people and turning up, never just eating more. There is no leaderboard. The page shows the three nearest badges with how to earn them and what they give, and new ones are revealed when a meal wraps up. Every badge comes with a title and a frame for your mascot that improves each level: the first of the three you pin is the one you wear, everywhere your profile shows. Three also unlock something to use: trying 3 dishes lets you show a signature dish, hosting 5 meals lets you have 8 tables open instead of 5, and five meals with no no-shows or late cancels puts an "Always shows up" tick on your requests. No badge gets anyone a stool sooner.
 
 ## Try it
 

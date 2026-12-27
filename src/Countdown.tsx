@@ -6,7 +6,7 @@ import { mascotArt } from './art'
 import { MapPinIcon } from './icons'
 import { Pop, Press, Pulse } from './motion'
 import { useStore } from './store'
-import { sheet } from './theme'
+import { c, sheet } from './theme'
 import { Btn, Pic, T } from './ui'
 import { timeLeft } from './when'
 
@@ -60,7 +60,7 @@ export function Countdown({ at, dish, onCheckIn, busy }: { at: number; dish: str
       <T kind="small" color="#ffffffb3">{dish}</T>
       {early && (
         <Pop when={early} big={1.08}>
-          <Btn tone="white" icon={<MapPinIcon size={19} color="#101A3A" weight="fill" />} label={t('Tới sớm rồi? Điểm danh', 'Here early? Check in')} disabled={busy} onPress={onCheckIn} />
+          <Btn tone="white" icon={<MapPinIcon size={19} color={c.ink} weight="fill" />} label={t('Tới sớm rồi? Điểm danh', 'Here early? Check in')} disabled={busy} onPress={onCheckIn} />
         </Pop>
       )}
     </View>

@@ -44,7 +44,7 @@ export const problemText: Record<Problem | 'offline' | 'oops' | 'location' | 'to
   'code-expired': ['Mã đã hết hạn. Gửi mã mới nhé.', 'That code ran out. Send a new one.'],
   'not-yours': ['Chỉ người trong bàn mới làm được việc này.', 'Only people at the table can do that.'],
   'too-fast': ['Từ từ thôi, thử lại sau vài giây.', 'Easy there. Try again in a few seconds.'],
-  'too-many': ['Mỗi người mở tối đa 5 bàn cùng lúc.', 'You can have up to 5 tables open at once.'],
+  'too-many': ['Bạn đang mở tối đa số bàn rồi. Chờ một bàn ăn xong rồi mở tiếp nhé.', 'You have as many tables open as you can. Open another once one of them is over.'],
   banned: ['Tài khoản này đã bị khoá vì vi phạm quy tắc của Scooch.', 'This account was closed for breaking Scooch’s rules.'],
   paused: ['Bạn đang tạm nghỉ vì huỷ sát giờ hoặc bùng kèo. Hết hạn thì xin ghế lại được nhé.', 'You’re on a short break after a late cancel or a missed meal. You can join tables again when it ends.'],
   'agree-first': ['Đồng ý với quy tắc của Scooch trước nhé.', 'Agree to Scooch’s rules first.'],
@@ -132,8 +132,11 @@ export const pairs: [Two, Two][] = [
   [['Tới sớm 10 phút', '10 minutes early'], ['Tới trễ “một xíu”', '“Just a bit” late']],
 ]
 
+/** Food levels, from trying new dishes. See FOOD_LEVELS in shared/core.ts for how many each takes. */
+export const foodLevelName: Two[] = [['Ham thử', 'Taster'], ['Thợ săn món', 'Dish hunter'], ['Bậc thầy món ăn', 'Food master']]
+
 /** A few meals in, people earn a title. */
-export const milestones: [number, Two][] = [[1, ['Bữa đầu tiên', 'First meal']], [5, ['Khách quen', 'Regular']], [10, ['Dân sành ăn', 'Food lover']], [25, ['Trùm kèo', 'Table legend']], [50, ['Huyền thoại', 'Legend of the street']]]
+export const milestones: [number, Two][] = [[5, ['Khách quen', 'Regular']], [10, ['Dân sành ăn', 'Food lover']], [25, ['Trùm kèo', 'Table legend']], [50, ['Huyền thoại', 'Legend of the street']]]
 export const milestone = (meals: number) => [...milestones].reverse().find(([n]) => meals >= n)?.[1] ?? null
 
 /** "1 meal", "3 meals": English needs the s, Vietnamese doesn't. */

@@ -5,8 +5,9 @@ import { FlatList, Keyboard, Pressable, RefreshControl, ScrollView, StyleSheet, 
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ASK_CUTOFF, allowed, lasts } from '../../shared/core'
 import type { Me, StoryView, TableView } from '../../shared/core'
-import { areaMiddle, cityMiddle, cities } from '../../shared/places'
-import { extra, mascotArt } from '../../src/art'
+import { areaMiddle, cityMiddle, cities, metres } from '../../shared/places'
+import { extra } from '../../src/art'
+import { Face } from '../../src/Face'
 import { Deck } from '../../src/Deck'
 import type { DeckHandle } from '../../src/Deck'
 import { distanceTo, findMe, howFar, useHere } from '../../src/here'
@@ -173,7 +174,7 @@ function Discover() {
             autoFocus
             value={query}
             onChangeText={setQuery}
-            placeholder={t('Phở, Bình Thạnh, chuyện công việc…', 'Phở, Bình Thạnh, work talk…')}
+            placeholder={t('Phở, Bến Thành, chuyện công việc…', 'Phở, Bến Thành, work talk…')}
             placeholderTextColor={c.soft}
             returnKeyType="search"
             accessibilityLabel={t('Tìm bàn', 'Search tables')}
@@ -208,7 +209,7 @@ function Discover() {
           <Appear key="map" rise={0} style={{ paddingHorizontal: 12, gap: 8 }}>
             <Map
               height={height - 40}
-              center={here && near ? here : cityMiddle[city]}
+              center={here && near && metres(here, cityMiddle[city]) < 50_000 ? here : cityMiddle[city]}
               showsMe={!!here}
               label={t(`Bản đồ các bàn ở ${city}`, `Map of tables in ${city}`)}
               rings={[...new Set(shown.map((x) => x.area))].filter((a) => areaMiddle[a]).map((a) => ({ id: a, ...areaMiddle[a], radius: 700 }))}
@@ -221,7 +222,7 @@ function Discover() {
                 onPress: () => (list.length === 1 ? router.push(`/table/${list[0].id}`) : setDistrict(area)),
               }))}
             />
-            <T kind="small" color={c.soft} style={{ textAlign: 'center' }}>{t('Chạm vào số để xem các bàn trong khu đó.', 'Tap a number to see that district’s tables.')}</T>
+            <T kind="small" color={c.soft} style={{ textAlign: 'center' }}>{t('Chạm vào số để xem các bàn trong phường đó.', 'Tap a number to see that ward’s tables.')}</T>
           </Appear>
         )}
         {height > 0 && shown && data?.cityOpen && mode === 'list' && (
@@ -315,17 +316,21 @@ function Card({ table: x, height, width, far }: { table: TableView; height: numb
   // The table fills whatever room the words leave, so it never runs into them on a short phone.
   const [room, setRoom] = useState(0)
   const art = Math.max(0, Math.min(width - 28, room - 6))
+  const price = <Tag text={x.pay === 'treat' ? t(...payName.treat) : `${x.pay === 'price' ? '' : '~'}${money(x.amount)}`} />
   return (
     // A card is swiped: right to scooch in, left to pass. Only its stools take a tap: an empty one asks for it, a taken one opens the table.
     <View accessible accessibilityLabel={`${x.title}. ${when(x.at, lang)}. ${x.area}`} style={[s.card, { height, backgroundColor: c.ground[x.dish] }, x.vibe && { borderWidth: 5, borderColor: vibeLook[x.vibe].color }]}>
       {x.vibe && <VibeFloat vibe={x.vibe} />}
       {x.mine === 'none' && <Save id={x.id} style={s.cardSave} />}
-      <View pointerEvents="none" style={[s.tags, x.mine === 'none' && { marginRight: 50 }]}>
+      <View pointerEvents="none" style={[s.tags, height < 520 && { flexWrap: 'nowrap', overflow: 'hidden' }, x.mine === 'none' && { marginRight: 50 }]}>
+        {/* A short card has room for one line of tags, so when and how much come first. */}
+        {height < 520 && <Tag text={when(x.at, lang)} />}
+        {height < 520 && price}
         <ForTag table={x} />
         {x.vibe && <VibeTag vibe={x.vibe} />}
-        <Tag text={`${when(x.at, lang)} · ${long(lasts(x), lang, true)}`} />
+        {height >= 520 && <Tag text={`${when(x.at, lang)} · ${long(lasts(x), lang, true)}`} />}
         {far !== null && <Tag text={howFar(far, true)} />}
-        <Tag text={x.pay === 'treat' ? t(...payName.treat) : `${x.pay === 'price' ? '' : '~'}${money(x.amount)}`} />
+        {height >= 520 && price}
         {x.lang !== 'vi' && <Tag text={x.lang === 'both' ? 'VI ⇄ EN' : 'English'} />}
         {x.friends.length > 0 && <Tag text={t(`♥ ${x.friends.length} bạn ăn`, `♥ ${x.friends.length} food ${x.friends.length === 1 ? 'friend' : 'friends'}`)} />}
       </View>
@@ -351,10 +356,10 @@ function Card({ table: x, height, width, far }: { table: TableView; height: numb
       </View>
       {/* The host's one question, up front, so you know what you'd answer before you swipe. */}
       <View pointerEvents="none" style={s.ask}>
-        <View style={[s.face, { backgroundColor: c.stool[x.host.color] }]}><Pic art={mascotArt[x.host.mascot]} size={36} /></View>
+        <Face person={x.host} size={46} />
         <View style={{ flex: 1 }}>
           <T kind="small" color={c.soft} numberOfLines={1}>{t(`${x.host.name}, ${gen(x.host.birthYear, lang)} hỏi`, `${x.host.name}, ${gen(x.host.birthYear, lang)} asks`)}{both ? t(` · cùng mê ${dishName[both][0].toLowerCase()}`, ` · you both love ${dishName[both][1].toLowerCase()}`) : ''}</T>
-          <T kind="bold" numberOfLines={2} style={{ fontSize: 15.5, lineHeight: 21 }}>{x.question}</T>
+          <T kind="bold" numberOfLines={height < 520 ? 1 : 2} style={{ fontSize: 15.5, lineHeight: 21 }}>{x.question}</T>
         </View>
       </View>
     </View>
@@ -442,7 +447,6 @@ const s = sheet(() => ({
   foot: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10 },
   left: { backgroundColor: c.frost, borderRadius: 11, paddingHorizontal: 10, paddingVertical: 4 },
   ask: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.white, borderRadius: 22, borderBottomLeftRadius: 6, padding: 10, paddingRight: 14 },
-  face: { width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   search: { width: 44, height: 44, borderRadius: 16, backgroundColor: c.white, alignItems: 'center', justifyContent: 'center' },
   find: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 14, marginBottom: 10, backgroundColor: c.white, borderRadius: 16, borderWidth: 2, borderColor: c.line, paddingHorizontal: 14, minHeight: 48 },
   findInput: { flex: 1, fontFamily: body, fontSize: INPUT, color: c.ink, paddingVertical: 10, outlineStyle: 'none' } as object,

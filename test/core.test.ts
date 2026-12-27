@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
-import { MEAL, emptyDb, hashtags, run, tidy } from '../shared/core.ts'
+import { MEAL, dishes, emptyDb, hashtags, run, tidy } from '../shared/core.ts'
 import type { Action, Args, Db, Plan, ProfileInput } from '../shared/core.ts'
 
 const now = new Date(2026, 11, 15, 9).getTime()
@@ -819,14 +819,18 @@ test('usernames are unique, made from the name until someone picks one', () => {
   const an2 = as('an2')
   an2('save', who('Ấn'))
   assert.deepEqual([an('me').username, an2('me').username, chi('me').username], ['an', 'an2', 'chi'])
-  nope(() => binh('save', who('Bình', { gender: 'man', username: 'an' })), 'taken')
-  nope(() => binh('save', who('Bình', { gender: 'man', username: 'Hi!' })), 'bad-input')
-  binh('save', who('Bình', { gender: 'man', username: 'Binh.saigon' }))
-  assert.equal(chi('table', { id: binh('host', plan()).id }).host.username, 'binh.saigon')
+  const eve = as('eve')
+  nope(() => eve('save', who('Eve', { username: 'an' })), 'taken')
+  nope(() => eve('save', who('Eve', { username: 'Hi!' })), 'bad-input')
+  eve('save', who('Eve', { username: 'Eve.saigon' }))
+  assert.equal(chi('table', { id: eve('host', plan()).id }).host.username, 'eve.saigon')
   assert.deepEqual([chi('nameFree', { username: 'an' }).free, chi('nameFree', { username: 'chi_new' }).free], [false, true])
-  // Saving without one keeps it.
-  binh('save', who('Bình', { gender: 'man' }))
-  assert.equal(binh('me').username, 'binh.saigon')
+  // Name, username and birth year are settled once you've joined; the rest can change.
+  nope(() => eve('save', who('Eve', { username: 'eve.new' })), 'bad-input')
+  nope(() => eve('save', who('Eva')), 'bad-input')
+  nope(() => eve('save', who('Eve', { birthYear: 1990 })), 'bad-input')
+  eve('save', who('Eve', { mascot: 'fox' }))
+  assert.deepEqual([eve('me').username, eve('me').mascot], ['eve.saigon', 'fox'])
 })
 
 // The email address checks live in their own file; running them with these keeps package.json (and the app's native fingerprint) unchanged.
@@ -889,4 +893,83 @@ test('chats: replies, reactions, pins and seen, at a table and between friends',
   assert.equal(an('friendChat', { person: 'chi' }).seen, clock)
   assert.equal(chi('friendChat', { person: 'an' }).seen, null)
   nope(() => binh('readFriend', { person: 'an' }), 'gone')
+})
+
+test('calling a table off reaches guests and people waiting, not people turned down', () => {
+  const { id } = an('host', plan({ seats: 4 }))
+  sit(id, an, binh, 'binh')
+  chi('ask', { id, answer: 'hi' }); dung('ask', { id, answer: 'hi' })
+  an('decide', { id, person: 'dung', yes: false })
+  // Deleting the account calls off the table too.
+  an('forget')
+  assert.deepEqual([binh('me').notices?.length, chi('me').notices?.length, dung('me').notices?.length ?? 0], [1, 1, 0])
+})
+
+test('one "didn’t come" at a bigger table judges nobody until the table agrees', () => {
+  const { id } = an('host', plan({ seats: 4 }))
+  for (const [g, name] of [[binh, 'binh'], [chi, 'chi'], [dung, 'dung']] as const) sit(id, an, g, name)
+  // Missed meals from before, so any judging would pause him.
+  for (let i = 0; i < 4; i++) {
+    db.tables[`old${i}`] = { ...structuredClone(db.tables[id]), id: `old${i}`, at: now - (i + 2) * 24 * HOUR, seated: ['an', 'binh'], thanks: i < 2 ? { an: { binh: 'absent' } } : {} }
+  }
+  clock = now + 3 * HOUR + MEAL
+  an('thank', { id, person: 'binh', sticker: 'absent' })
+  assert.equal(binh('me').standing, 'ok')
+  chi('thank', { id, person: 'binh', sticker: 'absent' })
+  assert.notEqual(binh('me').standing, 'ok')
+})
+
+test('a background location update never starts sharing again', () => {
+  const { id } = an('host', plan())
+  sit(id, an, binh, 'binh')
+  clock = now + 2.5 * HOUR
+  const at = { id, lat: 10.79, lng: 106.69 }
+  an('spot', { ...at, keep: true })
+  assert.equal(an('table', { id }).sharing, false)
+  an('spot', at)
+  an('spot', { ...at, keep: true })
+  assert.equal(an('table', { id }).sharing, true)
+  an('spot', { id, off: true })
+  an('spot', { ...at, keep: true })
+  assert.equal(an('table', { id }).sharing, false)
+})
+
+test('trying more dishes unlocks a signature dish, and hosting meals more open tables', () => {
+  const eat = (n: number, host = 'chi') => {
+    for (const [i, dish] of dishes.slice(0, n).entries())
+      db.tables[`ate-${i}`] = { ...db.tables[seed], id: `ate-${i}`, dish, host, at: now - (i + 2) * 24 * HOUR, seated: ['an', 'chi'], confirmed: [], asks: [], chat: [], thanks: {} }
+  }
+  const { id: seed } = an('host', plan({ at: now + 20 * 24 * HOUR }))
+  eat(2)
+  nope(() => an('signature', { dish: 'pho' }), 'bad-input') // two dishes is too few
+  eat(3)
+  assert.equal(an('me').tasted, 3)
+  nope(() => an('signature', { dish: dishes[5] }), 'bad-input') // never eaten it
+  an('signature', { dish: 'pho' })
+  assert.equal(an('me').signature, 'pho')
+  assert.equal(binh('table', { id: seed }).host.signature, 'pho')
+  an('signature', { dish: null })
+  assert.equal(an('me').signature, null)
+  // Five open tables, until five hosted meals make it eight. Dishes alone don't.
+  for (let i = 1; i < 5; i++) an('host', plan({ at: now + (20 + i) * 24 * HOUR }))
+  eat(7)
+  nope(() => an('host', plan({ at: now + 5 * 24 * HOUR })), 'too-many')
+  eat(5, 'an')
+  for (let i = 5; i < 8; i++) an('host', plan({ at: now + i * 24 * HOUR }))
+  nope(() => an('host', plan({ at: now + 9 * 24 * HOUR })), 'too-many')
+})
+
+test('pinned badges are earned ones, three at most, and drop off when lost', () => {
+  const { id: seed } = an('host', plan({ at: now + 20 * 24 * HOUR }))
+  nope(() => an('pins', { ids: ['host'] }), 'bad-input')
+  for (let i = 0; i < 5; i++)
+    db.tables[`ate-${i}`] = { ...db.tables[seed], id: `ate-${i}`, dish: dishes[i % 3], host: 'an', at: now - (i + 2) * 24 * HOUR, seated: ['an', 'chi'], confirmed: [], asks: [], chat: [], thanks: {} }
+  an('pins', { ids: ['reliable', 'host'] })
+  assert.deepEqual(binh('table', { id: seed }).host.pins, [{ id: 'reliable', level: 1 }, { id: 'host', level: 2 }])
+  nope(() => an('pins', { ids: ['night'] }), 'bad-input') // not earned
+  nope(() => an('pins', { ids: ['host', 'dishes', 'weekly', 'reliable'] }), 'bad-input') // one too many
+  db.users.an.cancels = 1
+  assert.deepEqual(an('me').pins, [{ id: 'host', level: 2 }])
+  an('pins', { ids: [] })
+  assert.deepEqual(an('me').pins, [])
 })

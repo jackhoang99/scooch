@@ -19,7 +19,7 @@ import { Stage } from '../src/stage'
 import { Toast } from '../src/Toast'
 import { Stuck } from '../src/ui'
 import { YoureIn } from '../src/YoureIn'
-import { takeWelcome } from '../src/welcome'
+import { takeInvite, takeWelcome } from '../src/welcome'
 import { Alerts } from '../src/Alerts'
 import { useMealCountdown } from '../src/live'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
@@ -72,7 +72,14 @@ function Screens() {
   // Right after someone signs up, once: what notifications and the rest are for, then the phone's own questions.
   const id = me?.id
   useEffect(() => {
-    if (id && takeWelcome()) setTimeout(() => router.push('/allow'), 400)
+    if (!id) return
+    const table = takeInvite()
+    const welcome = takeWelcome()
+    if (table || welcome)
+      setTimeout(() => {
+        if (table) router.push(`/table/${table}`)
+        if (welcome) router.push('/allow')
+      }, 400)
   }, [id])
   // Signed in, but no connection and nothing saved: not the same as someone new.
   if (lost) return <Stuck problem="offline" />
