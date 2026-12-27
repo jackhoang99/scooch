@@ -139,6 +139,8 @@ export function makeDemo(saved: string | null, lang: Lang, save: (db: string) =>
         db.tables[id].thanks = Object.fromEntries(who.map((w) => [w, { [ME]: 'yum' as const }]))
         db.tables[id].thanks[ME] = gave[id] ?? {}
       }
+      // The first two had someone add a story as well.
+      if (i < 2) db.stories.push({ id: `memory-tale-${i}`, kind: 'story', table: id, by: who[0], photo: `dish:${dish}`, caption: l('Bàn này vui ghê 🥰', 'This table was so fun 🥰'), at: at + MEAL / 2, hiddenBy: [], reportedBy: [], reactions: {} })
       db.stories.push({
         id: `memory-story-${i}`, table: id, by: who[1], photo: `dish:${dish}`, caption: l(capVi, capEn), at: at + MEAL, hiddenBy: [], reportedBy: [],
         reactions: Object.fromEntries(people.slice(0, 3 + i * 2).map((p, j) => [p[0], reactions[j % reactions.length]])),

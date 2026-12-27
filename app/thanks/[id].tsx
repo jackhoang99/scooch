@@ -15,7 +15,7 @@ import { c, sheet } from '../../src/theme'
 import { Btn, Chip, Chips, Field, Pic, Round, Sheet, Stuck, T } from '../../src/ui'
 import { noteName, softNotes, stickerName } from '../../src/words'
 
-/** No stars. One sticker per person, or a quiet note that they never came. */
+/** No stars. One sticker per person, a quiet note that they never came, or nothing at all. */
 export default function Thanks() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const { t, call, me } = useStore()
@@ -28,6 +28,8 @@ export default function Thanks() {
   const { top, bottom } = useSafeAreaInsets()
   const { data: x, problem } = useData('table', { id })
   const close = () => (router.canGoBack() ? router.back() : router.replace('/plans'))
+  // Skipped just now: the next person comes up at once, without waiting for the server.
+  const [passed, setPassed] = useState<string[]>([])
   // The sticker just given, stamped onto the person for a moment before the next one comes up.
   const [stamped, setStamped] = useState<(typeof stickers)[number] | null>(null)
   const stamp = useRef(new Animated.Value(0)).current
@@ -40,8 +42,9 @@ export default function Thanks() {
     Animated.spring(stamp, { toValue: 1, friction: 4, tension: 120, useNativeDriver: true }).start()
   }, [stamped, stamp])
   if (!x) return problem ? <Stuck problem={problem} /> : <Loading top={top} />
-  const p = x.people.find((y) => y.id === x.toThank[0])
-  const done = total.current - x.toThank.length
+  const left = x.toThank.filter((y) => !passed.includes(y))
+  const p = x.people.find((y) => y.id === left[0])
+  const done = total.current - left.length
   // Tapping a sticker only picks it (and stamps it on), so the notes below still get their turn. The button at the bottom sends it all.
   const choose = (sticker: (typeof stickers)[number]) => {
     setStamped(sticker)
@@ -55,6 +58,14 @@ export default function Thanks() {
       setLine('')
       setStamped(null)
     })
+  const skip = () => {
+    setPassed([...passed, p!.id])
+    setNotes([])
+    setLine('')
+    setStamped(null)
+    // If this doesn't get through, you're only asked again another time.
+    void call('skipThank', { id, person: p!.id }).catch(() => {})
+  }
   return (
     <View style={[s.page, { backgroundColor: c.ground[x.dish], paddingTop: top + 12, paddingBottom: bottom + 18 }]}>
       <View style={s.bar}>
@@ -99,10 +110,12 @@ export default function Thanks() {
             <Field label={p.id === x.host.id ? t('Nhắn chủ bàn', 'A line for the host') : t(`Nhắn ${p.name}`, `A line for ${p.name}`)} value={line} onChangeText={setLine} maxLength={300} multiline style={{ minHeight: 56, textAlignVertical: 'top' }} />
           </View>
           <Btn
-            label={!stamped ? t('Chọn một sticker', 'Pick a sticker') : x.toThank.length > 1 ? t(`Gửi cho ${p.name}, tới người tiếp`, `Send to ${p.name}, next person`) : t(`Gửi cho ${p.name}`, `Send to ${p.name}`)}
+            label={!stamped ? t('Chọn một sticker', 'Pick a sticker') : left.length > 1 ? t(`Gửi cho ${p.name}, tới người tiếp`, `Send to ${p.name}, next person`) : t(`Gửi cho ${p.name}`, `Send to ${p.name}`)}
             disabled={busy || !stamped}
             onPress={() => stamped && give(stamped)}
           />
+          <Btn tone="white" label={t(`Bỏ qua ${p.name}`, `Skip ${p.name}`)} disabled={busy} onPress={skip} />
+          <T kind="small" style={{ textAlign: 'center', marginTop: -6 }}>{t(`${p.name} sẽ không biết bạn bỏ qua.`, `${p.name} won’t know you skipped.`)}</T>
           <View style={{ flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap' }}>
             {x.arrived?.includes(p.id) ? (
               <T kind="small" color={c.soft} style={{ textAlign: 'center' }}>{t(`${p.name} đã điểm danh ở bàn`, `${p.name} checked in at the table`)}</T>

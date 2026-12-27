@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Person, Reaction, StoryView } from '../../shared/core'
@@ -32,6 +32,11 @@ export default function Thread() {
   const { top, bottom } = useSafeAreaInsets()
   const { data: x, problem } = useData('thread', { story: id })
   const urls = usePhotoUrls(x ? [x.story.photo] : [])
+  // A notification about a story lands here too: play it where stories play.
+  const tale = x?.story.kind === 'story' ? x.story.id : null
+  useEffect(() => {
+    if (tale) router.replace(`/explore?story=${tale}`)
+  }, [tale])
   const [text, setText] = useState('')
   const [menu, setMenu] = useState<StoryView | null>(null)
   const [person, setPerson] = useState<Person | null>(null)

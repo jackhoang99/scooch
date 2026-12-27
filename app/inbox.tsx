@@ -1,22 +1,24 @@
 import { router, useLocalSearchParams } from 'expo-router'
+import * as Haptics from 'expo-haptics'
 import { useEffect, useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { TableView } from '../shared/core'
 import { dishArt, extra, mascotArt } from '../src/art'
-import { ArrowLeftIcon } from '../src/icons'
+import { ArrowLeftIcon, PushPinIcon, PushPinSlashIcon } from '../src/icons'
 import { Rise } from '../src/motion'
 import { noticesFor } from '../src/notices'
+import { usePinnedChats } from '../src/pinnedChats'
 import { useData, usePull, useStore } from '../src/store'
 import { c, sheet } from '../src/theme'
-import { Pic, Round, T } from '../src/ui'
+import { Btn, Pic, Round, Sheet, T } from '../src/ui'
 import { markRead, unread, unreadFriend, useReadMarks } from '../src/unread'
 import { ago } from '../src/when'
 import { friendWords } from '../src/words'
 
 type Chat = { key: string; to: string; name: string; line: string; at: number; said?: boolean; fresh: boolean; face: React.ReactNode; tag?: string }
 
-/** Every conversation in one place, like Messenger: food friends and table chats, newest first, and a Scooch tab for what's happened. */
+/** Every conversation in one place, like Messenger: food friends and table chats, pinned ones first and then the newest, and a Scooch tab for what's happened. */
 export default function Inbox() {
   const { t, lang, me } = useStore()
   const { top, bottom } = useSafeAreaInsets()
@@ -29,6 +31,9 @@ export default function Inbox() {
   const { data: notes } = useData('gotFeedback', undefined)
   const { pulling, pull } = usePull()
   useReadMarks()
+  const { isPinned, flip } = usePinnedChats(me?.id)
+  // The chat being held down, to pin it or take it down.
+  const [held, setHeld] = useState<Chat | null>(null)
   // Looking at the Scooch tab counts as seeing the stickers in it, once you leave it.
   const newest = got?.[0]?.at ?? 0
   const newestNote = notes?.[0]?.at ?? 0
@@ -60,7 +65,7 @@ export default function Inbox() {
       face: <View style={[s.face, s.table, { backgroundColor: c.ground[x.dish] }]}><Pic art={dishArt[x.dish]} size={34} /></View>,
       tag: x.over ? t('Đã ăn', 'Eaten') : t(`${x.people.length} người`, x.people.length === 1 ? '1 person' : `${x.people.length} people`),
     }))),
-  ].sort((a, b) => Number(b.fresh) - Number(a.fresh) || b.at - a.at)
+  ].sort((a, b) => Number(isPinned(b.key)) - Number(isPinned(a.key)) || Number(b.fresh) - Number(a.fresh) || b.at - a.at)
   const notices = data ? noticesFor(data.mine, me, t, got ?? [], notes ?? []) : []
   const freshChats = [...(dms ?? []).filter(unreadFriend), ...(data?.mine ?? []).filter((x) => unread(x, me.id))].length
   const todo = notices.filter((n) => n.todo).length
@@ -89,9 +94,17 @@ export default function Inbox() {
                 </Pressable>
               ))}
             </View>
+            {chats.length > 1 && !chats.some((x) => isPinned(x.key)) && <T kind="small" color={c.soft} style={{ paddingHorizontal: 8 }}>{t('Nhấn giữ một cuộc trò chuyện để ghim lên đầu.', 'Hold a chat to pin it to the top.')}</T>}
             {chats.map((x, i) => (
               <Rise key={x.key} i={Math.min(i, 8)}>
-                <Pressable onPress={() => router.push(x.to as never)} accessibilityRole="button" style={({ pressed }) => [s.row, pressed && { backgroundColor: c.frost }]}>
+                <Pressable
+                  onPress={() => router.push(x.to as never)}
+                  onLongPress={() => (void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {}), setHeld(x))}
+                  accessibilityRole="button"
+                  accessibilityActions={[{ name: 'pin', label: isPinned(x.key) ? t('Bỏ ghim', 'Unpin') : t('Ghim', 'Pin') }]}
+                  onAccessibilityAction={() => flip(x.key)}
+                  style={({ pressed }) => [s.row, pressed && { backgroundColor: c.frost }]}
+                >
                   {x.face}
                   <View style={{ flex: 1, gap: 1 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -100,6 +113,7 @@ export default function Inbox() {
                     </View>
                     <T kind="small" numberOfLines={1} color={x.fresh ? c.ink : c.soft} style={x.fresh && { fontWeight: '700' }}>{x.line}{x.said ? ` · ${ago(x.at, lang)}` : ''}</T>
                   </View>
+                  {isPinned(x.key) && <View accessible accessibilityLabel={t('Đã ghim', 'Pinned')}><PushPinIcon size={17} color={c.soft} weight="fill" /></View>}
                   {x.fresh && <View style={s.dot} />}
                 </Pressable>
               </Rise>
@@ -128,6 +142,22 @@ export default function Inbox() {
           </>
         )}
       </ScrollView>
+      <Sheet open={!!held} onClose={() => setHeld(null)}>
+        {held && (
+          <>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingRight: 50 }}>
+              {held.face}
+              <T kind="title" numberOfLines={2} style={{ flex: 1 }}>{held.name}</T>
+            </View>
+            <Btn
+              label={isPinned(held.key) ? t('Bỏ ghim', 'Unpin') : t('Ghim lên đầu', 'Pin to the top')}
+              icon={isPinned(held.key) ? <PushPinSlashIcon size={20} color={c.white} weight="bold" /> : <PushPinIcon size={20} color={c.white} weight="bold" />}
+              onPress={() => (flip(held.key), setHeld(null))}
+            />
+            <T kind="small" color={c.soft} style={{ textAlign: 'center' }}>{t('Chỉ mình bạn thấy cuộc trò chuyện đã ghim.', 'Only you can see what you pin.')}</T>
+          </>
+        )}
+      </Sheet>
     </View>
   )
 }

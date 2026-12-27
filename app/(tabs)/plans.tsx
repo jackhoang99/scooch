@@ -1,11 +1,10 @@
 import { router } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { Pressable, RefreshControl, StyleSheet, View } from 'react-native'
+import { Pressable, RefreshControl, View } from 'react-native'
 import type { ScrollView } from 'react-native'
 import type { ComponentRef } from 'react'
 import Animated from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { lasts } from '../../shared/core'
 import type { TableView } from '../../shared/core'
 import { extra } from '../../src/art'
 import { useData, useDo, usePull, useStore } from '../../src/store'
@@ -13,14 +12,16 @@ import { useSaved } from '../../src/saved'
 import { useReadMarks } from '../../src/unread'
 import { Loading, Pulse, Rise } from '../../src/motion'
 import { backToLive, useLive } from '../../src/liveMode'
-import { TableArt } from '../../src/TableArt'
+import { INK } from '../../src/badgeArt'
+import { SignButton } from '../../src/SignButton'
+import { StreetRow } from '../../src/StreetRow'
+import type { Stamp } from '../../src/StreetRow'
 import { Head, useScrolled } from '../../src/Head'
 import { useTop } from '../../src/top'
 import { c, sheet } from '../../src/theme'
 import { Btn, Label, Pic, Stuck, T } from '../../src/ui'
-import { long, when } from '../../src/when'
+import { clockTime, day, when } from '../../src/when'
 import { reasonName } from '../../src/words'
-import { CrownIcon } from '../../src/icons'
 
 /** How many tables a section shows before "See all". */
 const FEW = 3
@@ -127,70 +128,53 @@ function NextUp({ table: x }: { table: TableView }) {
   const fresh = unread(x, me?.id)
   // Someone waiting for an answer comes first: that's what the red number on the tab is about.
   const asks = x.asks.length
+  const go = isLive ? t('Vào bàn đang diễn ra', 'Go to your live table') : asks ? t(`${asks} người xin ngồi ké`, asks === 1 ? '1 person wants a seat' : `${asks} people want a seat`) : x.chat ? (fresh ? t('Có tin nhắn mới', 'New messages') : t('Vào nhóm chat', 'Open the chat')) : t('Xem bàn', 'See the table')
   return (
-    // The card opens the table; the button at the bottom is the shortcut to the chat.
-    <View style={[s.next, { backgroundColor: c.ground[x.dish] }]}>
-      <Pressable onPress={() => router.push(`/table/${x.id}`)} accessibilityRole="button" style={({ pressed }) => [{ gap: s.next.gap }, pressed && { opacity: 0.85 }]}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <View style={s.chip}><T kind="bold" color={c.white} style={{ fontSize: 13, lineHeight: 18 }}>{t('Kèo kế tiếp', 'Next up')}</T></View>
-        {x.mine === 'host' && <Hosting />}
-        {!sure && <View style={[s.chip, { backgroundColor: c.white }]}><T kind="bold" style={{ fontSize: 13, lineHeight: 18 }}>{t('Chưa chốt kèo', 'Not confirmed yet')}</T></View>}
-      </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <View style={{ flex: 1, gap: 2 }}>
-          {left > 0 && <T kind="bold">{t('Còn', 'In')}</T>}
-          <T kind="big" numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 30, lineHeight: 44 }} accessibilityLabel={left > 0 ? t(`Còn ${big}`, `In ${big}`) : big}>{big}</T>
-          <T kind="title" numberOfLines={2} style={{ fontSize: 18, lineHeight: 26 }}>{x.title}</T>
-          <T kind="small">{`${when(x.at, lang)} (${long(lasts(x), lang, true)}) · ${x.area}`}</T>
-        </View>
-        <TableArt size={128} dish={x.dish} people={x.people} seats={x.seats} />
-      </View>
-      </Pressable>
-      <Pressable onPress={() => (isLive ? (backToLive(), router.navigate('/')) : router.push(x.chat && !asks ? `/chat/${x.id}` : `/table/${x.id}`))} accessibilityRole="button" style={({ pressed }) => [s.go, pressed && { opacity: 0.85 }]}>
-        {isLive && <Pulse color="#E8412F" size={7} />}
-        <T kind="bold" color={c.white}>{isLive ? t('Vào bàn đang diễn ra', 'Go to your live table') : asks ? t(`${asks} người xin ngồi ké`, asks === 1 ? '1 person wants a seat' : `${asks} people want a seat`) : x.chat ? (fresh ? t('Có tin nhắn mới', 'New messages') : t('Vào nhóm chat', 'Open the chat')) : t('Xem bàn', 'See the table')}</T>
-        {(fresh || asks > 0) && <View style={s.dot} />}
-      </Pressable>
-    </View>
+    // The ticket opens the table; the button on its stub is the shortcut to the chat.
+    <StreetRow
+      table={x}
+      over={`${day(x.at, lang)} ${clockTime(x.at)}${x.where?.place ? ` · ${x.area}` : ''}`}
+      big={left > 0 ? t(`Còn ${big}`, `In ${big}`) : big}
+      place={x.where?.place}
+      stamp={standing(x, t)}
+      note={sure ? null : { text: t('Chưa chốt kèo', 'Not confirmed yet'), loud: true }}
+      onOpen={() => router.push(`/table/${x.id}`)}
+    >
+      <SignButton label={go} size={46} wide="100%" paint={asks || fresh ? '#D42A1A' : '#17A86B'} rim="#FFFFFF" onPress={() => (isLive ? (backToLive(), router.navigate('/')) : router.push(x.chat && !asks ? `/chat/${x.id}` : `/table/${x.id}`))}>
+        {isLive && <Pulse color="#FFFFFF" size={7} />}
+        <T kind="bold" color="#FFFFFF">{go}</T>
+      </SignButton>
+    </StreetRow>
   )
 }
 
+/** Where you stand with a table, as the stamp on its ticket. One you've only saved has none. */
+const standing = (x: TableView, t: (vi: string, en: string) => string): Stamp | undefined =>
+  x.over ? { text: t('Đã ăn', 'Eaten'), ink: '#C42A1C' }
+  : x.mine === 'host' ? { text: t('Chủ bàn', 'Hosting'), ink: '#A85A00' }
+  : x.mine === 'seated' ? { text: t('Có ghế', 'Going'), ink: '#0B7A4B' }
+  : x.mine === 'waiting' || x.mine === 'standby' ? { text: t('Đang chờ', 'Asked'), ink: '#2459BE' }
+  : undefined
+
+/** One plan as a ticket, stamped with where you stand, and saying the one thing it needs from you, if anything. */
 function Row({ table: x }: { table: TableView }) {
   const { t, lang, me } = useStore()
   const { unread } = useReadMarks()
   const fresh = !x.over && unread(x, me?.id)
   const last = x.chat?.at(-1)
-  const note = x.toThank.length
-    ? t('Dán sticker cho mọi người', 'Hand out stickers')
-    : x.asks.length
-      ? t(`${x.asks.length} người xin ngồi ké`, x.asks.length === 1 ? '1 person wants a seat' : `${x.asks.length} people want a seat`)
-      : last && last.kind === 'text' && !x.over
-        ? `${x.people.find((p) => p.id === last.from)?.name ?? '…'}: ${last.text}`
-        : x.mine === 'none'
-          ? t(`${x.area} · còn ${x.seats - x.people.length} ghế`, `${x.area} · ${x.seats - x.people.length === 1 ? '1 stool' : `${x.seats - x.people.length} stools`} left`)
-          : x.area
+  // Something to do comes first, then the last thing said. A quiet table says nothing.
+  const todo = x.toThank.length ? t('Dán sticker', 'Hand out stickers') : x.asks.length ? t(`${x.asks.length} người xin ngồi ké`, x.asks.length === 1 ? '1 person wants a seat' : `${x.asks.length} people want a seat`) : null
+  const said = !todo && !x.over && last?.kind === 'text' ? `${x.people.find((p) => p.id === last.from)?.name ?? '…'}: ${last.text}` : null
   return (
-    <Pressable onPress={() => router.push(x.toThank.length ? `/thanks/${x.id}` : fresh ? `/chat/${x.id}` : `/table/${x.id}`)} accessibilityRole="button" style={({ pressed }) => [s.row, { backgroundColor: c.ground[x.dish] }, pressed && { opacity: 0.8 }]}>
-      <TableArt size={96} dish={x.dish} people={x.people} seats={x.seats} asking={x.mine === 'waiting' ? me : null} />
-      <View style={{ flex: 1, gap: 3 }}>
-        <T kind="bold" style={{ fontSize: 14 }}>{when(x.at, lang)}</T>
-        {x.mine === 'host' && <Hosting />}
-        <T kind="title" numberOfLines={2} style={{ fontSize: 17, lineHeight: 25 }}>{x.title}</T>
-        <T kind={fresh ? 'bold' : 'small'} numberOfLines={1} style={[x.asks.length || x.toThank.length ? s.note : undefined, fresh && { fontSize: 13.5 }]}>{note}</T>
-      </View>
-      {fresh && <View style={s.dot} accessibilityLabel={t('Tin nhắn mới', 'New messages')} />}
-    </Pressable>
-  )
-}
-
-/** Says plainly that this table is yours to host. */
-function Hosting() {
-  const { t } = useStore()
-  return (
-    <View style={s.host}>
-      <CrownIcon size={14} color="#F4A100" weight="fill" />
-      <T kind="bold" color="#1B1B1F" style={{ fontSize: 13, lineHeight: 18 }}>{t('Bạn là chủ bàn', 'You’re hosting')}</T>
-    </View>
+    <StreetRow
+      table={x}
+      over={when(x.at, lang)}
+      stamp={standing(x, t)}
+      note={todo ? { text: todo, loud: true } : said ? { text: said } : null}
+      asked={x.mine === 'waiting' || x.mine === 'standby'}
+      fresh={fresh}
+      onOpen={() => router.push(x.toThank.length ? `/thanks/${x.id}` : fresh ? `/chat/${x.id}` : `/table/${x.id}`)}
+    />
   )
 }
 
@@ -220,14 +204,7 @@ function CalledOff() {
 const s = sheet(() => ({
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   less: { alignSelf: 'center', paddingVertical: 6, paddingHorizontal: 12 },
-  off: { backgroundColor: c.white, borderRadius: 26, padding: 16, gap: 10, borderWidth: 2, borderColor: '#F3C9C2' },
-  next: { borderRadius: 30, padding: 18, gap: 10 },
-  host: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', backgroundColor: '#FFE7A3', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 3 },
-  chip: { backgroundColor: c.ink, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4 },
-  go: { backgroundColor: c.ink, borderRadius: 16, minHeight: 48, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 },
-  dot: { width: 12, height: 12, borderRadius: 6, backgroundColor: '#D42A1A', borderWidth: 2, borderColor: c.white },
-  nothing: { gap: 14, backgroundColor: c.white, borderRadius: 24, padding: 16 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 26, padding: 12, paddingRight: 18 },
-  note: { alignSelf: 'flex-start', backgroundColor: c.white, borderRadius: 9, overflow: 'hidden', paddingHorizontal: 9, paddingVertical: 3 },
+  off: { backgroundColor: c.white, borderRadius: 16, padding: 16, gap: 10, borderWidth: 2.6, borderColor: '#D42A1A' },
+  nothing: { gap: 14, backgroundColor: c.white, borderRadius: 16, borderWidth: 2.6, borderColor: INK, padding: 16 },
   empty: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 14, paddingBottom: 60 },
 }))

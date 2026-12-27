@@ -5,7 +5,7 @@
  */
 import { badgeIds, badgeLevels, BADGE_PINS } from './badges.ts'
 import type { BadgeId, Pin } from './badges.ts'
-import { areas, cities, cityMiddle, inVietnam, metres } from './places.ts'
+import { areas, cities, cityMiddle, firstScene, inVietnam, metres } from './places.ts'
 import type { City } from './places.ts'
 
 export const dishes = ['pho', 'comtam', 'bundau', 'lau', 'nuong', 'oc', 'haisan', 'banhxeo', 'banhmi', 'xien', 'chay', 'caphe', 'trasua', 'matcha', 'che'] as const
@@ -124,6 +124,8 @@ export type User = Profile & {
   bank?: Bank | null
   /** The dish they show off on their profile, once they've tried enough of them. */
   signature?: Dish | null
+  /** The ward drawn behind their profile, once they've picked one. */
+  scene?: string
   /** Badges they chose to show on their profile, in their order. */
   pinned?: BadgeId[]
   /** When each late cancel happened, newest last: three in a month means a week off. */
@@ -201,6 +203,8 @@ export type Table = Plan & {
   invites?: { person: string; state: 'waiting' | 'accepted' | 'declined' }[]
   chat: Message[]
   thanks: Record<string, Record<string, Sticker | 'absent'>>
+  /** People someone chose not to give a sticker to, so they aren't asked again. It counts for nothing. */
+  skips?: Record<string, string[]>
   /** Guests who say they've paid the host back. */
   paid?: string[]
   /** People at the table sharing where they are, by person. */
@@ -222,6 +226,8 @@ export type Table = Plan & {
 export type Photo = { id: string; by: string; photo: string; at: number }
 export type Story = {
   id: string
+  /** A story shows in the row of faces for a day. Anything else is a post, in the feed for a week. */
+  kind?: 'story'
   table: string
   by: string
   photo: string
@@ -276,8 +282,12 @@ export type Person = Pick<Profile, 'name' | 'username' | 'mascot' | 'color' | 'b
   /** How many different dishes they've eaten here, for their food level. Missing from older servers. */
   tasted?: number
   signature?: Dish | null
+  /** The ward drawn behind their profile. Missing from older servers. */
+  scene?: string
   /** Badges they chose to show, with the level each has reached now. Missing from older servers. */
   pins?: Pin[]
+  /** Every badge they've earned, best first. Missing from older servers. */
+  earned?: Pin[]
 }
 export type TableView = Omit<Plan, 'place' | 'address' | 'placeId' | 'lat' | 'lng'> & {
   id: string
@@ -335,6 +345,8 @@ export type Passport = { dishes: Dish[]; areas: string[]; people: number; top: {
 export type ReplyView = { id: string; text: string; at: number; author: Person; mine: boolean; reactions?: Partial<Record<Reaction, number>>; reacted?: Reaction | null }
 export type StoryView = {
   id: string
+  /** Missing from older servers, where everything is a post. */
+  kind?: 'post' | 'story'
   photo: string
   caption: string
   at: number
@@ -423,6 +435,9 @@ const freeUsername = (db: Db, base: string, who: string) => {
   return u
 }
 export const STORY_KEEP = 7 * DAY
+/** A story is gone a day after it goes up, and you can add this many from one meal. */
+export const STORY_DAY = DAY
+export const STORY_MAX = 10
 /** Sharing where you are works from an hour before the meal until it ends. */
 export const SHARE_FROM = HOUR
 /** A host can't cancel a table with guests from this long before the meal: people are on their way. */
@@ -552,19 +567,23 @@ const records = ({ db, now }: Ctx) => {
   }
   return all
 }
-/** Pinned badges as they stand now: one that's no longer earned (a no-show, say) drops off. */
-const pinsOf = (c: Ctx, id: string, rec: ReturnType<typeof records>): Pin[] => {
-  const pinned = c.db.users[id]?.pinned ?? []
-  if (!pinned.length) return []
+/**
+ * Every badge someone has earned, highest level first, then the ones fewer people have (the end of the list), and the
+ * ones they show off, the worn one first. Until they choose, that's the best three. One that's no longer earned (a no-show, say) drops off.
+ */
+const badgesOf = (c: Ctx, id: string, rec: ReturnType<typeof records>): { pins: Pin[]; earned: Pin[] } => {
+  if (!c.db.users[id]) return { pins: [], earned: [] }
   const got = levelsOf(c, id, rec)
-  return pinned.filter((b) => got[b] > 0).map((b) => ({ id: b, level: got[b] }))
+  const earned = [...badgeIds].reverse().filter((b) => got[b] > 0).sort((a, b) => got[b] - got[a]).map((b) => ({ id: b, level: got[b] }))
+  const pins = c.db.users[id].pinned?.flatMap((b) => earned.find((x) => x.id === b) ?? []) ?? earned.slice(0, BADGE_PINS)
+  return { pins, earned }
 }
 const levelsOf = (c: Ctx, id: string, rec: ReturnType<typeof records>) =>
   badgeLevels({ city: c.db.users[id].city, passport: passport(c, id), stickers: rec[id]?.stickers ?? {}, friends: friendsOf(c.db, id).length, absent: rec[id]?.absent ?? 0, lateCancels: c.db.users[id].cancels ?? 0 })
 const person = (c: Ctx, id: string, rec: ReturnType<typeof records>): Person => {
   const u = c.db.users[id]
   const { meals, absent, stickers: got } = rec[id] ?? { meals: 0, absent: 0, stickers: {} }
-  const food = { tasted: rec[id]?.dishes.size ?? 0, signature: u?.signature ?? null, pins: pinsOf(c, id, rec) }
+  const food = { tasted: rec[id]?.dishes.size ?? 0, signature: u?.signature ?? null, scene: u?.scene ?? firstScene(u?.city ?? 'Sài Gòn', id), ...badgesOf(c, id, rec) }
   const basics = { home: u?.home ?? '', sign: u?.sign ?? '', mbti: u?.mbti ?? '', spice: u?.spice ?? 0, drinks: u?.drinks ?? 0, picks: u?.picks ?? [] }
   if (!u) return { id, name: '…', username: '', mascot: 'koala', color: 'blue', birthYear: 2000, foods: [], diets: [], talk: 2, languages: [], prompts: [], work: '', ...basics, meals, absent, lateCancels: 0, stickers: got, ...food }
   const { name, mascot, color, birthYear, foods, diets: d, talk, languages: l, prompts, work } = u
@@ -649,7 +668,7 @@ const expired = (c: Ctx, a: Ask, t: Table) => a.state === 'waiting' && c.now >= 
 const isOpen = (db: Db, city: City) => !db.openCities || db.openCities.includes(city)
 
 const view = (c: Ctx, t: Table, rec = records(c)): TableView => {
-  const { place, address, placeId, lat, lng, spots, seated, asks, chat, thanks, host, confirmed, paid, arrived, album, planned, feedback, invites, heir, ...open } = t
+  const { place, address, placeId, lat, lng, spots, seated, asks, chat, thanks, skips, host, confirmed, paid, arrived, album, planned, feedback, invites, heir, ...open } = t
   const inside = seated.includes(c.id)
   const over = c.now >= overAt(t)
   const around = inside && sharingOpen(c, t)
@@ -694,7 +713,7 @@ const view = (c: Ctx, t: Table, rec = records(c)): TableView => {
         : [],
     standby: asks.filter((a) => a.state === 'standby').length,
     // Nobody is asked to thank someone they've blocked.
-    toThank: inside && over ? seated.filter((id) => id !== c.id && c.db.users[id] && !thanks[c.id]?.[id] && !apart(c.db, c.id, id)) : [],
+    toThank: inside && over ? seated.filter((id) => id !== c.id && c.db.users[id] && !thanks[c.id]?.[id] && !skips?.[c.id]?.includes(id) && !apart(c.db, c.id, id)) : [],
     friends: seated.filter((id) => friends.includes(id)),
     payTo: inside && host !== c.id && (t.pay === 'split' || t.pay === 'price') && hostBank ? hostBank : null,
     paid: inside ? (paid ?? []).filter((id) => seated.includes(id)) : [],
@@ -865,7 +884,7 @@ const storyView = (c: Ctx, s: Story, rec: ReturnType<typeof records>): StoryView
     .filter((x) => x.host === t.host && x.at > c.now && x.seated.length < x.seats && !x.seated.includes(c.id) && visible(c, x))
     .sort((a, b) => a.at - b.at)[0]
   return {
-    id: s.id, photo: s.photo, caption: s.caption, at: s.at,
+    id: s.id, kind: s.kind ?? 'post', photo: s.photo, caption: s.caption, at: s.at,
     author: person(c, s.by, rec),
     table: { id: t.id, title: t.title, dish: t.dish, area: t.area },
     reactions: tally(s.reactions),
@@ -878,7 +897,7 @@ const storyView = (c: Ctx, s: Story, rec: ReturnType<typeof records>): StoryView
 const storyFor = (c: Ctx, id: unknown) => {
   const s = c.db.stories.find((x) => x.id === id)
   const t = s && c.db.tables[s.table]
-  if (!s || !t || s.hiddenBy.length || s.reportedBy.length >= 3 || s.reportedBy.includes(c.id) || c.now > t.at + STORY_KEEP) throw new Nope('gone')
+  if (!s || !t || s.hiddenBy.length || s.reportedBy.length >= 3 || s.reportedBy.includes(c.id) || c.now > t.at + STORY_KEEP || (s.kind === 'story' && c.now > s.at + STORY_DAY)) throw new Nope('gone')
   if (apart(c.db, c.id, s.by) || (t.womenOnly && c.db.users[c.id]?.gender !== 'woman' && !t.seated.includes(c.id))) throw new Nope('gone')
   return { s, t }
 }
@@ -1018,6 +1037,11 @@ export const actions = {
     const eaten = records(c)[c.id]?.dishes
     if (!eaten?.has(dish) || foodLevel(eaten.size) < 1) throw new Nope('bad-input')
     u.signature = dish
+  },
+  /** The ward to have behind your profile, from any city. */
+  scene(c: Ctx, a: { area: string }) {
+    const u = me(c)
+    u.scene = one(a?.area, cities.flatMap((x) => [...areas[x]] as string[]))
   },
   /** The badges to show on your profile, up to three, in order. Only ones you've earned. */
   pins(c: Ctx, a: { ids: BadgeId[] }) {
@@ -1501,6 +1525,12 @@ export const actions = {
       if (missed(marks, others) && !missed(marks - 1, others)) judge(c, a.person)
     }
   },
+  /** No sticker for this person, and don't ask again. They're never told. */
+  skipThank(c: Ctx, a: { id: string; person: string }) {
+    const t = atTable(c, a?.id)
+    if (c.now < overAt(t) || a.person === c.id || !t.seated.includes(a.person) || t.thanks[c.id]?.[a.person] || apart(c.db, c.id, a.person)) throw new Nope('bad-input')
+    t.skips = { ...t.skips, [c.id]: [...new Set([...(t.skips?.[c.id] ?? []), a.person])] }
+  },
   /** Private feedback besides the sticker: a few notes and an optional line. Only the person it's about sees it, without names. */
   feedback(c: Ctx, a: { id: string; person: string; notes: string[]; text?: string }) {
     const t = atTable(c, a?.id)
@@ -1538,6 +1568,7 @@ export const actions = {
         }
         t.chat = t.chat.filter((m) => m.from !== c.id)
         delete t.thanks[c.id]
+        if (t.skips) delete t.skips[c.id]
         if (t.feedback) delete t.feedback[c.id]
         if (t.spots) delete t.spots[c.id]
       }
@@ -1588,7 +1619,7 @@ export const actions = {
     const q = (typeof a?.q === 'string' ? a.q : '').trim().toLowerCase().slice(0, 60)
     const rec = records(c)
     const seen = c.db.stories.filter((s) => {
-      if (c.db.tables[s.table]?.city !== city) return false
+      if (s.kind === 'story' || c.db.tables[s.table]?.city !== city) return false
       try {
         storyFor(c, s.id)
         return true
@@ -1618,16 +1649,18 @@ export const actions = {
       tags: tags.filter((x) => fold(x.tag).startsWith(word)).slice(0, 10),
     }
   },
-  /** One photo per person per meal, while the meal is on. */
-  post(c: Ctx, a: { id: string; photo: string; caption: string }) {
+  /** While the meal is on: one post per person, or a story, of which there can be a few. */
+  post(c: Ctx, a: { id: string; photo: string; caption: string; kind?: 'post' | 'story' }) {
     active(c)
     const t = atTable(c, a?.id)
     if (c.now < t.at) throw new Nope('past')
     if (c.now >= overAt(t)) throw new Nope('meal-over')
-    if (c.db.stories.some((s) => s.table === t.id && s.by === c.id)) throw new Nope('bad-input')
+    const kind = one(a.kind ?? 'post', ['post', 'story'] as const)
+    const had = c.db.stories.filter((s) => s.table === t.id && s.by === c.id && (s.kind ?? 'post') === kind).length
+    if (had >= (kind === 'story' ? STORY_MAX : 1)) throw new Nope('bad-input')
     const caption = a.caption === undefined || a.caption === '' ? '' : screen(text(a.caption, 0, 200), false).text
     const id = newId(c.now)
-    c.db.stories.push({ id, table: t.id, by: c.id, photo: text(a.photo, 1, 400), caption, at: c.now, hiddenBy: [], reportedBy: [], reactions: {} })
+    c.db.stories.push({ id, ...(kind === 'story' && { kind }), table: t.id, by: c.id, photo: text(a.photo, 1, 400), caption, at: c.now, hiddenBy: [], reportedBy: [], reactions: {} })
     return { id }
   },
   react(c: Ctx, a: { story: string; reaction: Reaction | null }) {

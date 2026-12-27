@@ -62,14 +62,16 @@ export function BadgeBoard() {
   }, [fresh]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const earned = all.filter((b) => b.level > 0)
-  const near = nextUps(all)
+  // Before the first one, the nearest is out on the street and the three after it are listed.
+  const [first, ...later] = nextUps(all, 4)
+  const near = earned.length ? nextUps(all) : later
   // Servers from before pins don't send any, so there's nowhere to put one.
   const canPin = me?.pins !== undefined
   const pins = (me?.pins ?? []).map((p) => p.id)
   const pinned = pins.map((id) => all.find((b) => b.id === id)).filter((b) => !!b)
   const wearing = pinned[0]
   // With nothing on, the mascot tries on what you have, or what's nearest.
-  const trying = earned.length ? earned : near
+  const trying = earned.length || !first ? earned : [first]
   const changing = !wearing && trying.length > 1 && !still
   useEffect(() => {
     if (!changing) return
@@ -93,16 +95,18 @@ export function BadgeBoard() {
     <View style={{ gap: 18 }}>
       <View style={{ gap: 10 }}>
         <T kind="title" style={s.head} accessibilityRole="header">{t('Huy hiệu của bạn', 'Your badges')}</T>
-        <StreetCorner
-          person={me}
-          worn={{ id: model.id, tier: tier(model) || tier(model, 1) }}
-          over={wearing ? t('Đang đeo', 'Wearing') : model.level ? t('Có rồi, đeo thử', 'Yours to wear') : t('Đang thử', 'Trying on')}
-          title={t(...model.name)}
-          line={t(...model.how(model.levels[done(model) ? model.level - 1 : model.level]))}
-          count={done(model) ? undefined : `${model.have}/${model.levels[model.level]}`}
-        />
+        <Press onPress={() => setOpen(model.id)} accessibilityRole="button" accessibilityHint={t('Xem huy hiệu này', 'See this badge')}>
+          <StreetCorner
+            person={me}
+            worn={{ id: model.id, tier: tier(model) || tier(model, 1) }}
+            over={wearing ? t('Đang đeo', 'Wearing') : model.level ? t('Có rồi, đeo thử', 'Yours to wear') : t('Đang thử', 'Trying on')}
+            title={t(...model.name)}
+            line={t(...model.how(model.levels[done(model) ? model.level - 1 : model.level]))}
+            count={done(model) ? undefined : `${model.have}/${model.levels[model.level]}`}
+          />
+        </Press>
         {!earned.length ? (
-          <T color={c.soft}>{t('Ăn xong một bữa là có thể có huy hiệu. Đeo lên thì cả bàn đều thấy.', 'You can earn one each time a meal ends. Wear it and your whole table sees it.')}</T>
+          <T color={c.soft}>{t('Bấm vào để xem huy hiệu này cho bạn gì. Đeo lên thì cả bàn đều thấy.', 'Tap to see what it gives you. Wear it and your whole table sees it.')}</T>
         ) : canPin && (
           <Press onPress={() => setPicking(true)} accessibilityRole="button" accessibilityLabel={t('Chọn huy hiệu để đeo và khoe', 'Choose badges to wear and show')} style={s.shelf}>
             {Array.from({ length: BADGE_PINS }, (_, i) => pinned[i]).map((b, i) => (

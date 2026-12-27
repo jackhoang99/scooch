@@ -1,3 +1,5 @@
+import { areas } from '../shared/places.ts'
+import type { City } from '../shared/places.ts'
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { MEAL, dishes, emptyDb, hashtags, run, tidy } from '../shared/core.ts'
@@ -234,6 +236,23 @@ test('confirming, running late, and the chat filter', () => {
   clock = now + 4 * HOUR
   binh('say', { id, text: 'my zalo is 0901234567' })
   assert.equal(an('table', { id }).chat!.at(-1)!.flag, null)
+})
+
+test('a post and a story are two things: one lasts a week, the other a day', () => {
+  const { id } = an('host', plan())
+  sit(id, an, binh, 'binh')
+  clock = now + 3 * HOUR + 30 * 60_000
+  binh('post', { id, photo: 'p.jpg', caption: 'Lunch #pho' })
+  for (let i = 0; i < 10; i++) binh('post', { id, photo: `s${i}.jpg`, caption: '#storytag', kind: 'story' })
+  nope(() => binh('post', { id, photo: 'one-more.jpg', caption: '', kind: 'story' }), 'bad-input')
+  nope(() => binh('post', { id, photo: 'p2.jpg', caption: '', kind: 'post' }), 'bad-input')
+  nope(() => an('post', { id, photo: 'x.jpg', caption: '', kind: 'reel' as never }), 'bad-input')
+  const kinds = () => chi('stories', { city: 'Sài Gòn' }).map((x) => x.kind)
+  assert.deepEqual([kinds().filter((k) => k === 'story').length, kinds().filter((k) => k === 'post').length], [10, 1])
+  assert.equal(chi('search', { city: 'Sài Gòn', q: '#storytag' }).posts.length, 0)
+  assert.equal(chi('search', { city: 'Sài Gòn', q: '#pho' }).posts.length, 1)
+  clock += 25 * HOUR
+  assert.deepEqual(kinds(), ['post'])
 })
 
 test('stories from real meals, reactions, and taking them down', () => {
@@ -959,11 +978,40 @@ test('trying more dishes unlocks a signature dish, and hosting meals more open t
   nope(() => an('host', plan({ at: now + 9 * 24 * HOUR })), 'too-many')
 })
 
+test('skipping someone’s sticker stops the asking, and counts for nothing', () => {
+  const { id } = an('host', plan())
+  db.tables[id] = { ...db.tables[id], seated: ['an', 'binh', 'chi'], confirmed: ['an', 'binh', 'chi'] }
+  nope(() => an('skipThank', { id, person: 'binh' }), 'bad-input') // not over yet
+  db.tables[id].at = now - 10 * HOUR
+  assert.deepEqual(an('table', { id }).toThank, ['binh', 'chi'])
+  an('skipThank', { id, person: 'binh' })
+  assert.deepEqual(an('table', { id }).toThank, ['chi'])
+  assert.ok(binh('table', { id }).toThank.includes('an'))
+  assert.deepEqual([binh('me').meals, binh('me').absent, binh('me').stickers], [1, 0, {}])
+  assert.ok(!('skips' in binh('table', { id })))
+  nope(() => an('skipThank', { id, person: 'an' }), 'bad-input')
+  an('thank', { id, person: 'chi', sticker: 'joy' })
+  nope(() => an('skipThank', { id, person: 'chi' }), 'bad-input')
+})
+
+test('your profile has a ward behind it: one of your city’s, then the one you pick', () => {
+  const mine = an('me')
+  assert.ok((areas[mine.city as City] as readonly string[]).includes(mine.scene!))
+  an('scene', { area: 'Tây Hồ' })
+  assert.equal(an('me').scene, 'Tây Hồ')
+  nope(() => an('scene', { area: 'Sài Gòn' }), 'bad-input')
+  nope(() => binh('scene', {} as never), 'bad-input')
+})
+
 test('pinned badges are earned ones, three at most, and drop off when lost', () => {
   const { id: seed } = an('host', plan({ at: now + 20 * 24 * HOUR }))
   nope(() => an('pins', { ids: ['host'] }), 'bad-input')
   for (let i = 0; i < 5; i++)
     db.tables[`ate-${i}`] = { ...db.tables[seed], id: `ate-${i}`, dish: dishes[i % 3], host: 'an', at: now - (i + 2) * 24 * HOUR, seated: ['an', 'chi'], confirmed: [], asks: [], chat: [], thanks: {} }
+  // Nothing chosen yet, so the best ones show by themselves.
+  assert.deepEqual(binh('table', { id: seed }).host.pins![0], { id: 'host', level: 2 })
+  assert.equal(an('me').pins!.length, 3)
+  assert.deepEqual(an('me').earned!.slice(0, 3), an('me').pins)
   an('pins', { ids: ['reliable', 'host'] })
   assert.deepEqual(binh('table', { id: seed }).host.pins, [{ id: 'reliable', level: 1 }, { id: 'host', level: 2 }])
   nope(() => an('pins', { ids: ['night'] }), 'bad-input') // not earned
@@ -972,4 +1020,5 @@ test('pinned badges are earned ones, three at most, and drop off when lost', () 
   assert.deepEqual(an('me').pins, [{ id: 'host', level: 2 }])
   an('pins', { ids: [] })
   assert.deepEqual(an('me').pins, [])
+  assert.ok(an('me').earned!.some((x) => x.id === 'host')) // still earned, just not shown off
 })

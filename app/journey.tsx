@@ -7,6 +7,7 @@ import { areas } from '../shared/places'
 import { BadgeBoard } from '../src/BadgeBoard'
 import { badges, factsOf, recap, spanOf, streak } from '../src/badges'
 import { EatenMap } from '../src/EatenMap'
+import { FirstMeal } from '../src/FirstMeal'
 import { ArrowLeftIcon, CaretRightIcon } from '../src/icons'
 import { Passport } from '../src/Passport'
 import { Recap } from '../src/Recap'
@@ -71,6 +72,8 @@ export default function Journey() {
             <T kind="bold" color={c.soft} style={{ fontSize: 13.5, marginTop: 'auto' }}>{t('Xem tháng trước', 'See past months')}</T>
           </Pressable>
         </View>
+
+        {h.length === 0 && <FirstMeal />}
 
         <BadgeBoard />
 

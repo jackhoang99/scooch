@@ -6,7 +6,8 @@ import { Modal, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { endOf } from '../shared/core'
 
-const DAY = 24 * 3600_000
+/** How long after a meal it still gets its send-off. Later than that, the stickers are waiting in Plans. */
+const FRESH = 3 * 3600_000
 import type { TableView } from '../shared/core'
 import { extra } from './art'
 import { Appear, Confetti, Float, Rise, useCount } from './motion'
@@ -19,7 +20,7 @@ import { BADGE_PINS } from '../shared/badges'
 import { useFrame } from './frame'
 import { rewards, tierOf } from './badges'
 import { FlipMedal } from './Medal'
-import { useBadges, useFirstWear } from './newBadges'
+import { useBadges } from './newBadges'
 
 /** Meals already wrapped up on this phone, so each one ends with a bang only once. */
 const KEY = 'scooch-wrapped'
@@ -37,10 +38,10 @@ const remember = (id: string) => {
   void AsyncStorage.setItem(KEY, JSON.stringify(done))
 }
 
-/** A meal you sat at that ended within the last day and hasn't been wrapped up yet. */
+/** A meal you sat at that ended within the last few hours and hasn't been wrapped up yet. */
 export const toWrap = (mine: TableView[] | undefined, now: number, seen: string[]) =>
   (mine ?? [])
-    .filter((x) => (x.mine === 'seated' || x.mine === 'host') && x.people.length > 1 && now >= endOf(x) && now < endOf(x) + DAY && !seen.includes(x.id))
+    .filter((x) => (x.mine === 'seated' || x.mine === 'host') && x.people.length > 1 && now >= endOf(x) && now < endOf(x) + FRESH && !seen.includes(x.id))
     .sort((a, b) => b.at - a.at)
 // Only the latest one gets the show; older ones from the same day are quietly marked done.
 
@@ -53,7 +54,6 @@ export function Wrap() {
   const { me } = useStore()
   // Used here, where it's always running, so this phone knows which badges are old before a meal adds new ones.
   useBadges()
-  useFirstWear()
   const { data } = useData('tables', { city: me?.city ?? 'Sài Gòn' })
   const [ready, setReady] = useState(done !== null)
   useEffect(() => void loaded.then(() => setReady(true)), [])

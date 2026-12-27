@@ -86,6 +86,8 @@ const dark: typeof light = {
  * them into a constant, so a switch between light and dark reaches every screen.
  */
 export const c = { ...light }
+/** The dishes' daytime colours, for pictures that stay bright in dark mode. */
+export const dayGround = light.ground
 export let scheme: Scheme = 'light'
 
 export function applyScheme(next: Scheme) {

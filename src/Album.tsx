@@ -1,6 +1,7 @@
 import { Image } from 'expo-image'
 import { useState } from 'react'
 import { FlatList, Modal, Pressable, StyleSheet, View } from 'react-native'
+import type { StyleProp, ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ALBUM_ADD, ALBUM_MAX, endOf } from '../shared/core'
 import type { Photo, TableView } from '../shared/core'
@@ -20,7 +21,7 @@ import { when } from './when'
  * The table's own album: everyone at the table adds what they took, and it stays
  * with the table for them. Nobody else sees it, unlike a story on Explore.
  */
-export function Album({ table: x, album }: { table: TableView; album: Photo[] }) {
+export function Album({ table: x, album, style }: { table: TableView; album: Photo[]; style?: StyleProp<ViewStyle> }) {
   const { t, me, call, lang, say } = useStore()
   const { go, busy } = useDo()
   const { width } = useFrame()
@@ -58,7 +59,7 @@ export function Album({ table: x, album }: { table: TableView; album: Photo[] })
     })
 
   return (
-    <View style={s.box}>
+    <View style={[s.box, style]}>
       <View style={{ gap: 2 }}>
         <T kind="title" style={{ fontSize: 20, lineHeight: 30 }}>{t('Album của bàn', 'The table’s album')}</T>
         <T color={c.soft}>{t('Chỉ người trong bàn thấy. Ảnh ở lại với bàn này.', 'Only people at this table see these. They stay with the table.')}</T>

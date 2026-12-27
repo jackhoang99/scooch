@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Pressable, View } from 'react-native'
 import type { Eaten } from '../shared/core'
 import { areas, cities } from '../shared/places'
@@ -5,7 +6,7 @@ import type { City } from '../shared/places'
 import { Decal, tilt } from './Medal'
 import { useStore } from './store'
 import { c, sheet } from './theme'
-import { T } from './ui'
+import { Btn, T } from './ui'
 import { anywhere, wardStickers } from './wardArt'
 
 /** What's on each ward's badge, drawn in wardArt.tsx. Eat there once, three times and five times for a white, silver and gold edge. */
@@ -23,7 +24,10 @@ export const landmarks: Record<string, [string, string]> = {
   'Tân Định': ['Nhà thờ hồng Tân Định', 'The pink church'],
   'Thảo Điền': ['Ven sông Sài Gòn', 'Saigon riverside'],
   'Bình Thạnh': ['Landmark 81', 'Landmark 81'],
-  'Phú Nhuận': ['Phố hoa Phú Nhuận', 'Flower streets'],
+  'Tân Sơn Hòa': ['Máy bay Tân Sơn Nhất', 'Planes over Tân Sơn Nhất'],
+  'Nhiêu Lộc': ['Cá kênh Nhiêu Lộc', 'Nhiêu Lộc canal’s fish'],
+  'Cầu Kiệu': ['Phố hoa Phan Xích Long', 'Phan Xích Long’s flower streets'],
+  'Phú Nhuận': ['Đường tàu qua phố', 'Trains through the streets'],
   'Chợ Lớn': ['Đèn lồng Chợ Lớn', 'Chợ Lớn lanterns'],
   'Gò Vấp': ['Phố xe máy', 'Motorbike lanes'],
   'Phú Mỹ Hưng': ['Khu đô thị bên hồ', 'The lakeside new town'],
@@ -43,6 +47,8 @@ export const landmarks: Record<string, [string, string]> = {
   'Thanh Khê': ['Làng chài Thanh Khê', 'Fishing village'],
 }
 export const TIERS = [1, 3, 5] as const
+/** Badges a section opens with: two rows, or as many as you've earned, in full rows. */
+export const fewOf = (earned: number) => Math.max(6, Math.ceil(earned / 3) * 3)
 const tierName: [string, string][] = [['Chưa ghé', 'Not yet'], ['Khách ghé', 'Visitor'], ['Khách quen', 'Regular'], ['Dân địa phương', 'Local']]
 export const cityOf = (area: string) => cities.find((x) => (areas[x] as readonly string[]).includes(area))
 
@@ -56,25 +62,37 @@ export const districtTiers = (history: Eaten[]) => {
 /** A ward's landmark as a sticker: white, silver then gold round the edge. */
 export const DistrictBadge = ({ area, tier, size = 92 }: { area: string; tier: number; size?: number }) => <Decal of={wardStickers[area] ?? anywhere} tier={tier} size={size} />
 
-/** Every ward of your city, and any others you've eaten in. */
+/** Every ward of your city, and any others you've eaten in. Where you've eaten most comes first. */
 export function DistrictBadges({ city, history, onOpen }: { city: City; history: Eaten[]; onOpen: (area: string) => void }) {
   const { t } = useStore()
   const got = districtTiers(history)
-  const list = [...new Set([...(areas[city] as readonly string[]), ...Object.keys(got)])]
+  const [every, setEvery] = useState(false)
+  const list = [...new Set([...(areas[city] as readonly string[]), ...Object.keys(got)])].sort((a, b) => (got[b]?.meals ?? 0) - (got[a]?.meals ?? 0))
+  const few = fewOf(Object.keys(got).length)
   return (
-    <View style={s.grid}>
-      {list.map((a, i) => {
-        const tier = got[a]?.tier ?? 0
-        return (
-          <Pressable key={a} onPress={() => onOpen(a)} accessibilityRole="button" accessibilityLabel={`${a}: ${t(...tierName[tier])}`} style={s.cell}>
-            <View style={{ transform: [{ rotate: tilt(i) }] }}><DistrictBadge area={a} tier={tier} /></View>
-            <T kind="small" style={{ textAlign: 'center' }} numberOfLines={1}>{a}</T>
-            <T kind="small" color={tier ? c.ink : c.soft} style={{ fontSize: 11.5, lineHeight: 15 }}>{t(...tierName[tier])}</T>
-          </Pressable>
-        )
-      })}
-    </View>
+    <>
+      <View style={s.grid}>
+        {(every ? list : list.slice(0, few)).map((a, i) => {
+          const tier = got[a]?.tier ?? 0
+          return (
+            <Pressable key={a} onPress={() => onOpen(a)} accessibilityRole="button" accessibilityLabel={`${a}: ${t(...tierName[tier])}`} style={s.cell}>
+              <View style={{ transform: [{ rotate: tilt(i) }] }}><DistrictBadge area={a} tier={tier} /></View>
+              <T kind="small" style={{ textAlign: 'center' }} numberOfLines={1}>{a}</T>
+              {/* Faded already says not yet, so until then it says what's there. */}
+              <T kind="small" color={tier ? c.ink : c.soft} numberOfLines={2} style={{ fontSize: 11.5, lineHeight: 15, textAlign: 'center', paddingHorizontal: 4 }}>{t(...(tier ? tierName[tier] : landmarks[a] ?? tierName[0]))}</T>
+            </Pressable>
+          )
+        })}
+      </View>
+      {list.length > few && <SeeAll every={every} n={list.length} onPress={() => setEvery(!every)} />}
+    </>
   )
+}
+
+/** Opens a section of badges in full, and folds it again. */
+export function SeeAll({ every, n, onPress }: { every: boolean; n: number; onPress: () => void }) {
+  const { t } = useStore()
+  return <Btn tone="white" label={every ? t('Thu gọn', 'Show less') : t(`Xem cả ${n}`, `See all ${n}`)} onPress={onPress} style={{ borderWidth: 2, borderColor: c.line }} />
 }
 
 /** What a ward badge means, for its detail sheet. */

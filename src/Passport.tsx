@@ -3,7 +3,7 @@ import { Pressable, Share, View } from 'react-native'
 import { dishes, FOOD_LEVELS, foodLevel } from '../shared/core'
 import type { Dish, Eaten, Passport as P } from '../shared/core'
 import { foodPerks } from './badges'
-import { TIERS } from './DistrictBadges'
+import { fewOf, SeeAll, TIERS } from './DistrictBadges'
 import { foodStickers } from './foodArt'
 import { CheckIcon, LockSimpleIcon } from './icons'
 import { Decal, tilt } from './Medal'
@@ -35,8 +35,12 @@ export function Passport({ passport: p }: { passport: P }) {
   const { t, me, lang, call } = useStore()
   const { go, busy } = useDo()
   const [open, setOpen] = useState<Dish | null>(null)
+  const [every, setEvery] = useState(false)
   const of = dishTiers(p.history)
   const n = p.dishes.length
+  // What you eat most comes first.
+  const list = [...dishes].sort((a, b) => of(b).meals - of(a).meals)
+  const few = fewOf(n)
   const level = foodLevel(n)
   const goal = FOOD_LEVELS[level]
   // Servers from before the perks don't send this, so nothing is promised that they can't do.
@@ -91,17 +95,18 @@ export function Passport({ passport: p }: { passport: P }) {
       )}
       <T kind="small" color={c.soft}>{t('Món mới giúp bạn lên cấp. Ăn một món 1, 3, 5 bữa để có viền trắng, bạc, vàng.', 'New dishes raise your level. Eat one 1, 3 and 5 times for a white, silver then gold edge.')}</T>
       <View style={s.grid}>
-        {dishes.map((d, i) => {
+        {(every ? list : list.slice(0, few)).map((d, i) => {
           const { tier } = of(d)
           return (
             <Pressable key={d} onPress={() => setOpen(d)} accessibilityRole="button" accessibilityLabel={`${t(...dishName[d])}: ${t(...tierName[tier])}`} style={s.cell}>
               <View style={{ transform: [{ rotate: tilt(i) }] }}><FoodBadge dish={d} tier={tier} /></View>
               <T kind="small" style={{ textAlign: 'center' }} numberOfLines={1}>{t(...dishName[d])}</T>
-              <T kind="small" color={tier ? c.ink : c.soft} style={{ fontSize: 11.5, lineHeight: 15 }}>{t(...tierName[tier])}</T>
+              {tier > 0 && <T kind="small" style={{ fontSize: 11.5, lineHeight: 15 }}>{t(...tierName[tier])}</T>}
             </Pressable>
           )
         })}
       </View>
+      {list.length > few && <SeeAll every={every} n={list.length} onPress={() => setEvery(!every)} />}
       <View style={s.row}>
         <Stat n={p.people} label={t('người đã gặp', 'people met')} />
         <Stat n={p.areas.length} label={t('phường đã ăn', 'wards')} />

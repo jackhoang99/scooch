@@ -14,7 +14,9 @@ export function Save({ id, style }: { id: string; style?: StyleProp<ViewStyle> }
   const on = isSaved(id)
   return (
     <Press onPress={() => (on || play('pop'), toggle(id))} hitSlop={8} depth={0.85} accessibilityRole="button" accessibilityLabel={on ? t('Bỏ lưu bàn', 'Unsave table') : t('Lưu bàn', 'Save table')} accessibilityState={{ selected: on }} style={[s.save, style]}>
-      <Pop when={on} big={1.45}><BookmarkSimpleIcon size={21} color={c.ink} weight={on ? 'fill' : 'bold'} /></Pop>
+      <Pop when={on} big={1.45}>{/* Saved, it fills in yellow, with its outline kept so it shows on any colour. */}
+        {on && <BookmarkSimpleIcon size={21} color="#FFC21A" weight="fill" />}
+        <BookmarkSimpleIcon size={21} color={c.ink} weight="bold" style={on && { position: 'absolute' }} /></Pop>
     </Press>
   )
 }

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { View } from 'react-native'
 import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg'
 import type { Person } from '../shared/core'
@@ -36,8 +37,8 @@ function Wall({ height }: { height: number }) {
 }
 
 /** The folding steel table every street kitchen has, and a glass of iced tea on it. */
-const Table = () => (
-  <Svg width={190} height={78} viewBox="0 0 190 78">
+export const Table = ({ width = 190 }: { width?: number }) => (
+  <Svg width={width} height={(width * 78) / 190} viewBox="0 0 190 78">
     <Path d="M30 24L20 74M160 24L170 74M36 50H154" stroke={INK} strokeWidth={9} strokeLinecap="round" /><Path d="M30 24L20 74M160 24L170 74M36 50H154" stroke="#A9B5D3" strokeWidth={4.4} strokeLinecap="round" />
     <Path d="M20 3H170L186 22H4Z" fill="#E3E9F6" stroke={INK} strokeWidth={2.8} strokeLinejoin="round" /><Path d={box(3, 21, 184, 10, 3)} fill="#B9C6E0" stroke={INK} strokeWidth={2.8} />
     <Path d="M28 9H78" stroke="#FFFFFF" strokeWidth={3} strokeLinecap="round" />
@@ -54,16 +55,18 @@ const Gecko = () => (
   </Svg>
 )
 
-const Stool = () => (
-  <Svg width={54} height={46} viewBox="0 0 54 46">
+export const Stool = ({ color = '#F2402F', size = 54, dotted }: { color?: string; size?: number; /** Asked for, not given yet. */ dotted?: boolean }) => (
+  <Svg width={size} height={(size * 46) / 54} viewBox="0 0 54 46">
     <Ellipse cx={27} cy={43} rx={25} ry={3} fill={INK} opacity={0.18} />
-    <Path d="M11 12H43L49 42H40L37 24H17L14 42H5Z" fill="#F2402F" stroke={INK} strokeWidth={2.6} strokeLinejoin="round" /><Path d={box(6, 3, 42, 11, 4)} fill="#F2402F" stroke={INK} strokeWidth={2.6} />
-    <Path d="M12 7.5H26" stroke="#FF9A8C" strokeWidth={2.8} strokeLinecap="round" />
+    <Path d="M11 12H43L49 42H40L37 24H17L14 42H5Z" fill={color} fillOpacity={dotted ? 0.7 : 1} strokeDasharray={dotted ? '4.5 3.5' : undefined} stroke={INK} strokeWidth={2.6} strokeLinejoin="round" /><Path d={box(6, 3, 42, 11, 4)} fill={color} fillOpacity={dotted ? 0.7 : 1} strokeDasharray={dotted ? '4.5 3.5' : undefined} stroke={INK} strokeWidth={2.6} />
+    <Path d="M12 7.5H26" stroke="#FFFFFF" opacity={0.5} strokeWidth={2.8} strokeLinecap="round" />
   </Svg>
 )
 
+type Seated = Pick<Person, 'mascot' | 'color' | 'pins' | 'tasted'>
+
 /** Your mascot at a pavement table in a badge's frame, next to a painted sign about it. */
-export function StreetCorner({ person, worn, over, title, line, count }: { person: Pick<Person, 'mascot' | 'color' | 'pins' | 'tasted'>; worn: Worn; over: string; title: string; line: string; count?: string }) {
+export function StreetCorner({ person, worn, over, title, line, count }: { person: Seated; worn: Worn; over: string; title: string; line: string; count?: string }) {
   return (
     <View style={s.corner}>
       <Wall height={272} />
@@ -89,7 +92,32 @@ export function StreetCorner({ person, worn, over, title, line, count }: { perso
   )
 }
 
+/** The same table seen from a little higher, with a plate in the middle for what you're eating. */
+export const DEEP = 96 / 190
+export const DeepTable = ({ width }: { width: number }) => (
+  <Svg width={width} height={width * DEEP} viewBox="0 0 190 96">
+    <Path d="M30 42L20 92M160 42L170 92M36 68H154" stroke={INK} strokeWidth={9} strokeLinecap="round" /><Path d="M30 42L20 92M160 42L170 92M36 68H154" stroke="#A9B5D3" strokeWidth={4.4} strokeLinecap="round" />
+    <Path d="M24 3H166L186 40H4Z" fill="#E3E9F6" stroke={INK} strokeWidth={2.8} strokeLinejoin="round" /><Path d={box(3, 39, 184, 10, 3)} fill="#B9C6E0" stroke={INK} strokeWidth={2.8} />
+    <Path d="M29 10H62M25 17H40" stroke="#FFFFFF" strokeWidth={3} strokeLinecap="round" />
+    <Ellipse cx={95} cy={26} rx={36} ry={9.5} fill={INK} opacity={0.16} /><Ellipse cx={95} cy={23.5} rx={35} ry={9.5} fill="#FFFFFF" stroke={INK} strokeWidth={2.4} /><Ellipse cx={95} cy={23} rx={26} ry={6} fill="none" stroke="#2F6BFF" strokeWidth={1.6} />
+  </Svg>
+)
+
+/** Two friends at one pavement table, with what's between them on it. */
+export function TwoAtATable({ people, children }: { people: [Seated, Seated]; children: ReactNode }) {
+  return (
+    <View style={[s.corner, { height: 236, justifyContent: 'center' }]}>
+      <Wall height={236} />
+      <View style={{ position: 'absolute', bottom: 6 }}><Table /></View>
+      <View style={s.pair}>{people.map((p, i) => <Face key={i} person={p} size={112} live />)}</View>
+      <View style={{ position: 'absolute', bottom: 58 }}>{children}</View>
+      <View style={{ position: 'absolute', right: 18, bottom: 10, transform: [{ rotate: '-20deg' }] }}><Gecko /></View>
+    </View>
+  )
+}
+
 const s = sheet(() => ({
+  pair: { position: 'absolute', bottom: 74, flexDirection: 'row', gap: 40 },
   corner: { height: 272, overflow: 'hidden', borderRadius: 26, flexDirection: 'row' },
   left: { width: '53%', alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 6 },
   right: { flex: 1, paddingTop: 28, paddingRight: 14 },

@@ -3,11 +3,12 @@ import { Pressable, ScrollView, View } from 'react-native'
 import Animated, { SlideInRight } from 'react-native-reanimated'
 import { dishes } from '../shared/core'
 import type { Dish, Eaten } from '../shared/core'
-import { areaMiddle, cities, cityMiddle } from '../shared/places'
+import { areaMiddle, cities } from '../shared/places'
 import type { City } from '../shared/places'
 import { dishArt } from './art'
 import { XIcon } from './icons'
-import { Map } from './Map'
+import { CityMap } from './CityMap'
+import { INK } from './badgeArt'
 import { useStore } from './store'
 import { c, sheet } from './theme'
 import { Pic, T } from './ui'
@@ -28,9 +29,6 @@ export function EatenMap({ city, history }: { city: City; history: Eaten[] }) {
   for (const e of history) if (e.city === at && areaMiddle[e.area]) meals[e.area] = (meals[e.area] ?? 0) + 1
   // Most meals last, so it sits on top where two wards are close.
   const wards = Object.entries(meals).sort((a, b) => a[1] - b[1])
-  // Names would cover each other in the middle of town, so a busy map has numbers, with the names under it.
-  const busy = wards.length > 3
-  const middle = wards.length ? areaMiddle[wards[wards.length - 1][0]] : cityMiddle[at]
   const tap = (a: string) => setWard((x) => (x === a ? null : a))
   return (
     <>
@@ -41,15 +39,14 @@ export function EatenMap({ city, history }: { city: City; history: Eaten[] }) {
         </View>
       )}
       <View style={s.map}>
-        <Map
+        <CityMap
           key={at}
-          ours
-          height={340}
-          center={middle}
-          aim={ward ? { ...areaMiddle[ward], x: 0.2 } : null}
+          city={at}
+          height={360}
+          rest
+          aim={ward ? { area: ward, x: 0.2 } : null}
           label={t('Bản đồ các phường bạn đã ăn', 'Map of the wards you’ve eaten in')}
-          rings={wards.map(([a, n]) => ({ id: a, ...areaMiddle[a], radius: 380 + Math.min(n, 8) * 70, color: c.stool.red }))}
-          pins={wards.map(([a, n]) => ({ id: a, ...areaMiddle[a], label: `${a} · ${n}`, count: busy ? n : undefined, color: a === ward ? '#D7301F' : undefined, onPress: () => tap(a) }))}
+          marks={wards.map(([a, n]) => ({ area: a, n, label: `${a} · ${n}`, on: a === ward, onPress: () => tap(a) }))}
         />
         {ward && (
           <Animated.View key={ward} entering={SlideInRight.duration(240)} style={s.side}>
@@ -57,18 +54,13 @@ export function EatenMap({ city, history }: { city: City; history: Eaten[] }) {
           </Animated.View>
         )}
       </View>
-      {busy && (
-        <View style={s.chips}>
-          {[...wards].reverse().map(([a, n]) => <Chip key={a} label={a} n={n} on={a === ward} onPress={() => tap(a)} />)}
-        </View>
-      )}
     </>
   )
 }
 
-const Chip = ({ label, n, on, onPress }: { label: string; n?: number; on: boolean; onPress: () => void }) => (
+const Chip = ({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) => (
   <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }} style={({ pressed }) => [s.chip, on && { backgroundColor: c.ink }, pressed && { opacity: 0.7 }]}>
-    <T kind="bold" color={on ? c.white : c.ink} style={{ fontSize: 14 }}>{n === undefined ? label : `${label} · ${n}`}</T>
+    <T kind="bold" color={on ? c.white : c.ink} style={{ fontSize: 14 }}>{label}</T>
   </Pressable>
 )
 
@@ -112,8 +104,7 @@ const s = sheet(() => ({
   chip: { borderRadius: 16, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: c.well },
   /** Nearly to the card's edges, so there's room for the map and the panel. */
   map: { marginHorizontal: -10, borderRadius: 22, overflow: 'hidden' },
-  /** Above the web map's own layers, which go up to 1000, and short of the map's credit line. */
-  side: { position: 'absolute', top: 8, right: 8, maxHeight: 306, width: '57%', zIndex: 1100, borderRadius: 18, overflow: 'hidden', backgroundColor: c.white, borderWidth: 1, borderColor: c.line },
+  side: { position: 'absolute', top: 8, right: 8, maxHeight: 344, width: '57%', borderRadius: 14, overflow: 'hidden', backgroundColor: c.white, borderWidth: 2.4, borderColor: INK },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, padding: 12, paddingBottom: 6 },
   close: { width: 28, height: 28, borderRadius: 14, backgroundColor: c.well, alignItems: 'center', justifyContent: 'center' },
   place: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, paddingVertical: 10 },

@@ -1,11 +1,12 @@
 import { Pressable, View } from 'react-native'
-import { badgeLook, nextUps, rewards, tierOf } from './badges'
+import { badgeLook, nextUps, recap, rewards, spanOf, tierOf } from './badges'
 import { CaretRightIcon } from './icons'
 import { Medal } from './Medal'
 import { useBadges } from './newBadges'
 import { useStore } from './store'
 import { c, sheet } from './theme'
 import { T } from './ui'
+import { plural } from './words'
 
 const SHOWN = 5
 
@@ -21,24 +22,32 @@ export function BadgeCard({ onPress }: { onPress: () => void }) {
   const row = [...earned, ...nextUps(all, SHOWN).filter((b) => !b.level)].slice(0, SHOWN)
   const next = nextUps(all, 1)[0]
   const goal = next?.levels[next.level]
+  const today = new Date()
+  const month = me ? recap(me.passport.history, spanOf('month', today.getFullYear(), today.getMonth())).meals : 0
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={t(`Huy hiệu, ${earned.length}/${all.length}. Xem hành trình của bạn`, `Badges, ${earned.length} of ${all.length}. See your journey`)} style={({ pressed }) => [s.box, pressed && { opacity: 0.85 }]}>
       <View style={s.line}>
         <T kind="title" style={{ flex: 1, fontSize: 20, lineHeight: 30 }}>{t('Huy hiệu', 'Badges')}</T>
         <T kind="bold" color={c.soft}>{`${earned.length}/${all.length}`}</T>
-        <CaretRightIcon size={18} color={c.soft} weight="bold" />
       </View>
       {fresh.length > 0 && <View style={s.new}><Medal id={fresh[0].id} tier={1} size={30} /><T kind="bold" color="#101A3A" style={{ flexShrink: 1, fontSize: 14 }}>{`${t('Huy hiệu mới', 'New badge')}: ${t(...fresh[0].name)}${fresh.length > 1 ? ` +${fresh.length - 1}` : ''}`}</T></View>}
       <View style={s.row}>{row.map((b) => <Medal key={b.id} id={b.id} tier={tier(b)} size={70} />)}</View>
       {next && goal !== undefined && (
         <View style={{ gap: 6 }}>
           <View style={s.line}>
-            <T kind="bold" style={{ flex: 1 }}>{`${t('Tiếp theo', 'Next')}: ${t(...next.name)}`}</T>
-            <T kind="small" color={c.soft}>{`${next.have}/${goal}`}</T>
+            <T kind="bold" style={{ flex: 1 }}>{`${t(...next.name)}: ${t(...next.how(goal))}`}</T>
+            {goal > 1 && <T kind="small" color={c.soft}>{`${next.have}/${goal}`}</T>}
           </View>
-          <View style={s.track}><View style={[s.fill, { width: `${Math.min(100, (next.have / goal) * 100)}%`, backgroundColor: badgeLook[next.id].to }]} /></View>
-          <T kind="small" color={c.soft}>{t(...next.how(goal))}</T>
+          {/* A bar only says something when there's more than one step. */}
+          {goal > 1 && <View style={s.track}><View style={[s.fill, { width: `${Math.min(100, (next.have / goal) * 100)}%`, backgroundColor: badgeLook[next.id].to }]} /></View>}
           <T kind="small" color={c.soft}>{`${t('Mở khoá', 'Unlocks')}: ${t(...rewards(next, next.level + 1)[0])}`}</T>
+        </View>
+      )}
+      {me && (
+        <View style={s.journey}>
+          <T kind="small" color={c.soft} style={{ flex: 1 }}>{t(`${month} bữa tháng này`, `${plural(month, 'meal')} this month`)}</T>
+          <T kind="bold" style={{ fontSize: 14.5 }}>{t('Xem hành trình', 'See your journey')}</T>
+          <CaretRightIcon size={14} color={c.ink} weight="bold" />
         </View>
       )}
     </Pressable>
@@ -50,6 +59,7 @@ const s = sheet(() => ({
   line: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   new: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FFC21A', borderRadius: 17, paddingLeft: 8, paddingRight: 14, paddingVertical: 2 },
   row: { flexDirection: 'row', justifyContent: 'space-between', marginHorizontal: -6 },
+  journey: { flexDirection: 'row', alignItems: 'center', gap: 6, borderTopWidth: 1.5, borderTopColor: c.line, paddingTop: 12 },
   track: { height: 10, borderRadius: 5, backgroundColor: c.line, overflow: 'hidden' },
   fill: { height: 10, borderRadius: 5 },
 }))

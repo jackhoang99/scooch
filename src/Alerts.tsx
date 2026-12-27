@@ -116,7 +116,7 @@ export function Alerts() {
     for (const n of me.notices ?? [])
       if (n.removed) note({ key: `off:${n.id}`, to: '/plans', art: extra.sleep, title: t('Bạn không còn ghế ở bàn này', 'You no longer have a stool here'), body: n.title })
       else note({ key: `off:${n.id}`, to: '/plans', art: extra.sleep, title: t(`${n.host} đã huỷ “${n.title}”`, `${n.host} called off “${n.title}”`), body: `${t(...reasonName[n.reason])}${n.note ? ` · “${n.note}”` : ''}` })
-    for (const f of me.friendAsks ?? []) note({ key: `befriend:${f.id}`, to: '/you?friends=1', who: f, good: true, title: t(`${f.name} muốn làm bạn ăn với bạn`, `${f.name} wants to be food friends`), body: t('Bấm để trả lời', 'Tap to answer') })
+    for (const f of me.friendAsks ?? []) note({ key: `befriend:${f.id}`, to: '/friends', who: f, good: true, title: t(`${f.name} muốn làm bạn ăn với bạn`, `${f.name} wants to be food friends`), body: t('Bấm để trả lời', 'Tap to answer') })
     // A new table that matches what you asked to hear about.
     for (const id of me.alertTables ?? [])
       note({ key: `match:${id}`, to: `/table/${id}`, art: extra.bell, good: true, title: t('Có bàn mới hợp với bạn!', 'A table you’d like just opened'), body: t('Bấm để xem trước khi kín chỗ.', 'Have a look before it fills up.') })

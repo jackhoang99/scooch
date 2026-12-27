@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { Pressable, View } from 'react-native'
-import { badgeGoals } from '../shared/badges'
+import { badgeGoals, badgeIds } from '../shared/badges'
 import type { BadgeId, Pin } from '../shared/badges'
 import type { Person } from '../shared/core'
 import { badgeLook, badges, factsOf } from './badges'
@@ -10,34 +10,58 @@ import { useStore } from './store'
 import { c, sheet } from './theme'
 import { T } from './ui'
 
-/** The badges someone shows on their profile. Tap one for how it's earned, and how close you are to it. */
-export function PinnedBadges({ person: p }: { person: Person }) {
+/** How many badges show before "See all". */
+const FEW = 6
+
+/** Every badge someone has earned, the ones they show off first. Tap one for how it's earned, and how close you are to it. */
+export function BadgesEarned({ person: p }: { person: Person }) {
   const { t } = useStore()
   const [open, setOpen] = useState<BadgeId | null>(null)
-  if (!p.pins?.length) return null
-  const shown = p.pins.find((x) => x.id === open)
+  const [all, setAll] = useState(false)
+  const pins = p.pins ?? []
+  const list = [...pins, ...(p.earned ?? []).filter((x) => !pins.some((y) => y.id === x.id))]
+  if (!list.length) return null
+  const shown = all ? list : list.slice(0, FEW)
+  const rows = Array.from({ length: Math.ceil(shown.length / 3) }, (_, i) => shown.slice(i * 3, i * 3 + 3))
   return (
     <View style={s.box}>
-      <T kind="bold" color={c.soft} style={{ fontSize: 15 }}>{t('Huy hiệu', 'Badges')}</T>
-      <View style={{ flexDirection: 'row', gap: 6 }}>
-        {p.pins.map((pin) => {
-          const on = pin.id === open
-          return (
-            <Pressable
-              key={pin.id}
-              onPress={() => setOpen(on ? null : pin.id)}
-              accessibilityRole="button"
-              accessibilityState={{ expanded: on }}
-              accessibilityLabel={t(...badgeLook[pin.id].name)}
-              style={({ pressed }) => [s.badge, on && { backgroundColor: c.well }, pressed && { transform: [{ scale: 0.95 }] }]}
-            >
-              <Medal id={pin.id} tier={pinTier(pin)} size={88} live />
-              <T kind="bold" style={{ textAlign: 'center', fontSize: 14 }}>{t(...badgeLook[pin.id].name)}</T>
-            </Pressable>
-          )
-        })}
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+        <T kind="title" accessibilityRole="header">{t('Huy hiệu đã có', 'Badges earned')}</T>
+        <T kind="bold" color={c.soft}>{`${list.length}/${badgeIds.length}`}</T>
       </View>
-      {shown ? <About pin={shown} person={p} /> : <T kind="small" color={c.soft} style={{ textAlign: 'center' }}>{t('Bấm vào huy hiệu để xem cách có được.', 'Tap a badge to see how it’s earned.')}</T>}
+      {rows.map((row) => {
+        const about = row.find((x) => x.id === open)
+        return (
+          <Fragment key={row[0].id}>
+            <View style={{ flexDirection: 'row', gap: 6 }}>
+              {row.map((pin) => {
+                const on = pin.id === open
+                return (
+                  <Pressable
+                    key={pin.id}
+                    onPress={() => setOpen(on ? null : pin.id)}
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: on }}
+                    accessibilityLabel={t(...badgeLook[pin.id].name)}
+                    style={({ pressed }) => [s.badge, on && { backgroundColor: c.well }, pressed && { transform: [{ scale: 0.95 }] }]}
+                  >
+                    <Medal id={pin.id} tier={pinTier(pin)} size={84} live />
+                    <T kind="bold" style={{ textAlign: 'center', fontSize: 14 }}>{t(...badgeLook[pin.id].name)}</T>
+                  </Pressable>
+                )
+              })}
+              {list.length > 3 && Array.from({ length: 3 - row.length }, (_, i) => <View key={i} style={s.badge} />)}
+            </View>
+            {about && <About pin={about} person={p} />}
+          </Fragment>
+        )
+      })}
+      {list.length > FEW && (
+        <Pressable onPress={() => setAll(!all)} accessibilityRole="button" style={{ alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 16 }}>
+          <T kind="bold">{all ? t('Thu gọn', 'Show fewer') : t(`Xem cả ${list.length} huy hiệu`, `See all ${list.length}`)}</T>
+        </Pressable>
+      )}
+      {!open && <T kind="small" color={c.soft} style={{ textAlign: 'center' }}>{t('Bấm vào huy hiệu để xem cách có được.', 'Tap a badge to see how it’s earned.')}</T>}
     </View>
   )
 }

@@ -61,7 +61,7 @@ export function noticesFor(mine: TableView[], me: Me, t: T, got: GotSticker[] = 
       out.push({ key: `thank:${x.id}`, to: `/thanks/${x.id}`, art: extra.party, at: x.at, todo: true, title: t(`Bữa “${x.title}” thế nào?`, `How was “${x.title}”?`), body: t('Dán sticker cho từng người trong bàn.', 'Give everyone at the table a sticker.') })
   }
   for (const f of me.friendAsks ?? [])
-    out.push({ key: `befriend:${f.id}`, to: '/you?friends=1', who: f, at: Date.now(), todo: true, title: t(`${f.name} muốn làm bạn ăn với bạn`, `${f.name} wants to be food friends`), body: t('Bấm để trả lời', 'Tap to answer') })
+    out.push({ key: `befriend:${f.id}`, to: '/friends', who: f, at: Date.now(), todo: true, title: t(`${f.name} muốn làm bạn ăn với bạn`, `${f.name} wants to be food friends`), body: t('Bấm để trả lời', 'Tap to answer') })
   for (const n of me.notices ?? [])
     out.push({
       key: `off:${n.id}`, to: '/plans', art: extra.sleep, at: Date.now() - 1,

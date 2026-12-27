@@ -52,7 +52,7 @@ export function AskSheet({ table, onClose }: { table: TableView | null; onClose:
             </View>
           </View>
           <Field label={t('Câu trả lời của bạn', 'Your answer')} value={answer} onChangeText={setAnswer} multiline maxLength={200} style={{ minHeight: 96, textAlignVertical: 'top' }} />
-          <Btn label={table.people.length + 1 > table.seats ? t('Xin vào hàng chờ', 'Join the waitlist') : t('Xin ngồi ké', 'Scooch in')} onPress={send} disabled={busy || !answer.trim()} />
+          <Btn label={table.people.length + 1 > table.seats ? t('Xin vào hàng chờ', 'Join the waitlist') : t('Xin ghế', 'Join')} onPress={send} disabled={busy || !answer.trim()} />
           <T kind="small" color={c.soft}>
             {t('Chủ bàn xem câu trả lời và hồ sơ của bạn rồi mới đồng ý. Địa chỉ quán hiện ra khi bạn có ghế.', 'The host reads your answer and profile before saying yes. You’ll see the address once you have a seat.')}
           </T>

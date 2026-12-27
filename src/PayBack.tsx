@@ -2,6 +2,7 @@ import * as Clipboard from 'expo-clipboard'
 import { router } from 'expo-router'
 import { useState } from 'react'
 import { View } from 'react-native'
+import type { StyleProp, ViewStyle } from 'react-native'
 import QRCode from 'react-native-qrcode-svg'
 import { banks } from '../shared/core'
 import type { TableView } from '../shared/core'
@@ -17,7 +18,7 @@ import { vietQr } from './vietqr'
  * "Chia tiền": one person pays at the quán, the others scan the host's VietQR.
  * Scooch never holds money; it draws the host's own QR and keeps a tick list.
  */
-export function PayBack({ table: x }: { table: TableView }) {
+export function PayBack({ table: x, style }: { table: TableView; style?: StyleProp<ViewStyle> }) {
   const { t, me, call } = useStore()
   const { go, busy } = useDo()
   const [copied, setCopied] = useState(false)
@@ -26,7 +27,7 @@ export function PayBack({ table: x }: { table: TableView }) {
   if (host) {
     const guests = x.people.filter((p) => p.id !== me?.id)
     return (
-      <View style={s.box}>
+      <View style={[s.box, style]}>
         <T kind="title" style={{ fontSize: 20, lineHeight: 30 }}>{t('Chia tiền', 'Splitting the bill')}</T>
         {me?.bank ? (
           <T color={c.soft}>{t(`Khách quét VietQR của bạn (${banks[me.bank.bank][0]}) để trả lại phần mình.`, `Guests scan your VietQR (${banks[me.bank.bank][0]}) to pay you back.`)}</T>
@@ -46,7 +47,7 @@ export function PayBack({ table: x }: { table: TableView }) {
   const mine = !!me && x.paid.includes(me.id)
   const code = vietQr(to, amount, `Scooch ${x.title} ${me?.name ?? ''}`)
   return (
-    <View style={s.box}>
+    <View style={[s.box, style]}>
       <T kind="title" style={{ fontSize: 20, lineHeight: 30 }}>{t(`Trả lại ${x.host.name}`, `Pay ${x.host.name} back`)}</T>
       <T color={c.soft}>
         {amount

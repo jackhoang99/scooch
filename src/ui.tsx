@@ -56,10 +56,11 @@ export const Round = ({ label, children, style, ...rest }: Omit<PressableProps, 
   <Press accessibilityRole="button" accessibilityLabel={label} depth={0.88} {...rest} style={[s.round, style]}>{children}</Press>
 )
 
-export const Chip = ({ label, on, onPress, art, look, style }: { label: string; on?: boolean; onPress: () => void; art?: number; /** A colour of its own, on or off: white words, and a ring and a tick when it's on. */ look?: StyleProp<ViewStyle>; style?: StyleProp<ViewStyle> }) => (
-  <Press accessibilityRole="button" accessibilityState={{ selected: !!on }} depth={0.92} onPress={() => (void Haptics.selectionAsync().catch(() => {}), play('tap'), onPress())} style={[s.chip, on && s.chipOn, look && [look, s.chipRing, on && { borderColor: c.ink }], style]}>
+export const Chip = ({ label, on, onPress, art, look, style }: { label: string; on?: boolean; onPress: () => void; art?: number; /** A colour of its own: a dot of it when it's off, all of it when it's on. */ look?: StyleProp<ViewStyle>; style?: StyleProp<ViewStyle> }) => (
+  <Press accessibilityRole="button" accessibilityState={{ selected: !!on }} depth={0.92} onPress={() => (void Haptics.selectionAsync().catch(() => {}), play('tap'), onPress())} style={[s.chip, on && s.chipOn, on && look, style]}>
+    {!!look && !on && <View style={[s.chipDot, look]} />}
     {art !== undefined && <Pic art={art} size={26} />}
-    <T kind="bold" color={look ? '#FFFFFF' : on ? c.white : c.ink} style={{ fontSize: 14 }}>{look && on ? `✓ ${label}` : label}</T>
+    <T kind="bold" color={on ? (look ? '#FFFFFF' : c.white) : c.ink} style={{ fontSize: 14 }}>{label}</T>
   </Press>
 )
 export const Chips = ({ children }: { children: ReactNode }) => <View style={s.chips}>{children}</View>
@@ -158,13 +159,13 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
 }
 
 /** A card of rows under a small heading, the way phone settings group things. */
-export const Group = ({ title, children }: { title?: string; children: ReactNode }) => {
+export const Group = ({ title, children, style }: { title?: string; children: ReactNode; style?: StyleProp<ViewStyle> }) => {
   const rows = Children.toArray(children).filter(Boolean)
   if (!rows.length) return null
   return (
     <View style={{ gap: 8 }}>
       {title && <Label>{title}</Label>}
-      <View style={s.group}>
+      <View style={[s.group, style]}>
         {rows.map((r, i) => (
           <Fragment key={i}>
             {i > 0 && <View style={s.divider} />}
@@ -235,7 +236,7 @@ const s = sheet(() => ({
   round: { width: 48, height: 48, borderRadius: 24, backgroundColor: c.white, alignItems: 'center', justifyContent: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { minHeight: 44, borderRadius: 14, paddingHorizontal: 14, backgroundColor: c.white, flexDirection: 'row', gap: 6, alignItems: 'center' },
-  chipRing: { borderWidth: 3, borderColor: 'transparent', paddingHorizontal: 12 },
+  chipDot: { width: 12, height: 12, borderRadius: 6 },
   chipOn: { backgroundColor: c.ink },
   field: { minHeight: 54, borderRadius: 16, borderWidth: 2, borderColor: c.line, backgroundColor: c.white, paddingHorizontal: 16, paddingVertical: 12, fontFamily: body, fontSize: INPUT, color: c.ink },
   sheetWrap: { flex: 1, justifyContent: 'flex-end', backgroundColor: c.scrim },

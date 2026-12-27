@@ -37,7 +37,7 @@ export function StoryMenu({ story: x, onClose, onGone }: { story: StoryView | nu
       <Sheet open={!!x} onClose={() => done()}>
         {x && step === 'menu' && (
           <>
-            <T kind="title" numberOfLines={2}>{own ? t('Bài của bạn', 'Your post') : t(`Bài của ${x.author.name}`, `${x.author.name}’s post`)}</T>
+            <T kind="title" numberOfLines={2}>{x.kind === 'story' ? (own ? t('Tin của bạn', 'Your story') : t(`Tin của ${x.author.name}`, `${x.author.name}’s story`)) : own ? t('Bài của bạn', 'Your post') : t(`Bài của ${x.author.name}`, `${x.author.name}’s post`)}</T>
             <Group>
               {own && <Row icon={icon(PencilSimpleIcon)} label={t('Sửa lời', 'Edit caption')} onPress={() => (setWords(x.caption), setStep('edit'))} />}
               {!own && <Row icon={icon(UserIcon)} label={t(`Xem hồ sơ ${x.author.name}`, `See ${x.author.name}’s profile`)} onPress={() => then(() => setPerson(x.author))} />}
@@ -60,15 +60,15 @@ export function StoryMenu({ story: x, onClose, onGone }: { story: StoryView | nu
         )}
         {x && step === 'down' && (
           <>
-            <T kind="title">{t('Gỡ bài này?', 'Delete this post?')}</T>
-            <T>{t('Bài sẽ biến mất với tất cả mọi người, cùng các bình luận. Không lấy lại được.', 'It disappears for everyone, along with its comments. This can’t be undone.')}</T>
+            <T kind="title">{x.kind === 'story' ? t('Gỡ tin này?', 'Delete this story?') : t('Gỡ bài này?', 'Delete this post?')}</T>
+            <T>{x.kind === 'story' ? t('Tin sẽ biến mất với tất cả mọi người. Không lấy lại được.', 'It disappears for everyone. This can’t be undone.') : t('Bài sẽ biến mất với tất cả mọi người, cùng các bình luận. Không lấy lại được.', 'It disappears for everyone, along with its comments. This can’t be undone.')}</T>
             <Btn tone="danger" label={t('Gỡ bài', 'Delete')} disabled={busy} onPress={async () => (await go(() => call('unpost', { story: x.id }))) && done(true)} />
             <Btn tone="white" label={t('Giữ lại', 'Keep it')} onPress={() => setStep('menu')} />
           </>
         )}
         {x && step === 'report' && (
           <>
-            <T kind="title">{t('Có chuyện gì với bài này?', 'What’s wrong with this post?')}</T>
+            <T kind="title">{x.kind === 'story' ? t('Có chuyện gì với tin này?', 'What’s wrong with this story?') : t('Có chuyện gì với bài này?', 'What’s wrong with this post?')}</T>
             <T color={c.soft}>{t(`${x.author.name} không biết ai báo cáo.`, `${x.author.name} won’t know who reported it.`)}</T>
             <Chips>{[t('Ảnh không phù hợp', 'Inappropriate'), t('Quấy rối, xúc phạm', 'Harassment or insults'), t('Quảng cáo, lừa đảo', 'Ads or scams'), t('Có mặt mình mà không hỏi', 'I’m in it without asking'), t('Không phải bữa ăn này', 'Not from this meal')].map((r) => <Chip key={r} label={r} on={why === r} onPress={() => setWhy(r)} />)}</Chips>
             <Field label={t('Hoặc kể thêm', 'Or tell us more')} value={why} onChangeText={setWhy} maxLength={500} />

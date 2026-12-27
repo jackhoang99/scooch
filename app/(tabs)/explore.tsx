@@ -1,9 +1,10 @@
-import { router } from 'expo-router'
-import { useState } from 'react'
+import { router, useLocalSearchParams } from 'expo-router'
+import { useEffect, useState } from 'react'
 import { RefreshControl, View } from 'react-native'
 import type { FlatList } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { STORY_MAX, endOf } from '../../shared/core'
 import type { Person, StoryView } from '../../shared/core'
 import { extra } from '../../src/art'
 import { MagnifyingGlassIcon } from '../../src/icons'
@@ -14,7 +15,7 @@ import { useTop } from '../../src/top'
 import { c, sheet } from '../../src/theme'
 import { Bone } from '../../src/motion'
 import { Btn, Pic, Round, Stuck, T } from '../../src/ui'
-import { StoryRow, StoryViewer, groupStories, useSeen } from '../../src/Stories'
+import { StoryRow, StoryViewer, groupStories, onlyPosts, onlyStories, useSeen } from '../../src/Stories'
 import { PersonSheet } from '../../src/PersonSheet'
 import { StoryMenu } from '../../src/PostMenu'
 import { Post } from '../../src/Post'
@@ -34,8 +35,22 @@ export default function Explore() {
   const { pulling, pull } = usePull()
   // Grouped once when the viewer opens, so the order doesn't shift while you watch.
   const [groups, setGroups] = useState(() => groupStories([], seen))
-  const feed = [...(data ?? [])].sort((a, b) => b.at - a.at)
-  const live = groupStories(data ?? [], seen)
+  const feed = onlyPosts(data).sort((a, b) => b.at - a.at)
+  const stories = onlyStories(data)
+  const live = groupStories(stories, seen)
+  // Sitting at a table right now: your own story is the first face in the row.
+  const { data: tables } = useData('tables', { city: me!.city })
+  const now = Date.now()
+  const eating = tables?.mine.find((x) => !x.over && x.at <= now && now < endOf(x) && x.people.some((p) => p.id === me!.id))
+  const canTell = !!eating && stories.filter((x) => x.author.id === me!.id && x.table.id === eating.id).length < STORY_MAX
+  // A notification about someone's story opens it.
+  const { story } = useLocalSearchParams<{ story?: string }>()
+  useEffect(() => {
+    if (!story || !data) return
+    const i = live.findIndex((g) => g.stories.some((x) => x.id === story))
+    if (i >= 0) (setGroups(live), setWatching(i))
+    router.setParams({ story: undefined })
+  }, [story, !data]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <View style={{ flex: 1 }}>
       <Animated.FlatList
@@ -59,7 +74,7 @@ export default function Explore() {
               </View>
               <Round label={t('Tìm kiếm', 'Search')} onPress={() => router.push('/search')}><MagnifyingGlassIcon size={22} color={c.ink} weight="bold" /></Round>
             </View>
-            {live.length > 0 && <StoryRow groups={live} seen={seen} onOpen={(i) => (setGroups(live), setWatching(i))} />}
+            {(live.length > 0 || canTell) && <StoryRow groups={live} seen={seen} canAdd={canTell} onAdd={canTell ? () => router.push(`/post/${eating!.id}?as=story`) : undefined} onOpen={(i) => (setGroups(live), setWatching(i))} />}
           </View>
         }
         renderItem={({ item }) => <Post story={item} url={urls[item.photo]} onMenu={() => setMenu(item)} onPerson={setPerson} />}

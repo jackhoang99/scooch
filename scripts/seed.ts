@@ -11,6 +11,9 @@
  *                                                  (add --dry to try it and roll back)
  *   node --env-file=.env scripts/seed.ts --more    add a fresh week of tables ahead and another round of Explore posts, by the test people already there
  *                                                  (add --dry to try it and roll back)
+ *   node --env-file=.env scripts/seed.ts --daily   top up: tables for today and the next three days, three new posts and two stories.
+ *                                                  Safe to run again: it only adds what's missing (add --dry to try it and roll back).
+ *                                                  .github/workflows/daily-test-content.yml runs this every morning
  *   node --env-file=.env scripts/seed.ts --eaten <username>
  *                                                  sit a real account at past meals hosted by test people, so its Plans has an Eaten list
  *                                                  (add --dry to try it and roll back; --remove takes these meals out with the test people)
@@ -127,6 +130,7 @@ async function morePostsOnly() {
 async function addPosts(list: MorePost[], placeFrom: number, ahead: number) {
   let posts = 0
   let replies = 0
+  const meals: { meal: string; dish: string; who: string[]; at: number }[] = []
   for (const [i, [dish, title, area, who, caption, said]] of list.entries()) {
     if (who.some((w) => !ids[w])) { problems.push(`post ${i}: someone isn't there`); continue }
     const spot = demoPlace(demoPlaceId(dish as never, area, placeFrom + i), dish as never, area, 'vi')
@@ -145,6 +149,7 @@ async function addPosts(list: MorePost[], placeFrom: number, ahead: number) {
       [made.id, ids[who[0]], `dish:${dish}`, caption, new Date(Date.now() - ago)],
     )
     posts++
+    meals.push({ meal: made.id, dish, who, at: Date.now() - ago })
     const fans = [...new Set([...who.slice(1), ...people.map((p) => p[0]).filter((_, j) => (i + j) % 3 === 0)])].filter((f) => ids[f] && f !== who[0])
     for (const [j, fan] of fans.entries())
       await db.query(`insert into public.story_reactions (story, person, reaction) values ($1, $2, $3) on conflict do nothing`, [st[0].id, ids[fan], j % 3 ? ['yum', 'fire', 'lol', 'clap'][j % 4] : 'love'])
@@ -154,13 +159,13 @@ async function addPosts(list: MorePost[], placeFrom: number, ahead: number) {
       if (await as(who2, 'reply', { story: st[0].id, text, mentions: named })) replies++
     }
   }
-  return { posts, replies }
+  return { posts, replies, meals: meals }
 }
 
 /** A table ahead: [dish, title, district, people (host first, then guests already in), days from today, hour (Vietnam time), seats, pay, amount, extras]. */
 type Ahead = [dish: string, title: string, area: string, who: string[], day: number, hour: number, seats: number, pay: string, amount: number, extra?: { vibe?: string; lang?: string; womenOnly?: boolean; lgbtq?: boolean; mins?: number; question?: string }]
 const aheadTables: Ahead[] = [
-  ['pho', 'Phở sáng trước giờ làm', 'Tân Định', ['khoa', 'minh'], 0, 21, 4, 'each', 70_000, { vibe: 'chill', mins: 60, question: 'Bạn ăn phở với gì?' }],
+  ['pho', 'Phở sáng trước giờ làm', 'Tân Định', ['khoa', 'minh'], 0, 7, 4, 'each', 70_000, { vibe: 'chill', mins: 60, question: 'Bạn ăn phở với gì?' }],
   ['oc', 'Ốc đêm cho người mới quen', 'Chợ Lớn', ['duy', 'kiet', 'tam'], 1, 20, 6, 'split', 150_000, { vibe: 'lively' }],
   ['caphe', 'Cà phê luyện tiếng Anh', 'An Khánh', ['thao'], 1, 9, 4, 'each', 60_000, { lang: 'both', vibe: 'chill', question: 'What do you want to get better at in English?' }],
   ['lau', 'Lẩu Thái cuối tuần', 'Xuân Hòa', ['yen', 'lan'], 2, 19, 6, 'split', 180_000, { vibe: 'foodie' }],
@@ -278,6 +283,89 @@ async function moreEverything() {
   if (problems.length) console.log(`Skipped ${problems.length}:\n  ` + problems.slice(0, 30).join('\n  '))
 }
 
+/** What a guest writes on their own photo from the same meal. */
+const guestWords = ['Bàn này vui ghê 🥰', 'Ăn xong không muốn về', 'Quen thêm mấy bạn mới 🙌', 'No căng bụng 😵', 'Lần sau đi tiếp nha', 'Tối nay vui quá trời', 'Đồ ăn 10 điểm']
+const DAILY = { days: 4, tables: 3, posts: 3, stories: 2 }
+
+/**
+ * Once a day: keeps test tables on the board for today and the next three days,
+ * and adds a few posts and stories. It counts what's there first, so a missed day
+ * catches up and running it twice adds nothing.
+ */
+async function daily() {
+  await known()
+  await db.query('begin')
+  // Two runs at once would both see the same gaps.
+  await db.query(`select pg_advisory_xact_lock(hashtext('scooch-daily'))`)
+  const vn = new Date(Date.now() + 7 * HOUR)
+  const midnight = Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate()) - 7 * HOUR
+  const today = Math.floor((midnight + 7 * HOUR) / (24 * HOUR))
+  const testers = Object.values(ids)
+  const { rows: ahead } = await db.query('select title, at from public.meals where host = any($1) and at > now()', [testers])
+  const titles = new Set(ahead.map((x) => x.title))
+  const hosted: string[] = []
+  let seated = 0
+  for (let d = 0; d < DAILY.days; d++) {
+    const from = midnight + d * 24 * HOUR
+    let have = ahead.filter((x) => x.at.getTime() >= from && x.at.getTime() < from + 24 * HOUR).length
+    // A different place to start each day, then on through the list until the day has enough.
+    for (let k = 0; k < aheadTables.length && have < DAILY.tables; k++) {
+      const n = ((today + d) * DAILY.tables + k) % aheadTables.length
+      const [dish, title, area, who, , hour, seats, pay, amount, extra = {}] = aheadTables[n]
+      const at = from + hour * HOUR
+      if (at < Date.now() + 2 * HOUR || titles.has(title) || who.some((w) => !ids[w])) continue
+      const spot = demoPlace(demoPlaceId(dish as never, area, 600 + today + n), dish as never, area, 'vi')
+      const made = await as(who[0], 'host', {
+        dish, title, city: 'Sài Gòn', area, place: spot.name, address: spot.address, at, seats, pay, amount,
+        womenOnly: !!extra.womenOnly, lgbtq: !!extra.lgbtq, question: extra.question ?? 'Hôm nay bạn thế nào?', lang: extra.lang ?? 'vi',
+        mins: extra.mins ?? 120, vibe: extra.vibe ?? null,
+      })
+      if (!made?.id) continue
+      hosted.push(made.id)
+      titles.add(title)
+      have++
+      for (const guest of who.slice(1)) {
+        if (!(await asked(guest, made.id))) continue
+        const before = problems.length
+        await as(who[0], 'decide', { id: made.id, person: ids[guest], yes: true })
+        if (problems.length === before) seated++
+      }
+    }
+  }
+
+  // Posts: skip if today's are up, and never repeat one people can still see.
+  const { rows: recent } = await db.query(`select caption, at > now() - interval '20 hours' as fresh from public.stories where author = any($1) and at > now() - interval '7 days'`, [testers])
+  let posts = 0
+  let replies = 0
+  let stories = 0
+  if (!recent.some((x) => x.fresh)) {
+    const shown = new Set(recent.map((x) => x.caption))
+    const all = [...morePosts, ...morePosts2]
+    const start = (today * DAILY.posts) % all.length
+    const pick = [...all.slice(start), ...all.slice(0, start)].filter((x) => !shown.has(x[4])).slice(0, DAILY.posts)
+    const added = await addPosts(pick, 700 + today, 10)
+    posts = added.posts
+    replies = added.replies
+    hosted.push(...added.meals.map((x) => x.meal))
+    // Then a guest from the same meal puts up a photo of their own.
+    for (const [i, x] of added.meals.slice(0, DAILY.stories).entries()) {
+      await db.query('insert into public.stories (meal, author, photo, caption, at, is_story) values ($1, $2, $3, $4, $5, true)', [
+        x.meal, ids[x.who[1]], `dish:${x.dish}`, guestWords[(today * DAILY.stories + i) % guestWords.length], new Date(x.at - 20 * 60_000),
+      ])
+      stories++
+    }
+  }
+
+  // Real people with "tell me when a table opens" on shouldn't get a push about a test table.
+  if (hosted.length) await db.query(`delete from net.http_request_queue where convert_from(body, 'utf8') ~ $1`, [hosted.join('|')])
+
+  const dry = process.argv.includes('--dry')
+  await db.query(dry ? 'rollback' : 'commit')
+  if (dry) console.log('Dry run: everything below was tried, then rolled back.')
+  console.log(`Added ${hosted.length - posts} tables ahead (${seated} guests already in), ${posts} posts, ${stories} stories and ${replies} replies.`)
+  if (problems.length) console.log(`Skipped ${problems.length}:\n  ` + problems.slice(0, 30).join('\n  '))
+}
+
 async function remove() {
   const { rows } = await db.query(`select count(*)::int n from auth.users where ${TAG}`)
   await db.query('begin')
@@ -373,7 +461,7 @@ async function seed() {
 
 await db.connect()
 try {
-  await (process.argv.includes('--remove') ? remove() : process.argv.includes('--eaten') ? eatenOnly() : process.argv.includes('--more') ? moreEverything() : process.argv.includes('--posts') ? morePostsOnly() : seed())
+  await (process.argv.includes('--remove') ? remove() : process.argv.includes('--eaten') ? eatenOnly() : process.argv.includes('--daily') ? daily() : process.argv.includes('--more') ? moreEverything() : process.argv.includes('--posts') ? morePostsOnly() : seed())
 } catch (e) {
   await db.query('rollback').catch(() => {})
   console.error((e as Error).message)

@@ -77,6 +77,26 @@ export const wardStickers: Record<string, Sticker> = {
   },
   // Landmark 81.
   'Thạnh Mỹ Tây': tower81,
+  // Low over the roofs, on the way into Tân Sơn Nhất.
+  'Tân Sơn Hòa': {
+    cut: [['M-46 -34H-32L-14 -8H-38Z', RED], ['M-43 -10C-28 -14 8 -18 24 -14C38 -10 48 -2 47 5C45 14 32 17 16 17H-12C-30 15 -41 4 -43 -10Z', WHITE], [oval(18, 35, 12, 9), '#C4ECFF'], [oval(32, 32, 14, 11), '#C4ECFF'], ['M-6 3H16L-8 38H-22Z', BLUE]],
+    on: <G><Path d="M27 -10C35 -7 40 -3 42 1H27Z" fill={PANE} stroke={INK} strokeWidth={2.2} strokeLinejoin="round" />{[-20, -9, 2, 13].map((x) => <Circle key={x} cx={x} cy={-5} r={3.2} fill="#7CC4F2" stroke={INK} strokeWidth={1.8} />)}<Lines d="M-28 6H-10M20 9H38" color={RED} w={3.4} /><Lines d="M4 9L-10 30" color="#8DB0FF" w={3.2} /><Lines d="M-38 -28L-30 -16" color={LIGHT_RED} w={3.2} /><Lines d="M22 33Q28 27 35 29" color={WHITE} w={3} /></G>,
+  },
+  // A carp jumping in the canal.
+  'Nhiêu Lộc': {
+    cut: [['M-20 -3L-45 -25C-38 -10 -38 4 -45 18Z', RED, at(-2, -8, -24)], ['M-4 -18C2 -34 16 -34 24 -26L18 -14Z', RED, at(-2, -8, -24)], ['M-26 -3C-14 -27 22 -29 43 -4C24 18 -12 19 -26 -3Z', '#FF9A2E', at(-2, -8, -24)], water(26, 20)],
+    on: <G><G transform={at(-2, -8, -24)}><Path d="M20 -19C13 -9 13 3 20 11C30 8 37 2 43 -4C37 -11 29 -17 20 -19Z" fill="#FFC27A" stroke={INK} strokeWidth={2.2} strokeLinejoin="round" /><Circle cx={29} cy={-6} r={3} fill={INK} /><Lines d="M-12 -10Q-7 -4 -12 2M-2 -13Q4 -4 -2 6M8 -14Q13 -4 8 7" color="#D9650F" w={2.6} /><Lines d="M-36 -10L-29 -5M-36 4L-29 0" color={LIGHT_RED} /></G><Lines d="M-30 34H-16M-4 37H10M22 34H34" color={FOAM} w={3} /><Lines d="M-22 21L-27 14M-8 20L-7 12" color={WATER} w={3.6} /></G>,
+  },
+  // The streets named after flowers, by Phan Xích Long.
+  'Cầu Kiệu': {
+    cut: [[box(-3, 6, 6, 36, 2), LEAVES], [LEAF, LEAVES, at(0, 34, -20, 1.3)], ...[0, 72, 144, 216, 288].map((a): [string, string, string] => ['M0 0C-16 -8 -15 -31 0 -33C15 -31 16 -8 0 0Z', PINK, at(0, -12, a)]), [oval(0, -12, 10), YELLOW]],
+    on: <G><Eyes x={0} y={-13} gap={3.6} r={1.7} /><Lines d="M-2.5 -8.5Q0 -6.5 2.5 -8.5" w={1.8} />{[0, 72, 144, 216, 288].map((a) => <Path key={a} d="M0 -26V-18" stroke="#FFD2E6" strokeWidth={3} strokeLinecap="round" transform={at(0, -12, a)} />)}</G>,
+  },
+  // The train that squeezes between the houses.
+  'Phú Nhuận': {
+    cut: [['M-20 26H20L36 45H-36Z', '#C9A27A'], [box(-12, -46, 24, 12, 4), STEEL], ['M-30 -22Q-30 -38 -14 -38H14Q30 -38 30 -22V24Q30 30 24 30H-24Q-30 30 -30 24Z', BLUE], [box(-34, 21, 68, 11, 4), RED]],
+    on: <G><Path d="M-22 -20Q-22 -29 -13 -29H-2.5V-9H-22ZM22 -20Q22 -29 13 -29H2.5V-9H22Z" fill={PANE} stroke={INK} strokeWidth={2.4} strokeLinejoin="round" /><Lines d="M-17 -14L-9 -24M8 -14L16 -24" color={WHITE} w={3} /><Path d="M-30 -2H30V7H-30Z" fill={WHITE} /><Path d={HEART} fill={RED} transform={at(0, 2.6, 0, 0.55)} /><Circle cx={-19} cy={13.5} r={4.8} fill={YELLOW} stroke={INK} strokeWidth={2.2} /><Circle cx={19} cy={13.5} r={4.8} fill={YELLOW} stroke={INK} strokeWidth={2.2} /><Lines d="M-28 26H-14" color={LIGHT_RED} w={3} /><Lines d="M-14 34L-21 44M14 34L21 44" color={STEEL} w={3.4} /><Lines d="M-10 38H10" color="#8A5A2B" w={3} /></G>,
+  },
 
   // Hà Nội. The turtle of Sword Lake, and the sword.
   'Hoàn Kiếm': {
@@ -150,10 +170,6 @@ export const wardStickers: Record<string, Sticker> = {
 
   // Areas from before the wards. No new tables there, but older meals are.
   'Thảo Điền': palm, 'Gò Vấp': helmet, 'Phú Mỹ Hưng': newTown, 'Bình Thạnh': tower81,
-  'Phú Nhuận': {
-    cut: [[box(-3, 6, 6, 36, 2), LEAVES], [LEAF, LEAVES, at(0, 34, -20, 1.3)], ...[0, 72, 144, 216, 288].map((a): [string, string, string] => ['M0 0C-16 -8 -15 -31 0 -33C15 -31 16 -8 0 0Z', PINK, at(0, -12, a)]), [oval(0, -12, 10), YELLOW]],
-    on: <G><Eyes x={0} y={-13} gap={3.6} r={1.7} /><Lines d="M-2.5 -8.5Q0 -6.5 2.5 -8.5" w={1.8} />{[0, 72, 144, 216, 288].map((a) => <Path key={a} d="M0 -26V-18" stroke="#FFD2E6" strokeWidth={3} strokeLinecap="round" transform={at(0, -12, a)} />)}</G>,
-  },
   'Thủ Đức': {
     cut: [['M-25 -2V22C-14 34 14 34 25 22V-2Z', '#3F5BD0'], ['M0 -32L47 -10L0 12L-47 -10Z', BLUE], [box(34, -8, 4, 32, 1), YELLOW], [oval(36, 27, 6, 9), YELLOW]],
     on: <G><Lines d="M0 -10L36 -9" color={YELLOW} w={3} /><Circle cy={-10} r={3.4} fill={YELLOW} stroke={INK} strokeWidth={1.8} /><Lines d="M-32 -11L-4 -24" color="#8DB0FF" w={3.2} /></G>,

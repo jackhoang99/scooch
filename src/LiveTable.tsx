@@ -1,24 +1,29 @@
 import { router } from 'expo-router'
 import { useEffect, useState } from 'react'
-import type { ReactNode } from 'react'
-import { ScrollView, View } from 'react-native'
+import type { ComponentProps } from 'react'
+import { View } from 'react-native'
+import Animated from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { endOf } from '../shared/core'
+import { STORY_MAX, endOf } from '../shared/core'
 import type { Person, StoryView, TableView } from '../shared/core'
 import { Album } from './Album'
 import { EndMeal } from './EndMeal'
 import { PersonSheet } from './PersonSheet'
 import { mascotArt } from './art'
-import { Face } from './Face'
+import { INK } from './badgeArt'
+import { Head, useScrolled } from './Head'
+import { LiveIcon } from './liveArt'
+import { SignButton } from './SignButton'
+import { StreetHero } from './StreetTable'
+import { pavement } from './wardScene'
 import { buzz } from './AskSheet'
-import { CameraIcon, LockSimpleIcon, ChatCircleDotsIcon, DiceFiveIcon, MapPinIcon, NavigationArrowIcon, ShieldCheckIcon } from './icons'
+import { LockSimpleIcon, MapPinIcon } from './icons'
 import { leaveLive } from './liveMode'
-import { Appear, Confetti, Float, Pop, Press, Pulse, Rise } from './motion'
+import { Confetti, Float, Press, Pulse, Rise } from './motion'
 import { openLink } from './open'
 import { usePhotoUrls } from './photos'
-import { StoryRow, StoryViewer, groupStories, useSeen } from './Stories'
+import { StoryRow, StoryViewer, groupStories, onlyPosts, onlyStories, useSeen } from './Stories'
 import { useData, useDo, useStore } from './store'
-import { TableArt } from './TableArt'
 import { c, sheet } from './theme'
 import { unread } from './unread'
 import { Btn, Pic, Sheet, T } from './ui'
@@ -36,7 +41,8 @@ const RED = '#E8412F'
 export function LiveTable({ table: x, onMenu }: { table: TableView; onMenu: (s: StoryView) => void }) {
   const { t, lang, me, call } = useStore()
   const { top, bottom } = useSafeAreaInsets()
-  const { width } = useFrame()
+  const { width, height } = useFrame()
+  const { y, onScroll } = useScrolled()
   const { go, busy } = useDo()
   const [now, setNow] = useState(Date.now)
   // Every second in the last minute before the start, so "Starts in 59 secs" counts down and the table goes live on time.
@@ -60,14 +66,18 @@ export function LiveTable({ table: x, onMenu }: { table: TableView; onMenu: (s: 
   const { data: stories } = useData('stories', { city: me!.city })
   const urls = usePhotoUrls(stories?.map((y) => y.photo) ?? [])
   const { seen, mark } = useSeen()
-  const groups = groupStories(stories ?? [], seen)
+  const groups = groupStories(onlyStories(stories), seen)
   const [watching, setWatching] = useState<number | null>(null)
   const [who, setWho] = useState<Person | null>(null)
   const [frozen, setFrozen] = useState(groups)
-  const posted = !!stories?.some((y) => y.author.id === me?.id && y.table.id === x.id)
-  const canPost = started && now < endOf(x) && !posted
+  const mine = (y: StoryView) => y.author.id === me?.id && y.table.id === x.id
+  const eating = started && now < endOf(x)
+  const posted = onlyPosts(stories).some(mine)
+  const canPost = eating && !posted
+  const canTell = eating && onlyStories(stories).filter(mine).length < STORY_MAX
   const [locked, setLocked] = useState(false)
   const addPhoto = () => (canPost ? router.push(`/post/${x.id}`) : started ? router.navigate('/explore') : setLocked(true))
+  const addStory = () => (canTell ? router.push(`/post/${x.id}?as=story`) : setLocked(true))
 
   const checkIn = () =>
     go(async () => {
@@ -87,76 +97,58 @@ export function LiveTable({ table: x, onMenu }: { table: TableView; onMenu: (s: 
     : t(`Bắt đầu sau ${timeLeft(x.at - now, lang)}`, `Starts in ${timeLeft(x.at - now, lang)}`)
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.paper }}>
-      <ScrollView contentContainerStyle={{ paddingTop: top + 10, paddingHorizontal: 20, paddingBottom: bottom + 110, gap: 18 }} showsVerticalScrollIndicator={false}>
-        <Appear>
-          <View style={s.headRow}>
-            <View style={s.live} accessibilityLabel={t('Đang diễn ra', 'Happening now')}>
-              <Pulse color="#FFFFFF" size={7} />
-              <T kind="bold" color="#FFFFFF" style={{ fontSize: 12, letterSpacing: 1 }}>{started ? t('ĐANG ĂN', 'LIVE') : t('SẮP ĂN', 'SOON')}</T>
-            </View>
-            <T kind="small" color={c.soft} style={{ flex: 1 }} numberOfLines={1}>{status}</T>
-          </View>
-        </Appear>
-        <Appear delay={60}>
-          <T kind="big">{x.title}</T>
-          {x.where && (
-            <Press onPress={directions} accessibilityRole="link" style={s.place}>
-              <MapPinIcon size={18} color={c.ink} weight="fill" />
-              <T kind="bold" numberOfLines={1} style={{ flex: 1 }}>{x.where.place}</T>
-              <NavigationArrowIcon size={18} color={c.soft} weight="bold" />
-            </Press>
-          )}
-        </Appear>
-
-        {/* The table itself, everyone on their stool, gently bouncing. */}
-        <Appear delay={120}>
-          <Press onPress={() => router.push(`/table/${x.id}`)} accessibilityRole="button" accessibilityLabel={t('Xem bàn', 'See the table')} depth={0.98} style={[s.hero, { backgroundColor: c.ground[x.dish] }]}>
-            <TableArt size={Math.min(width - 80, 300)} dish={x.dish} people={x.people} seats={x.seats} here={arrived} />
-          </Press>
-        </Appear>
-
-        {/* Checking in: the one thing to do when you sit down. */}
-        <Rise i={3}>
-          {!iArrived ? (
-            <View style={[s.card, { backgroundColor: c.ink }]}>
-              <View style={s.headRow}>
-                <Float seed={2} size={52}><Pic art={mascotArt[me!.mascot]} size={52} /></Float>
-                <View style={{ flex: 1 }}>
-                  <T kind="title" color={c.white} style={{ fontSize: 20, lineHeight: 28 }}>{t('Tới quán rồi?', 'Made it?')}</T>
-                  <T color="#ffffffcc">{t('Điểm danh để cả bàn biết.', 'Check in so the table knows.')}</T>
-                </View>
+    <View style={{ flex: 1, backgroundColor: pavement(x.area) }}>
+      <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={{ paddingBottom: bottom + 110 }} showsVerticalScrollIndicator={false}>
+        {/* The table itself, on its street: who's here has a tick, who's on the way has a clock. */}
+        <StreetHero
+          table={x}
+          width={width}
+          room={Math.min(270, height * 0.29)}
+          top={top}
+          head={34}
+          over={status}
+          status={
+            <View style={s.now}>
+              <View style={s.live} accessibilityLabel={t('Đang diễn ra', 'Happening now')}>
+                <Pulse color="#FFFFFF" size={7} />
+                <T kind="bold" color="#FFFFFF" style={{ fontSize: 12, lineHeight: 17, letterSpacing: 1 }}>{started ? t('ĐANG ĂN', 'LIVE') : t('SẮP ĂN', 'SOON')}</T>
               </View>
-              <Btn tone="white" icon={<MapPinIcon size={19} color={c.ink} weight="fill" />} label={t('Tôi tới rồi', 'I’m here')} disabled={busy} onPress={() => void checkIn()} />
+              <View style={[s.live, { backgroundColor: '#17A86B' }]}><T kind="bold" color="#FFFFFF" style={{ fontSize: 12.5, lineHeight: 17 }}>{t(`${arrived.length}/${x.people.length} đã tới`, `${arrived.length} of ${x.people.length} here`)}</T></View>
             </View>
-          ) : (
-            <View style={s.card}>
-              <T kind="bold">{t(`${arrived.length}/${x.people.length} người đã tới`, `${arrived.length} of ${x.people.length} here`)}</T>
-              <View style={s.faces}>
-                {x.people.map((p) => {
-                  const here = arrived.includes(p.id)
-                  return (
-                    <Pop key={p.id} when={here} big={1.2}>
-                      <View style={{ opacity: here ? 1 : 0.35 }} accessibilityLabel={`${p.name}${here ? '' : t(' chưa tới', ' not here yet')}`}>
-                        <Face person={p} size={46} still={!here} />
-                      </View>
-                    </Pop>
-                  )
-                })}
+          }
+          place={x.where?.place || x.area}
+          onPlace={x.where ? directions : undefined}
+          end={<Press onPress={() => router.push(`/table/${x.id}`)} hitSlop={10} accessibilityRole="button"><T kind="bold" style={{ fontSize: 15, lineHeight: 21 }}>{t('Xem bàn →', 'See table →')}</T></Press>}
+          here={arrived}
+          onPerson={(id) => setWho(x.people.find((p) => p.id === id) ?? null)}
+        />
+        <View style={s.page}>
+
+        {/* Checking in: the one thing to do when you sit down. Once you have, the ticks above say it all. */}
+        {!iArrived && (
+          <Rise i={3} style={s.card}>
+            <View style={s.headRow}>
+              <Float seed={2} size={52}><Pic art={mascotArt[me!.mascot]} size={52} /></Float>
+              <View style={{ flex: 1 }}>
+                <T kind="title" style={{ fontSize: 20, lineHeight: 28 }}>{t('Tới quán rồi?', 'Made it?')}</T>
+                <T color={c.soft}>{t('Điểm danh để cả bàn biết.', 'Check in so the table knows.')}</T>
               </View>
             </View>
-          )}
-        </Rise>
+            <SignButton label={t('Tôi tới rồi', 'I’m here')} size={54} wide="100%" paint="#17A86B" rim="#FFFFFF" disabled={busy} onPress={() => void checkIn()}>
+              <MapPinIcon size={19} color="#FFFFFF" weight="fill" /><T kind="bold" color="#FFFFFF">{t('Tôi tới rồi', 'I’m here')}</T>
+            </SignButton>
+          </Rise>
+        )}
 
         {/* The things people do at the table, each one tap. */}
         <View style={s.grid}>
-          <Tile i={4} color="#FFC928" icon={<ChatCircleDotsIcon size={26} color={c.ink} weight="fill" />} label={t('Trò chuyện', 'Chat')} badge={newChat} onPress={() => router.push(`/chat/${x.id}`)} />
-          <Tile i={5} color="#9DDCFF" icon={<DiceFiveIcon size={26} color={c.ink} weight="fill" />} label={t('Phá băng', 'Icebreakers')} onPress={() => router.push(`/play/${x.id}`)} />
-          <Tile i={6} color="#FFB3D1" icon={<CameraIcon size={26} color={c.ink} weight="fill" />} label={posted ? t('Đã đăng', 'Posted') : t('Đăng ảnh', 'Post photo')} locked={started ? undefined : t(`Từ ${clockTime(x.at)}`, `From ${clockTime(x.at)}`)} onPress={addPhoto} />
-          <Tile i={7} color="#B8F0C9" icon={<ShieldCheckIcon size={26} color={c.ink} weight="fill" />} label={t('An toàn', 'Safety')} onPress={() => setSafe(true)} />
+          <Tile i={4} paint="#FFD65C" icon="chat" label={t('Trò chuyện', 'Chat')} badge={newChat} onPress={() => router.push(`/chat/${x.id}`)} />
+          <Tile i={5} paint="#A9DEFF" icon="play" label={t('Phá băng', 'Icebreakers')} onPress={() => router.push(`/play/${x.id}`)} />
+          <Tile i={6} paint="#FFBFD8" icon="post" label={posted ? t('Đã đăng', 'Posted') : t('Đăng bài', 'Post')} locked={started ? undefined : t(`Từ ${clockTime(x.at)}`, `From ${clockTime(x.at)}`)} onPress={addPhoto} />
+          <Tile i={7} paint="#BDEFCB" icon="safe" label={t('An toàn', 'Safety')} onPress={() => setSafe(true)} />
         </View>
 
-        {started && x.album && <Rise i={8}><Album table={x} album={x.album} /></Rise>}
+        {started && x.album && <Rise i={8}><Album table={x} album={x.album} style={s.card} /></Rise>}
 
         {/* The rest of the city, still one tap away. */}
         <Rise i={9}>
@@ -165,21 +157,21 @@ export function LiveTable({ table: x, onMenu }: { table: TableView; onMenu: (s: 
               <T kind="title" style={{ flex: 1, fontSize: 20, lineHeight: 28 }}>{t('Mọi người đang ăn gì', 'What others are eating')}</T>
               <Press onPress={() => router.navigate('/explore')} accessibilityRole="link"><T kind="bold" color={c.soft}>{t('Khám phá', 'Explore')}</T></Press>
             </View>
-            {groups.length ? (
-              <StoryRow groups={groups} seen={seen} canAdd={canPost} opens={started ? undefined : t(`Từ ${clockTime(x.at)}`, `From ${clockTime(x.at)}`)} onAdd={posted ? undefined : addPhoto} onOpen={(i) => (setFrozen(groups), setWatching(i))} />
-            ) : (
-              <T color={c.soft}>{t('Chưa có ảnh nào tuần này. Bạn đăng đầu tiên nhé!', 'No photos this week yet. Be the first!')}</T>
+            {(groups.length > 0 || canTell || !started) && (
+              <StoryRow groups={groups} seen={seen} canAdd={canTell} opens={started ? undefined : t(`Từ ${clockTime(x.at)}`, `From ${clockTime(x.at)}`)} onAdd={canTell || !started ? addStory : undefined} onOpen={(i) => (setFrozen(groups), setWatching(i))} />
             )}
+            {!groups.length && <T color={c.soft}>{t('Hôm nay chưa ai đăng tin. Bạn đăng đầu tiên nhé!', 'No stories today yet. Be the first!')}</T>}
           </View>
         </Rise>
 
         <PostLocked open={locked} table={x} onClose={() => setLocked(false)} />
         <EndMeal x={x} />
         <Btn tone="plain" label={t('Xem cả Scooch', 'See all of Scooch')} onPress={() => leaveLive(x.id)} />
-      </ScrollView>
+        </View>
+      </Animated.ScrollView>
 
-      {/* Keeps the title from sliding under the clock and the notch. */}
-      <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: top, backgroundColor: c.paper }} />
+      {/* Keeps the sign from sliding under the clock and the notch. */}
+      <Head y={y} title={x.title} color={c.ground[x.dish]} from={70} />
       <StoryViewer key={watching ?? 'shut'} groups={watching === null ? groups : frozen} start={watching} urls={urls} seen={seen} onSeen={mark} onClose={() => setWatching(null)} onMenu={onMenu} onPerson={(p) => setTimeout(() => setWho(p), 400)} />
       <PersonSheet person={who} onClose={() => setWho(null)} />
       <Sheet open={safe} onClose={() => setSafe(false)}>
@@ -194,33 +186,30 @@ export function LiveTable({ table: x, onMenu }: { table: TableView; onMenu: (s: 
   )
 }
 
-function Tile({ i, color, icon, label, badge, locked, onPress }: { i: number; color: string; icon: ReactNode; label: string; badge?: boolean; /** Not open yet, and from when. */ locked?: string; onPress: () => void }) {
+function Tile({ i, paint, icon, label, badge, locked, onPress }: { i: number; paint: string; icon: ComponentProps<typeof LiveIcon>['of']; label: string; badge?: boolean; /** Not open yet, and from when. */ locked?: string; onPress: () => void }) {
   return (
     <Rise i={i} style={s.tileWrap}>
-      <Press onPress={onPress} accessibilityRole="button" accessibilityLabel={locked ? `${label}. ${locked}` : label} depth={0.93} style={[s.tile, { backgroundColor: color }]}>
-        <View style={{ alignSelf: 'stretch', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <View style={locked ? { opacity: 0.45 } : undefined}>{icon}</View>
-          {locked && <View style={s.lock}><LockSimpleIcon size={12} color="#101A3A" weight="fill" /><T kind="bold" color="#101A3A" style={{ fontSize: 12.5, lineHeight: 17 }}>{locked}</T></View>}
+      <SignButton label={locked ? `${label}. ${locked}` : label} size={74} wide="100%" paint={paint} rim="#FFFFFF" onPress={onPress}>
+        <View style={locked ? { opacity: 0.45 } : undefined}><LiveIcon of={icon} /></View>
+        <View style={{ flexShrink: 1 }}>
+          <T kind="bold" color={INK} numberOfLines={1} style={{ fontSize: 15, lineHeight: 21 }}>{label}</T>
+          {locked && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}><LockSimpleIcon size={12} color={INK} weight="fill" /><T kind="small" color={INK} style={{ fontSize: 12.5, lineHeight: 17 }}>{locked}</T></View>}
         </View>
-        <T kind="bold" style={[{ fontSize: 15 }, locked ? { opacity: 0.6 } : undefined]}>{label}</T>
-        {badge && <View style={s.dot} />}
-      </Press>
+      </SignButton>
+      {badge && <View pointerEvents="none" style={s.dot} />}
     </Rise>
   )
 }
 
 const s = sheet(() => ({
-  lock: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#FFFFFFB3', borderRadius: 9, paddingHorizontal: 8, paddingVertical: 3 },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  live: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: RED, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
-  place: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6, alignSelf: 'flex-start', maxWidth: '100%', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 16, backgroundColor: c.white },
-  hero: { borderRadius: 30, alignItems: 'center', justifyContent: 'center', paddingVertical: 22 },
-  card: { backgroundColor: c.white, borderRadius: 26, padding: 18, gap: 14 },
-  faces: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  now: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
+  live: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: RED, borderWidth: 1.8, borderColor: INK, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 2 },
+  page: { paddingHorizontal: 16, paddingTop: 20, gap: 18 },
+  card: { backgroundColor: c.white, borderRadius: 16, borderWidth: 2.4, borderColor: INK, padding: 16, gap: 14 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   tileWrap: { width: '47%', flexGrow: 1 },
-  tile: { height: 96, borderRadius: 24, padding: 16, justifyContent: 'space-between' },
-  dot: { position: 'absolute', top: 14, right: 14, width: 12, height: 12, borderRadius: 6, backgroundColor: RED, borderWidth: 2, borderColor: '#FFFFFF' },
+  dot: { position: 'absolute', top: -6, right: -5, width: 20, height: 20, borderRadius: 10, backgroundColor: RED, borderWidth: 2.4, borderColor: INK },
   edge: { borderWidth: 2, borderColor: c.ink },
 }))
 

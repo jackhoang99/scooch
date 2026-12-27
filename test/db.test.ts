@@ -8,7 +8,8 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, before, test } from 'node:test'
 import pg from 'pg'
-import { badgeLevels } from '../shared/badges.ts'
+import { badgeIds, badgeLevels } from '../shared/badges.ts'
+import { areas } from '../shared/places.ts'
 
 const ref = 'dqdnetkmeqokfjeilazd'
 // DB_URL points the tests at a local copy instead (npm run test:db:local, after `supabase start`).
@@ -351,6 +352,27 @@ test('stories: posting, reactions, photos and taking them down', async () => {
   await ok('gia', 'unpost', { story: id })
   assert.equal((await ok('hoa', 'stories', { city: 'Sài Gòn' })).some((x: { id: string }) => x.id === id), false)
   assert.equal(await see('hoa', `${users.kim}/a.jpg`), false)
+})
+
+test('a post and a story are two things: one lasts a week, the other a day', async () => {
+  await signUp('pia'); await ok('pia', 'save', who('Pia'))
+  await signUp('quan'); await ok('quan', 'save', who('Quan'))
+  const meal = await pastMeal('pia', 'quan', 3)
+  const put = (n: string, kind?: string, caption = '') => ok('pia', 'post', { id: meal, photo: `${users.pia}/${n}.jpg`, caption, kind })
+  const [post, story] = (await during(meal, async () => {
+    const made = [await put('a'), await put('b', 'story', 'gone tomorrow #zzstorytag')]
+    await nope('pia', 'post', { id: meal, photo: `${users.pia}/c.jpg`, caption: '', kind: 'post' }, 'bad-input')
+    await nope('pia', 'post', { id: meal, photo: `${users.pia}/c.jpg`, caption: '', kind: 'reel' }, 'bad-input')
+    for (let i = 0; i < 9; i++) await put(`s${i}`, 'story')
+    await nope('pia', 'post', { id: meal, photo: `${users.pia}/c.jpg`, caption: '', kind: 'story' }, 'bad-input')
+    return made
+  })) as unknown as { id: string }[]
+  const kind = async (id: string) => (await ok('quan', 'stories', { city: 'Sài Gòn' })).find((x: { id: string }) => x.id === id)?.kind
+  assert.deepEqual([await kind(post.id), await kind(story.id)], ['post', 'story'])
+  assert.equal((await ok('quan', 'search', { city: 'Sài Gòn', q: '#zzstorytag' })).posts.length, 0)
+  await db.query(`update public.stories set at = at - interval '25 hours' where id = any($1)`, [[post.id, story.id]])
+  assert.deepEqual([await kind(post.id), await kind(story.id)], ['post', undefined])
+  await nope('quan', 'thread', { story: story.id }, 'gone')
 })
 
 test('one city at a time, and tonight is counted', async () => {
@@ -987,6 +1009,35 @@ test('a background location update never starts sharing again', async () => {
   assert.equal((await ok('rin', 'table', { id })).sharing, true)
 })
 
+test('skipping someone’s sticker stops the asking, and counts for nothing', async () => {
+  for (const n of ['nga', 'phu']) {
+    await signUp(n)
+    await ok(n, 'save', who(n === 'nga' ? 'Nga' : 'Phú'))
+  }
+  const { rows } = await db.query(
+    `insert into public.meals (host, dish, title, city, area, place, address, at, seats, pay, amount, question)
+     values ($1, 'pho', 'Past', 'Sài Gòn', 'Tân Định', 'Q', '1 Street', now() - interval '1 day', 2, 'each', 50000, 'Q?') returning id`, [users.nga])
+  const id = rows[0].id
+  await db.query('insert into public.seats (meal, person) values ($1, $2), ($1, $3)', [id, users.nga, users.phu])
+  assert.deepEqual((await ok('nga', 'table', { id })).toThank, [users.phu])
+  await nope('an', 'skip_thank', { id, person: users.phu }, 'bad-input')
+  await ok('nga', 'skip_thank', { id, person: users.phu })
+  assert.deepEqual((await ok('nga', 'table', { id })).toThank, [])
+  assert.deepEqual((await ok('phu', 'table', { id })).toThank, [users.nga])
+  const phu = await ok('phu', 'me')
+  assert.deepEqual([phu.meals, phu.absent, phu.stickers], [1, 0, {}])
+  await nope('nga', 'skip_thank', { id, person: users.phu }, 'bad-input')
+})
+
+test('everyone has a ward behind their profile, and can pick another', async () => {
+  await signUp('canh')
+  await ok('canh', 'save', { ...who('Cảnh'), city: 'Đà Nẵng' })
+  assert.ok((areas['Đà Nẵng'] as readonly string[]).includes((await ok('canh', 'me')).scene))
+  for (const area of Object.values(areas).flat()) await ok('canh', 'scene', { area })
+  assert.equal((await ok('canh', 'me')).scene, 'Thanh Khê')
+  await nope('canh', 'scene', { area: 'Sài Gòn' }, 'bad-input')
+})
+
 test('trying more dishes unlocks a signature dish, and hosting meals more open tables', async () => {
   for (const n of ['sen', 'tho']) {
     await signUp(n)
@@ -1041,6 +1092,8 @@ test('pinned badges are earned ones, counted the way the app counts them', async
   const { rows } = await db.query('select public.badge_levels($1) as r', [users.uyen])
   assert.deepEqual(rows[0].r, badgeLevels({ ...mine, friends: mine.friends.length }))
   assert.deepEqual([rows[0].r.host, rows[0].r.early, rows[0].r.dawn, rows[0].r.sweet, rows[0].r.reliable], [2, 2, 1, 1, 1])
+  // Nothing chosen yet, so the best ones show by themselves.
+  assert.deepEqual(mine.pins, [{ id: 'swap', level: 2 }, { id: 'early', level: 2 }, { id: 'host', level: 2 }])
   await ok('uyen', 'pins', { ids: ['reliable', 'host'] })
   const { id } = await ok('uyen', 'host', plan({ at: Date.now() + 200 * HOUR }))
   assert.deepEqual((await ok('viet', 'table', { id })).host.pins, [{ id: 'reliable', level: 1 }, { id: 'host', level: 2 }])
@@ -1050,4 +1103,10 @@ test('pinned badges are earned ones, counted the way the app counts them', async
   await nope('uyen', 'pins', { ids: ['host', 'early', 'dawn', 'sweet'] }, 'bad-input')
   await db.query('update public.profiles set cancels = 1 where id = $1', [users.uyen])
   assert.deepEqual((await ok('uyen', 'me')).pins, [{ id: 'host', level: 2 }])
+  await ok('uyen', 'pins', { ids: [] })
+  const bare = await ok('uyen', 'me')
+  assert.deepEqual(bare.pins, [])
+  // Every badge earned, best first, in the order the app puts them.
+  const now = badgeLevels({ ...bare, friends: bare.friends.length })
+  assert.deepEqual(bare.earned, [...badgeIds].reverse().filter((b) => now[b] > 0).sort((a, b) => now[b] - now[a]).map((id) => ({ id, level: now[id] })))
 })

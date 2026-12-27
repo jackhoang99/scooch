@@ -109,6 +109,9 @@ function Screens() {
         <Stack.Screen name="email" options={{ presentation: 'modal' }} />
         <Stack.Screen name="post/[id]" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
         <Stack.Screen name="journey" />
+        <Stack.Screen name="friends" />
+        <Stack.Screen name="add" />
+        <Stack.Screen name="bond/[id]" />
         <Stack.Screen name="allow" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
       </Stack.Protected>
     </Stack>

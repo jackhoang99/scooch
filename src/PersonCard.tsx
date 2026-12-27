@@ -5,13 +5,15 @@ import { dishes, foodLevel, stickers } from '../shared/core'
 import type { Person } from '../shared/core'
 import { alwaysThere } from '../shared/badges'
 import { dishArt, mascotArt, stickerArt } from './art'
+import { INK } from './badgeArt'
 import { badgeLook } from './badges'
+import { Cover, sceneOf } from './Cover'
 import { BriefcaseIcon, CakeIcon, ChatsCircleIcon, HouseIcon, SealCheckIcon, SparkleIcon, TranslateIcon } from './icons'
 import { useStore } from './store'
 import { Face, wornBy } from './Face'
 import { Medal, metal } from './Medal'
 import { Stagger } from './motion'
-import { BadgeLine, PinnedBadges } from './PinnedBadges'
+import { BadgeLine, BadgesEarned } from './BadgesEarned'
 import { Stool } from './TableArt'
 import { c, sheet } from './theme'
 import { Pic, T } from './ui'
@@ -48,7 +50,8 @@ export function PersonCard({ person: p }: { person: Person }) {
   ]
   return (
     <Stagger style={{ gap: 12 }}>
-      <View style={[s.hero, { backgroundColor: `${c.stool[p.color]}47` }]}>
+      <View style={s.hero}>
+        <Cover area={sceneOf(p)} color={p.color} zoom={1} foot={86} />
         <View style={[s.seat, worn && { top: 34 }]}>
           {!worn && level === 3 && <View style={[s.ring, { borderColor: metal[3] }]} />}
           {worn ? <Face person={p} size={158} live /> : <Stool size={150} color={p.color} />}
@@ -71,7 +74,7 @@ export function PersonCard({ person: p }: { person: Person }) {
       </ScrollView>
       <Facts person={p} rate={rate} />
       {alwaysThere(p) && <View style={s.always}><Always /></View>}
-      <PinnedBadges key={p.id} person={p} />
+      <BadgesEarned key={p.id} person={p} />
       {shared.length > 0 && (
         <View style={s.prompt}>
           <T kind="bold" color={c.soft} style={{ fontSize: 15 }}>{other ? t('Hai bạn giống nhau', 'You both picked') : t('Chọn một', 'This or that')}</T>
@@ -156,7 +159,7 @@ function Always() {
 }
 
 /** One line on someone, for lists: enough to decide whether to look closer. */
-export function PersonGlance({ person: p, note, asking, onPress }: { person: Person; note?: string; /** They're asking for a stool, so say if they always turn up. */ asking?: boolean; onPress?: () => void }) {
+export function PersonGlance({ person: p, note, asking, sure, onPress }: { person: Person; note?: string; /** Something beside this already says they always turn up. */ sure?: boolean; /** They're asking for a stool, so say if they always turn up. */ asking?: boolean; onPress?: () => void }) {
   const { t, lang, me } = useStore()
   const both = me && me.id !== p.id ? p.foods.filter((f) => me.foods.includes(f)).slice(0, 2) : []
   const rate = showUp(p)
@@ -164,11 +167,11 @@ export function PersonGlance({ person: p, note, asking, onPress }: { person: Per
   const facts = [
     gen(p.birthYear, lang),
     p.languages.map((l) => l.toUpperCase()).join('/'),
-    rate === null ? t('mới', 'new') : t(`${p.meals} bữa · ${rate}% có mặt`, `${p.meals} ${p.meals === 1 ? 'meal' : 'meals'} · ${rate}% showed up`),
+    rate === null ? t('mới', 'new') : sure ? t(`${p.meals} bữa`, `${p.meals} ${p.meals === 1 ? 'meal' : 'meals'}`) : t(`${p.meals} bữa · ${rate}% có mặt`, `${p.meals} ${p.meals === 1 ? 'meal' : 'meals'} · ${rate}% showed up`),
   ].filter(Boolean)
   const inside = (
     <>
-      <Face person={p} size={wornBy(p) ? 64 : 54} />
+      <View style={wornBy(p) && { marginLeft: 6, marginRight: 8 }}><Face person={p} size={wornBy(p) ? 60 : 54} /></View>
       <View style={{ flex: 1, gap: 2 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <T kind="bold" numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>
@@ -192,13 +195,13 @@ export function PersonGlance({ person: p, note, asking, onPress }: { person: Per
 }
 
 const s = sheet(() => ({
-  hero: { height: 300, borderRadius: 30, overflow: 'hidden', justifyContent: 'flex-end', padding: 14 },
+  hero: { height: 300, borderRadius: 24, borderWidth: 2.6, borderColor: INK, overflow: 'hidden', justifyContent: 'flex-end', padding: 14 },
   seat: { position: 'absolute', top: 26, left: 0, right: 0, alignItems: 'center' },
   ring: { position: 'absolute', top: -14, width: 168, height: 168, borderRadius: 52, borderWidth: 7 },
   signature: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
   always: { backgroundColor: c.goodFill, borderRadius: 18, paddingVertical: 10, alignItems: 'center' },
   dish: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  plate: { backgroundColor: c.white, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 8, alignSelf: 'flex-start', maxWidth: '100%' },
+  plate: { backgroundColor: c.white, borderRadius: 12, borderWidth: 2.4, borderColor: INK, paddingHorizontal: 16, paddingVertical: 8, alignSelf: 'flex-start', maxWidth: '100%' },
   basics: { flexGrow: 0, backgroundColor: c.white, borderRadius: 22 },
   basicsRow: { alignItems: 'center', paddingHorizontal: 16, minHeight: 56 },
   basic: { flexDirection: 'row', alignItems: 'center', gap: 7 },

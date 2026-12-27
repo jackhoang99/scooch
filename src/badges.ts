@@ -89,12 +89,14 @@ export function rewards(b: Badge, level: number): Two[] {
 export const unseenBadges = (all: Badge[], seen: Record<string, number>) => all.filter((b) => b.level > (seen[b.id] ?? 0))
 
 /**
- * The badges closest to their next level: what to aim for. Secrets never count, and nobody is
- * told to visit another city for one. */
+ * The badges closest to their next level: what to aim for. When it's a tie, the one needing the fewest more, then the
+ * ones you get just by turning up. Secrets never count, and nobody is told to visit another city for one. */
+const easy: BadgeId[] = ['night', 'swap', 'big', 'early', 'host']
+const ease = (b: Badge) => (easy.includes(b.id) ? easy.indexOf(b.id) : easy.length)
 export const nextUps = (all: Badge[], n = 3) =>
   all
     .filter((b) => !b.secret && b.id !== 'cities' && b.level < b.levels.length)
-    .sort((a, b) => b.have / b.levels[b.level] - a.have / a.levels[a.level])
+    .sort((a, b) => b.have / b.levels[b.level] - a.have / a.levels[a.level] || a.levels[a.level] - a.have - (b.levels[b.level] - b.have) || ease(a) - ease(b))
     .slice(0, n)
 
 const WEEK = 7 * 24 * 3600_000

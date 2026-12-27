@@ -61,8 +61,8 @@ export function usePush() {
       const { table, friend, asks, story, stickers } = r?.notification.request.content.data ?? {}
       // A friend's message or invite opens the chat, where the answer buttons are.
       if (typeof friend === 'string') openChat(`/friend/${friend}`)
-      // Someone asking to be food friends: their request waits at the top of the Food friends list.
-      else if (asks) router.navigate('/you?friends=1')
+      // Someone asking to be food friends: their request waits at the top of Food friends.
+      else if (asks) router.push('/friends')
       // A like, reply, mention or a friend's new post: open the post with its replies.
       else if (typeof story === 'string') router.push(`/thread/${story}`)
       else if (stickers) router.push('/inbox?tab=scooch')

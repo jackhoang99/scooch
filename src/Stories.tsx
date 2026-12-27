@@ -23,6 +23,10 @@ export type Group = { author: Person; stories: StoryView[] }
 const SHOW = 5000
 const SEEN = 'scooch-seen-stories'
 
+/** Stories apart from posts, which only belong in the feed. */
+export const onlyStories = (list: StoryView[] = []) => list.filter((x) => x.kind === 'story')
+export const onlyPosts = (list: StoryView[] = []) => list.filter((x) => x.kind !== 'story')
+
 /** Stories grouped by who posted them: people with something you haven't seen come first. */
 export function groupStories(list: StoryView[], seen: Set<string>): Group[] {
   const by = new Map<string, Group>()
@@ -59,12 +63,12 @@ export function StoryRow({ groups, seen, onOpen, onAdd, canAdd, opens }: { /** W
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.row}>
       {onAdd && (
-        <Pressable onPress={onAdd} accessibilityRole="button" accessibilityLabel={canAdd ? t('Đăng ảnh bữa ăn', 'Post your meal') : t('Chưa đăng ảnh được', 'Posting is locked') + (opens ? `. ${opens}` : '')} style={s.bubble}>
+        <Pressable onPress={onAdd} accessibilityRole="button" accessibilityLabel={canAdd ? t('Thêm vào tin của bạn', 'Add to your story') : t('Chưa đăng tin được', 'Your story is locked') + (opens ? `. ${opens}` : '')} style={s.bubble}>
           <View style={[s.ring, canAdd ? { borderColor: c.ink } : { borderColor: c.soft, borderStyle: 'dashed' }]}>
             <View style={[s.face, { backgroundColor: c.stool[me!.color] }, !canAdd && { opacity: 0.4 }]}><Pic art={mascotArt[me!.mascot]} size={46} /></View>
             <View style={[s.plus, !canAdd && { backgroundColor: c.soft }]}>{canAdd ? <PlusIcon size={14} color={c.white} weight="bold" /> : <LockSimpleIcon size={13} color={c.white} weight="fill" />}</View>
           </View>
-          <T kind="small" numberOfLines={1} color={canAdd ? c.ink : c.soft} style={s.name}>{(!canAdd && opens) || t('Bữa của bạn', 'Your meal')}</T>
+          <T kind="small" numberOfLines={1} color={canAdd ? c.ink : c.soft} style={s.name}>{(!canAdd && opens) || t('Tin của bạn', 'Your story')}</T>
         </Pressable>
       )}
       {groups.map((g, i) => {

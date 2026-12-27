@@ -3,6 +3,7 @@ import { View } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { HERE_FROM } from '../shared/core'
 import { mascotArt } from './art'
+import { INK } from './badgeArt'
 import { MapPinIcon } from './icons'
 import { Pop, Press, Pulse } from './motion'
 import { useStore } from './store'
@@ -68,10 +69,10 @@ export function Countdown({ at, dish, onCheckIn, busy }: { at: number; dish: str
 }
 
 const s = sheet(() => ({
-  card: { backgroundColor: '#101A3A', borderRadius: 26, padding: 18, gap: 12 },
+  card: { backgroundColor: '#24463F', borderRadius: 16, borderWidth: 2.4, borderColor: INK, padding: 18, gap: 12 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   time: { fontSize: 26, lineHeight: 36, fontVariant: ['tabular-nums'] },
-  track: { height: 8, borderRadius: 4, backgroundColor: '#ffffff26', overflow: 'hidden' },
+  track: { height: 12, borderRadius: 6, borderWidth: 2, borderColor: INK, backgroundColor: '#FFF9E8', overflow: 'hidden' },
   fill: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: SUN, transformOrigin: 'left', borderRadius: 4 },
 }))

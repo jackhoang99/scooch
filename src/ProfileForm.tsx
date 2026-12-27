@@ -7,15 +7,16 @@ import type { Gender, Profile } from '../shared/core'
 import { BADGE_PINS } from '../shared/badges'
 import type { BadgeId } from '../shared/badges'
 import { badges, factsOf } from './badges'
+import { INK } from './badgeArt'
+import { Cover, ScenePicker, sceneOf } from './Cover'
 import { Face } from './Face'
 import { FramePicker, frameOf } from './FramePicker'
 import { fold } from './search'
-import { cities } from '../shared/places'
+import { cities, firstScene } from '../shared/places'
 import { dishArt, mascotArt } from './art'
 import { ArrowLeftIcon, CheckIcon, PlusIcon, XIcon } from './icons'
 import { Strength } from './Strength'
 import { useDo, useStore } from './store'
-import { Stool } from './TableArt'
 import { c, sheet } from './theme'
 import { dismissMode, useKeepInView, useKeyboardOpen } from './keyboard'
 import { Btn, Chip, Chips, Field, Pic, Round, Sheet, T } from './ui'
@@ -32,7 +33,7 @@ const blank: Draft = {
 }
 
 /** Six short steps to join, asking about you the way a dating profile does, and the same form again to edit later. */
-export function ProfileForm({ onBack, onSaved, only, from = 0 }: { onBack: () => void; onSaved?: () => void; /** Just this page of the form, saved from right there. */ only?: number; /** The page to start on, skipping the ones before it. */ from?: number }) {
+export function ProfileForm({ onBack, onSaved, only, from = 0, scenes }: { /** Open on the backgrounds. */ scenes?: boolean; onBack: () => void; onSaved?: () => void; /** Just this page of the form, saved from right there. */ only?: number; /** The page to start on, skipping the ones before it. */ from?: number }) {
   const { me, call, t, say } = useStore()
   const { go, busy } = useDo()
   const { top, bottom } = useSafeAreaInsets()
@@ -62,7 +63,11 @@ export function ProfileForm({ onBack, onSaved, only, from = 0 }: { onBack: () =>
   const all = useMemo(() => (me ? badges(factsOf(me)) : []), [me])
   const pins = me?.pins?.map((x) => x.id)
   const worn = pins?.[0] ?? null
-  const [tab, setTab] = useState<'mascot' | 'frame'>('mascot')
+  const [tab, setTab] = useState<'mascot' | 'frame' | 'scene'>(scenes && me?.scene ? 'scene' : 'mascot')
+  // Joining, there's already one behind you, from your city. It follows the city until you pick one yourself.
+  const [any] = useState(() => String(Math.random()))
+  const [picked, setScene] = useState(me ? sceneOf(me) : '')
+  const scene = picked || firstScene(p.city, any)
   const [frame, setFrame] = useState<BadgeId | null>(worn)
   const [trying, setTrying] = useState<BadgeId | null>(worn)
   const tried = all.find((b) => b.id === trying)
@@ -107,6 +112,10 @@ export function ProfileForm({ onBack, onSaved, only, from = 0 }: { onBack: () =>
     }
     const all = async () => {
       await call('save', saved)
+      if (me) {
+        if (scene !== sceneOf(me)) await call('scene', { area: scene })
+        // You're in either way: without it, the server gives you one.
+      } else await call('scene', { area: scene }).catch(() => {})
       if (pins && frame !== worn) await call('pins', { ids: frame ? [frame, ...pins.filter((x) => x !== frame)].slice(0, BADGE_PINS) : [] })
     }
     if (await go(all, ['Đang lưu hồ sơ…', 'Saving your profile…'])) onSaved?.()
@@ -141,21 +150,22 @@ export function ProfileForm({ onBack, onSaved, only, from = 0 }: { onBack: () =>
       <ScrollView key={step} {...keep} keyboardShouldPersistTaps="handled" keyboardDismissMode={dismissMode} contentContainerStyle={s.in}>
         {step === 0 && (
           <>
-            <T kind="big">{only === 0 ? t('Linh vật và khung', 'Mascot and frame') : t('Bạn là ai trong bàn?', 'Who are you at the table?')}</T>
+            <T kind="big">{only === 0 ? t('Diện mạo của bạn', 'Your look') : t('Bạn là ai trong bàn?', 'Who are you at the table?')}</T>
             {me ? (
-              <View style={[s.hero, { paddingVertical: 18, gap: 26 }]}>
+              <View style={[s.hero, s.stage]}>
+                <Cover area={scene} color={p.color} zoom={0.9} foot={92} mark={0.84} />
                 <Face person={{ ...me, mascot: p.mascot, color: p.color }} size={tried ? 168 : 130} worn={tried ? frameOf(tried) : null} live />
                 {/* Who you are to people you've eaten with, so it stays as it was when you joined. */}
-                <View style={{ alignItems: 'center', gap: 2 }}>
-                  <T kind="title">{me.name}</T>
-                  <T kind="bold" color={c.soft}>{[me.username && `@${me.username}`, t(`sinh ${me.birthYear}`, `born ${me.birthYear}`)].filter(Boolean).join(' · ')}</T>
+                <View style={s.nameSign}>
+                  <T kind="title" color={INK} style={{ textAlign: 'center' }}>{me.name}</T>
+                  <T kind="bold" color="#5A6284" style={{ textAlign: 'center' }}>{[me.username && `@${me.username}`, t(`sinh ${me.birthYear}`, `born ${me.birthYear}`)].filter(Boolean).join(' · ')}</T>
                 </View>
               </View>
             ) : (
             <>
-            <View style={s.hero}>
-              <Stool size={150} color={p.color} />
-              <Pic art={mascotArt[p.mascot]} size={118} style={{ position: 'absolute', top: 12 }} />
+            <View style={[s.hero, s.stage, { paddingBottom: 34 }]}>
+              <Cover area={scene} color={p.color} zoom={0.7} foot={44} mark={0.84} />
+              <Face person={p} size={130} worn={null} live />
             </View>
             <Field label={t('Mọi người gọi bạn là', 'People call you')} value={p.name} onChangeText={(name) => set({ name })} maxLength={20} autoComplete="given-name" />
             <Field
@@ -175,9 +185,10 @@ export function ProfileForm({ onBack, onSaved, only, from = 0 }: { onBack: () =>
             />
             </>
             )}
-            {pins && (
+            {/* An older server can't keep a background, so there's no choosing one on it. */}
+            {(pins || !me) && (
               <View style={s.tabs} accessibilityRole="tablist">
-                {([['mascot', t('Linh vật', 'Mascot')], ['frame', `${t('Khung', 'Frame')} · ${all.filter((b) => b.level).length}/${all.length}`]] as const).map(([k, words]) => (
+                {([['mascot', t('Linh vật', 'Mascot')], ...(me ? [['frame', `${t('Khung', 'Frame')} · ${all.filter((b) => b.level).length}/${all.length}`] as const] : []), ...(!me || me.scene ? [['scene', t('Nền', 'Background')] as const] : [])] as const).map(([k, words]) => (
                   <Pressable key={k} onPress={() => setTab(k)} accessibilityRole="tab" accessibilityState={{ selected: tab === k }} style={[s.tab, tab === k && { backgroundColor: c.ink }]}><T kind="bold" color={tab === k ? c.white : c.soft}>{words}</T></Pressable>
                 ))}
               </View>
@@ -187,6 +198,8 @@ export function ProfileForm({ onBack, onSaved, only, from = 0 }: { onBack: () =>
                 setTrying(b?.id ?? null)
                 if (!b || b.level) setFrame(b?.id ?? null)
               }} />
+            ) : tab === 'scene' ? (
+              <ScenePicker value={scene} color={p.color} city={p.city} onPick={setScene} />
             ) : (
             <>
             <View style={s.grid}>
@@ -393,6 +406,8 @@ function PromptPicker({ open, taken, onPick, onClose }: { open: boolean; taken: 
 }
 
 const s = sheet(() => ({
+  stage: { paddingTop: 34, paddingBottom: 16, gap: 22, borderRadius: 22, borderWidth: 2.6, borderColor: INK, overflow: 'hidden' },
+  nameSign: { backgroundColor: '#FFF9E8', borderRadius: 10, borderWidth: 2.4, borderColor: INK, paddingHorizontal: 16, paddingVertical: 5 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 18, paddingBottom: 8 },
   dots: { flex: 1, flexDirection: 'row', gap: 5, paddingRight: 8 },
   dot: { flex: 1, height: 8, borderRadius: 4, backgroundColor: c.line },

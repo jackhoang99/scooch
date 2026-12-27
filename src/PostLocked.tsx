@@ -13,7 +13,7 @@ export function PostLocked({ open, table: x, onClose }: { open: boolean; table: 
       <Pic art={extra.lock} size={72} />
       <T kind="title">{t('Đăng ảnh mở khi bàn bắt đầu', 'Posting opens when your table starts')}</T>
       <T kind="bold">{`${x.title} · ${when(x.at, lang)}`}</T>
-      <T color={c.soft}>{t('Khám phá chỉ có ảnh thật từ những bữa đã ăn. Bạn đăng được một ảnh từ lúc bàn bắt đầu tới khi bữa ăn kết thúc.', 'Explore is only real photos from real meals. You can post one, from the moment your table starts until the meal ends.')}</T>
+      <T color={c.soft}>{t('Khám phá chỉ có ảnh thật từ những bữa đã ăn. Từ lúc bàn bắt đầu tới khi bữa ăn kết thúc, bạn đăng được một bài và thêm tin.', 'Explore is only real photos from real meals. From the moment your table starts until the meal ends, you can share one post and add to your story.')}</T>
       <Btn label={t('Đã hiểu', 'Got it')} onPress={onClose} />
     </Sheet>
   )

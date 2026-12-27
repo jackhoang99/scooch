@@ -14,12 +14,13 @@ import { Loading } from '../../src/motion'
 import { Pic, Stuck, T } from '../../src/ui'
 
 /**
- * A story from the meal, the way Instagram does it: opening this goes straight
- * to the camera, then the shot fills the screen with the caption on top of it,
- * as everyone will see it, and one tap puts it in "Your story".
+ * A photo from the meal, the way Instagram does it: opening this goes straight
+ * to the camera, then the shot fills the screen with the caption on top of it.
+ * It's a post for the feed, or with ?as=story, a story that's gone in a day.
  */
 export default function Post() {
-  const { id } = useLocalSearchParams<{ id: string }>()
+  const { id, as } = useLocalSearchParams<{ id: string; as?: string }>()
+  const story = as === 'story'
   const { t, call, me } = useStore()
   const { go, busy } = useDo()
   const { top, bottom } = useSafeAreaInsets()
@@ -54,8 +55,8 @@ export default function Post() {
   const post = async () => {
     const ok = await go(async () => {
       const path = await uploadPhoto(photo!, me!.id)
-      await call('post', { id, photo: path, caption: caption.trim() })
-    }, ['Đang đăng tin…', 'Adding to your story…'])
+      await call('post', { id, photo: path, caption: caption.trim(), kind: story ? 'story' : 'post' })
+    }, story ? ['Đang đăng tin…', 'Adding to your story…'] : ['Đang đăng bài…', 'Posting…'])
     if (ok) {
       buzz('success')
       // Back to the tabs already there: replacing this page would put a second set on top.
@@ -117,14 +118,14 @@ export default function Post() {
           {x.over ? (
             <T kind="small" color="#FFFFFFCC">{t(...problemText['meal-over'])}</T>
           ) : (
-            <T kind="small" color="#FFFFFF99" numberOfLines={2}>{t('Mọi người ở thành phố này thấy trong 7 ngày.', 'Everyone in this city sees it for 7 days.')}</T>
+            <T kind="small" color="#FFFFFF99" numberOfLines={2}>{story ? t('Mọi người ở thành phố này thấy trong 24 giờ.', 'Everyone in this city sees it for 24 hours.') : t('Lên Khám phá, ai ở thành phố này cũng thấy trong 7 ngày.', 'Goes on Explore, where everyone in this city sees it for 7 days.')}</T>
           )}
         </View>
-        <Pressable onPress={() => void post()} disabled={busy || x.over} accessibilityRole="button" accessibilityLabel={t('Đăng lên tin của bạn', 'Share to your story')} style={({ pressed }) => [s.share, (busy || x.over) && { opacity: 0.4 }, pressed && { transform: [{ scale: 0.96 }] }]}>
+        <Pressable onPress={() => void post()} disabled={busy || x.over} accessibilityRole="button" accessibilityLabel={story ? t('Đăng lên tin của bạn', 'Share to your story') : t('Đăng bài', 'Post')} style={({ pressed }) => [s.share, (busy || x.over) && { opacity: 0.4 }, pressed && { transform: [{ scale: 0.96 }] }]}>
           {me && (
             <View style={[s.face, { backgroundColor: c.stool[me.color] }]}><Pic still art={mascotArt[me.mascot]} size={22} /></View>
           )}
-          <T kind="bold" color={c.ink} style={{ fontSize: 15 }}>{t('Tin của bạn', 'Your story')}</T>
+          <T kind="bold" color={c.ink} style={{ fontSize: 15 }}>{story ? t('Tin của bạn', 'Your story') : t('Đăng bài', 'Post')}</T>
           <CaretRightIcon size={16} color={c.ink} weight="bold" />
         </Pressable>
       </View>
