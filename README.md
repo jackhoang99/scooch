@@ -4,27 +4,31 @@
 
 Someone picks a dish, a place, a time and something to talk about. You see their table from above, tap an empty stool, answer one question, and the host decides. *Scooch* is what you say when you squeeze in, or "cho ngồi ké với!"
 
-![Three tables to browse, each with its topic, price and empty stools](docs/tables.webp)
+![Browsing tables as cards, on a map of the wards, and as a list](docs/tables.webp)
 
 ## How it works
 
 **Ask for a seat.** Tap a stool and answer the host's question. Your stool stays dashed until they say yes.
 
-![Answering a question, waiting, and getting the seat](docs/ask.webp)
+![A table with two empty stools, answering the host’s question, and having a seat](docs/ask.webp)
 
 **Or host.** Search for the place and the results open in a sheet with a photo of each one; tap a place for its photos, opening hours and Google reviews, or to check it in Google Maps. The table builds itself as you choose the dish, the topic and how many stools. People ask, and you say "Scooch over" or "Next time". Close the form halfway and it waits on your phone for a week.
 
-![Choosing a dish, setting a topic and letting someone in](docs/host.webp)
+![Choosing a dish, picking a time and seeing who wants a seat](docs/host.webp)
 
 **Then eat.** From half an hour before your meal until it ends, or from when you check in early, the app is about that meal, the way a ride app is during a ride. Opening it lands on your table: who's here, check-in, the chat, three icebreaker games to play on one phone (Most likely to, This or that, Two truths and a lie), the album, posting a photo and safety numbers. The tab bar shrinks to Your table and Explore, so this week's stories are still one tap away, and "See all of Scooch" shows everything else until you next open the app. The table gets a group chat with a dice that draws icebreakers. From an hour and a half before the meal, one tap tells the table "On my way", "10 min late" or "I'm here". From an hour before, when the countdown says "Almost time!", you check in at the table (and the app switches to your table) (the host can check in someone whose phone died), and nobody who checked in can be marked as a no-show. On an iPhone, each meal gets its own countdown on the lock screen and in the Dynamic Island from a day before (hours and minutes, seconds in the last minute), and tapping it opens the table. If everyone's done early, the host can end the meal for the whole table (everyone gets a push, and stickers open right away). When the meal ends, a "That's a wrap!" screen plays once: the table drops in, confetti falls and the meal's numbers count up (who showed up, messages, photos), then it offers stickers and a photo for Explore. Afterwards you give each person a sticker instead of a star rating, and the table keeps its own photo album: up to 12 photos each, added until a week after, seen only by the people who were there.
 
+![The table’s chat, checking in at the meal, and giving a sticker afterwards](docs/eat.webp)
+
 **Come back.** Two people who both say "I'd eat with them again" become food friends. Friends get a chat of their own, and a host can invite one to their table: the friend gets a notification and an invite in the chat, and the stool is theirs once they accept, with no question to answer. Hosts can edit a table before it starts: the words, the stools and the language at any time, the time only while nobody else has a seat.
+
+![A profile, a journey with its streak and badges, and a page for two food friends](docs/friends.webp)
 
 **Browse your way.** Swipe tables as cards, scan them as a list, or see them on a map that counts the tables in each ward, filtered to today, this weekend, the food you like, under 70k, small tables, English, women only or tables with your food friends. Search by dish, ward, topic or host (accents optional: "pho" finds phở), and tap the bookmark to save a table for later. Saved tables wait in Plans; the list stays on your phone, so hosts never see who saved them. Light or dark follows your phone, or pick one under You → Settings → Appearance. Small sounds mark the moments that matter (a chime when you're in, a ding for good news); turn them off under You → Settings → Sounds.
 
 Sounds: SINE kit by Yasuhiro Tsuchiya, from [SND](https://snd.dev).
 
-![The same app in Vietnamese: a women-only table, the chat and the stickers](docs/vietnamese.webp)
+![The same app in Vietnamese: a table, the chat and the journey](docs/vietnamese.webp)
 
 ## Made for feeling safe
 
