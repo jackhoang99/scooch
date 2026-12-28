@@ -3,7 +3,7 @@ import type { Sticker } from '../shared/core'
 import { extra, stickerArt } from './art'
 import { unseen } from './unread'
 import type { Two } from './words'
-import { noteName, reasonName, softNotes, stickerName } from './words'
+import { noteName, offWords, softNotes, stickerName } from './words'
 
 /** One line in the inbox's Scooch tab: what's going on at your tables and with your friends, newest first. */
 export type Notice = {
@@ -65,8 +65,8 @@ export function noticesFor(mine: TableView[], me: Me, t: T, got: GotSticker[] = 
   for (const n of me.notices ?? [])
     out.push({
       key: `off:${n.id}`, to: '/plans', art: extra.sleep, at: Date.now() - 1,
-      title: n.removed ? t('Bạn không còn ghế ở bàn này', 'You no longer have a stool here') : t(`${n.host} đã huỷ “${n.title}”`, `${n.host} called off “${n.title}”`),
-      body: n.removed ? n.title : `${two(reasonName[n.reason])}${n.note ? ` · “${n.note}”` : ''}`,
+      title: n.removed ? t('Bạn không còn ghế ở bàn này', 'You no longer have a stool here') : two(offWords(n).title),
+      body: n.removed ? n.title : two(offWords(n).why),
     })
   for (const id of me.alertTables ?? [])
     out.push({ key: `match:${id}`, to: `/table/${id}`, art: extra.bell, at: Date.now() - 2, title: t('Có bàn mới hợp với bạn!', 'A table you’d like just opened'), body: t('Bấm để xem trước khi kín chỗ.', 'Have a look before it fills up.') })

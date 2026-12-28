@@ -78,7 +78,7 @@ export function Album({ table: x, album, style }: { table: TableView; album: Pho
         </View>
       )}
       {canAdd && left > 0 && (
-        <Btn tone={album.length ? 'white' : 'ink'} style={album.length ? s.edge : undefined} icon={<ImagesIcon size={20} color={album.length ? c.ink : c.white} weight="fill" />} label={adding ? t(`Đang tải ${adding} ảnh…`, `Adding ${adding} photo${adding === 1 ? '' : 's'}…`) : album.length ? t('Thêm ảnh', 'Add photos') : t('Thêm ảnh đầu tiên', 'Add the first photos')} disabled={busy} onPress={() => void add().catch(() => say('offline'))} />
+        <Btn tone={album.length ? 'white' : 'ink'} icon={<ImagesIcon size={20} color={album.length ? c.ink : c.white} weight="fill" />} label={adding ? t(`Đang tải ${adding} ảnh…`, `Adding ${adding} photo${adding === 1 ? '' : 's'}…`) : album.length ? t('Thêm ảnh', 'Add photos') : t('Thêm ảnh đầu tiên', 'Add the first photos')} disabled={busy} onPress={() => void add().catch(() => say('offline'))} />
       )}
       {canAdd && left === 0 && <T kind="small" color={c.soft}>{t(`Bạn đã thêm đủ ${ALBUM_MAX} ảnh.`, `You’ve added all ${ALBUM_MAX} of your photos.`)}</T>}
 
@@ -129,11 +129,10 @@ function Viewer({ table: x, album, start, urls, onClose, onRemove, busy, lang }:
 }
 
 const s = sheet(() => ({
-  box: { backgroundColor: c.white, borderRadius: 26, padding: 18, gap: 14 },
+  box: { backgroundColor: c.white, borderRadius: 16, padding: 18, gap: 14 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  edge: { borderWidth: 2, borderColor: c.ink },
   dark: { flex: 1, backgroundColor: '#05070d' },
   bar: { position: 'absolute', left: 14, right: 14, flexDirection: 'row', alignItems: 'center', gap: 10 },
   face: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  glass: { backgroundColor: '#ffffff26' },
+  glass: { borderWidth: 0, backgroundColor: '#ffffff26' },
 }))

@@ -88,7 +88,7 @@ export function PlacePicker({ city, area, dish, picked, onPick, place, setPlace,
         {middle && metres(middle, picked) > 2500 && (
           <T kind="small" color={c.danger}>{t(`Quán này cách phường ${area} ${howFar(metres(middle, picked), true)}. Chọn đúng phường để khách tìm cho dễ nhé.`, `This place is ${howFar(metres(middle, picked), true)} from ${area}. Pick the right ward so guests can find it.`)}</T>
         )}
-        <Btn tone="white" label={t('Đổi quán', 'Pick another place')} onPress={() => (onPick(null), setPlace(''), setAddress(''))} style={s.edge} />
+        <Btn tone="white" label={t('Đổi quán', 'Pick another place')} onPress={() => (onPick(null), setPlace(''), setAddress(''))} />
       </View>
     )
 
@@ -112,7 +112,7 @@ export function PlacePicker({ city, area, dish, picked, onPick, place, setPlace,
         onSubmitEditing={search}
         note={area ? undefined : t('Chọn phường trước nhé.', 'Pick a ward first.')}
       />
-      <Btn label={t('Tìm', 'Search')} disabled={!area || query.trim().length < 2 || busy} onPress={search} />
+      <Btn tone="white" label={t('Tìm', 'Search')} disabled={!area || query.trim().length < 2 || busy} onPress={search} />
       {down && <T kind="bold" accessibilityLiveRegion="polite">{t('Google Maps chưa trả lời. Thử lại, hoặc tự nhập tên quán và địa chỉ bên dưới.', 'Google Maps isn’t answering. Try again, or type the name and address in below.')}</T>}
       {found && found.length > 0 && !showing && <Btn tone="plain" label={t(`Xem lại ${found.length} quán tìm được`, `See the ${found.length} places found again`)} onPress={() => setShowing(true)} />}
       <PlaceSheet open={showing} onClose={() => setShowing(false)} query={query} setQuery={setQuery} onSearch={search} area={area} found={found} onPick={pick} />
@@ -123,6 +123,5 @@ export function PlacePicker({ city, area, dish, picked, onPick, place, setPlace,
 }
 
 const s = sheet(() => ({
-  box: { backgroundColor: c.white, borderRadius: 22, padding: 16, gap: 8 },
-  edge: { borderWidth: 2, borderColor: c.ink },
+  box: { backgroundColor: c.white, borderRadius: 16, padding: 16, gap: 8 },
 }))

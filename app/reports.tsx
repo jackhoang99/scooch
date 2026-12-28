@@ -47,7 +47,7 @@ export default function Reports() {
 }
 
 const s = sheet(() => ({
-  card: { backgroundColor: c.white, borderRadius: 20, borderWidth: 2, borderColor: c.line, padding: 16, gap: 8 },
+  card: { backgroundColor: c.white, borderRadius: 16, padding: 16, gap: 8 },
   row: { flexDirection: 'row', gap: 10, marginTop: 4 },
   btn: { flex: 1, minHeight: 48, borderWidth: 2, borderColor: c.line },
 }))

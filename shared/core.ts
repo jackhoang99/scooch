@@ -18,7 +18,11 @@ export type ChatSticker = (typeof chatStickers)[number]
 export const stickers = ['joy', 'clock', 'yum', 'ear', 'fire', 'heart'] as const
 export const pays = ['each', 'split', 'price', 'treat'] as const
 /** Languages someone can hold a conversation in. */
-export const languages = ['vi', 'en', 'ko', 'ja', 'zh', 'fr', 'de', 'es', 'th'] as const
+export const languages = [
+  'vi', 'en', 'ko', 'ja', 'zh', 'fr', 'de', 'es', 'th', 'yue', 'id', 'ms', 'tl', 'km', 'lo', 'my',
+  'hmn', 'mn', 'hi', 'ta', 'bn', 'ur', 'ne', 'ru', 'uk', 'pl', 'cs', 'hu', 'ro', 'bg', 'el', 'it',
+  'pt', 'nl', 'sv', 'no', 'da', 'fi', 'tr', 'ar', 'he', 'fa', 'sw', 'vsl',
+] as const
 /** What a table will mostly speak. "both" makes it a language exchange. */
 export const tableLangs = ['vi', 'en', 'both'] as const
 export const reactions = ['yum', 'fire', 'lol', 'love', 'clap'] as const
@@ -30,6 +34,7 @@ export const guestNotes = ['friendly', 'good-listener', 'fun', 'on-time', 'came-
 /** Why a host called a table off. */
 export const cancelReasons = ['sick', 'emergency', 'place-closed', 'too-few', 'plans-changed', 'other'] as const
 export const signs = ['aries', 'taurus', 'gemini', 'cancer', 'leo', 'virgo', 'libra', 'scorpio', 'sagittarius', 'capricorn', 'aquarius', 'pisces'] as const
+/** No longer asked for or shown. Kept so older versions of the app can still save it. */
 export const mbtis = ['INTJ', 'INTP', 'ENTJ', 'ENTP', 'INFJ', 'INFP', 'ENFJ', 'ENFP', 'ISTJ', 'ISFJ', 'ESTJ', 'ESFJ', 'ISTP', 'ISFP', 'ESTP', 'ESFP'] as const
 /** Banks for VietQR, by NAPAS bank id (BIN). Scooch never touches money: it only draws the host's own QR. */
 export const banks = {
@@ -43,7 +48,7 @@ export type BankCode = keyof typeof banks
 export type Bank = { bank: BankCode; account: string; holder: string }
 /** How many profile prompts there are to choose from; their words live in src/words.ts. */
 export const PROMPTS = 24
-/** How many "this or that" questions there are; their words live in src/words.ts. */
+/** How many "this or that" questions there are. Only older versions of the app still ask them. */
 export const PAIRS = 8
 export type Dish = (typeof dishes)[number]
 export type Mascot = (typeof mascots)[number]
@@ -88,7 +93,10 @@ export type Profile = {
   gender: Gender
   city: City
   foods: Dish[]
+  /** Ticked in apps from before `avoid`. Kept so those still work. */
   diets: Diet[]
+  /** What they don't eat, in their own words. Optional. */
+  avoid: string
   /** 1 would rather listen, 3 never stops. */
   talk: 1 | 2 | 3
   languages: Language[]
@@ -108,7 +116,7 @@ export type Profile = {
   /** Quick "this or that" answers. */
   picks: Choice[]
 }
-type Basics = 'home' | 'sign' | 'mbti' | 'spice' | 'drinks' | 'picks'
+type Basics = 'avoid' | 'home' | 'sign' | 'mbti' | 'spice' | 'drinks' | 'picks'
 /** Saving a profile the first time also means agreeing to the rules. Apps from before the basics may leave them out. */
 export type ProfileInput = Omit<Profile, Basics | 'username'> & Partial<Pick<Profile, Basics | 'username'>> & { agreed?: boolean }
 export type User = Profile & {
@@ -219,6 +227,8 @@ export type Table = Plan & {
   feedback?: Record<string, Record<string, { notes: string[]; text: string }>>
   /** When the host opened it. */
   opened?: number
+  /** Planned with less than an hour to go, for friends the host invites, so it never closes for being empty. */
+  quick?: boolean
   /** When each person last read the chat. */
   reads?: Record<string, number>
 }
@@ -273,7 +283,7 @@ export type Db = {
 export const emptyDb = (): Db => ({ users: {}, tables: {}, stories: [], reports: [] })
 
 /** What other people may know about someone. Gender and blocks stay private. */
-export type Person = Pick<Profile, 'name' | 'username' | 'mascot' | 'color' | 'birthYear' | 'foods' | 'diets' | 'talk' | 'languages' | 'prompts' | 'work' | 'home' | 'sign' | 'mbti' | 'spice' | 'drinks' | 'picks'> & {
+export type Person = Pick<Profile, 'name' | 'username' | 'mascot' | 'color' | 'birthYear' | 'foods' | 'diets' | 'avoid' | 'talk' | 'languages' | 'prompts' | 'work' | 'home' | 'sign' | 'mbti' | 'spice' | 'drinks' | 'picks'> & {
   id: string
   meals: number
   absent: number
@@ -284,6 +294,8 @@ export type Person = Pick<Profile, 'name' | 'username' | 'mascot' | 'color' | 'b
   signature?: Dish | null
   /** The ward drawn behind their profile. Missing from older servers. */
   scene?: string
+  /** All their languages. The server keeps `languages` to the first nine, the ones older apps can name. */
+  speaks?: Language[]
   /** Badges they chose to show, with the level each has reached now. Missing from older servers. */
   pins?: Pin[]
   /** Every badge they've earned, best first. Missing from older servers. */
@@ -387,7 +399,7 @@ const DAY = 24 * HOUR
 /** A meal counts as over two hours after it starts. */
 export const MEAL = 2 * HOUR
 /** How long a host can say the meal will be, in minutes. */
-/** Different dishes eaten for each food level. The first unlocks a signature dish, the last a gold ring. */
+/** Different dishes for each level of the Dish hunter badge. The signature dish the first one unlocked is no longer in the app; its rules stay for older versions. */
 export const FOOD_LEVELS = [3, 7, dishes.length] as const
 /** 0 to 3, from how many different dishes someone has eaten. */
 export const foodLevel = (tasted = 0) => FOOD_LEVELS.filter((n) => tasted >= n).length
@@ -413,6 +425,8 @@ export const GAP = 4 * HOUR
 /** A request runs out after a day without an answer, or an hour before the meal. */
 export const ASK_TTL = DAY
 export const ASK_CUTOFF = HOUR
+/** Who a notice says called a table off when nobody joined and it closed by itself. */
+export const BY_ITSELF = 'Scooch'
 /** Messages between food friends go after thirty days. */
 export const DM_KEEP = 30 * DAY
 /** When an ask runs out. */
@@ -434,8 +448,7 @@ const freeUsername = (db: Db, base: string, who: string) => {
   while (taken.has(u)) u = base + ++n
   return u
 }
-export const STORY_KEEP = 7 * DAY
-/** A story is gone a day after it goes up, and you can add this many from one meal. */
+/** A post stays until its author takes it down. A story is gone a day after it goes up, and you can add this many from one meal. */
 export const STORY_DAY = DAY
 export const STORY_MAX = 10
 /** Sharing where you are works from an hour before the meal until it ends. */
@@ -530,6 +543,7 @@ const profile = (p: ProfileInput, now: number): Omit<Profile, 'username'> => {
     city: one(p.city, cities),
     foods: some(p.foods, dishes),
     diets: some(p.diets, diets),
+    avoid: p.avoid === undefined || p.avoid === '' ? '' : screen(text(p.avoid, 0, 80), false).text,
     talk: one(p.talk, [1, 2, 3] as const),
     languages: langs,
     prompts: prompts.map((x) => ({ ...x, a: screen(x.a, false).text })),
@@ -584,7 +598,7 @@ const person = (c: Ctx, id: string, rec: ReturnType<typeof records>): Person => 
   const u = c.db.users[id]
   const { meals, absent, stickers: got } = rec[id] ?? { meals: 0, absent: 0, stickers: {} }
   const food = { tasted: rec[id]?.dishes.size ?? 0, signature: u?.signature ?? null, scene: u?.scene ?? firstScene(u?.city ?? 'Sài Gòn', id), ...badgesOf(c, id, rec) }
-  const basics = { home: u?.home ?? '', sign: u?.sign ?? '', mbti: u?.mbti ?? '', spice: u?.spice ?? 0, drinks: u?.drinks ?? 0, picks: u?.picks ?? [] }
+  const basics = { avoid: u?.avoid ?? '', home: u?.home ?? '', sign: u?.sign ?? '', mbti: u?.mbti ?? '', spice: u?.spice ?? 0, drinks: u?.drinks ?? 0, picks: u?.picks ?? [] }
   if (!u) return { id, name: '…', username: '', mascot: 'koala', color: 'blue', birthYear: 2000, foods: [], diets: [], talk: 2, languages: [], prompts: [], work: '', ...basics, meals, absent, lateCancels: 0, stickers: got, ...food }
   const { name, mascot, color, birthYear, foods, diets: d, talk, languages: l, prompts, work } = u
   return { id, name, username: u.username ?? '', mascot, color, birthYear, foods, diets: d, talk, languages: l ?? ['vi'], prompts: prompts ?? [], work: work ?? '', ...basics, meals, absent, lateCancels: u.cancels ?? 0, stickers: got, ...food }
@@ -668,7 +682,7 @@ const expired = (c: Ctx, a: Ask, t: Table) => a.state === 'waiting' && c.now >= 
 const isOpen = (db: Db, city: City) => !db.openCities || db.openCities.includes(city)
 
 const view = (c: Ctx, t: Table, rec = records(c)): TableView => {
-  const { place, address, placeId, lat, lng, spots, seated, asks, chat, thanks, skips, host, confirmed, paid, arrived, album, planned, feedback, invites, heir, ...open } = t
+  const { place, address, placeId, lat, lng, spots, seated, asks, chat, thanks, skips, host, confirmed, paid, arrived, album, planned, feedback, invites, heir, quick: _, ...open } = t
   const inside = seated.includes(c.id)
   const over = c.now >= overAt(t)
   const around = inside && sharingOpen(c, t)
@@ -849,12 +863,14 @@ const lateCancel = (c: Ctx, who: string) => {
   if (!u.pausedUntil || u.pausedUntil < until) u.pausedUntil = until
 }
 /** Take a table away and tell everyone who had a seat, or was waiting for one, why. */
-const callOff = (c: Ctx, t: Table, reason: CancelReason, note: string) => {
+const callOff = (c: Ctx, t: Table, reason: CancelReason, note: string, by = c.db.users[t.host].name) => {
   const told = [...t.seated, ...t.asks.filter((x) => x.state !== 'declined').flatMap((x) => [x.from, ...(x.plus ? [x.plus] : [])])].filter((p) => p !== t.host)
+  // A table that closed by itself is news to its host too.
+  if (by === BY_ITSELF) told.push(t.host)
   for (const p of new Set(told)) {
     const u = c.db.users[p]
     if (!u) continue
-    u.notices = [...(u.notices ?? []), { id: newId(c.now), title: t.title, at: t.at, host: c.db.users[t.host].name, reason, note, when: c.now }].slice(-10)
+    u.notices = [...(u.notices ?? []), { id: newId(c.now), title: t.title, at: t.at, host: by, reason, note, when: c.now }].slice(-10)
   }
   delete c.db.tables[t.id]
 }
@@ -897,7 +913,7 @@ const storyView = (c: Ctx, s: Story, rec: ReturnType<typeof records>): StoryView
 const storyFor = (c: Ctx, id: unknown) => {
   const s = c.db.stories.find((x) => x.id === id)
   const t = s && c.db.tables[s.table]
-  if (!s || !t || s.hiddenBy.length || s.reportedBy.length >= 3 || s.reportedBy.includes(c.id) || c.now > t.at + STORY_KEEP || (s.kind === 'story' && c.now > s.at + STORY_DAY)) throw new Nope('gone')
+  if (!s || !t || s.hiddenBy.length || s.reportedBy.length >= 3 || s.reportedBy.includes(c.id) || (s.kind === 'story' && c.now > s.at + STORY_DAY)) throw new Nope('gone')
   if (apart(c.db, c.id, s.by) || (t.womenOnly && c.db.users[c.id]?.gender !== 'woman' && !t.seated.includes(c.id))) throw new Nope('gone')
   return { s, t }
 }
@@ -1007,6 +1023,8 @@ export const actions = {
       if (!USERNAME.test(username)) throw new Nope('bad-input')
       if (Object.values(c.db.users).some((u) => u.id !== c.id && u.username === username)) throw new Nope('taken')
     }
+    // An app from before it leaves it out, which keeps what was there.
+    if (old && a.avoid === undefined) p.avoid = old.avoid ?? ''
     c.db.users[c.id] = { ...old, ...p, username, id: c.id, blocked: old?.blocked ?? [], cancels: old?.cancels ?? 0 }
   },
   /** Is this username free? For the profile form, as you type, even before there's a profile. */
@@ -1117,7 +1135,7 @@ export const actions = {
       mins: a.mins === undefined ? 120 : lengthOf(a.mins),
       vibe: a.vibe === undefined || a.vibe === null ? null : one(a.vibe, vibes),
       ...placeOf(a, city),
-      seated: [c.id], confirmed: [c.id], asks: [], chat: [], thanks: {}, opened: c.now,
+      seated: [c.id], confirmed: [c.id], asks: [], chat: [], thanks: {}, opened: c.now, quick: at < c.now + ASK_CUTOFF,
     }
     return { id }
   },
@@ -1318,6 +1336,7 @@ export const actions = {
       if (t.seated.length > 1) throw new Nope('bad-input')
       mins = lengthOf(a.mins)
     }
+    if (at !== t.at) t.quick = at < c.now + ASK_CUTOFF
     Object.assign(t, { title, question, seats, lang, at, mins })
     refill(c, t)
   },
@@ -1595,6 +1614,7 @@ export const actions = {
     const city = one(a?.city, cities)
     const rec = records(c)
     const out: StoryView[] = []
+    let posts = 0
     for (const s of [...c.db.stories].sort((x, y) => y.at - x.at)) {
       if (c.db.tables[s.table]?.city !== city) continue
       try {
@@ -1602,8 +1622,9 @@ export const actions = {
       } catch {
         continue
       }
+      // Every story that's still up, and the newest posts. Older ones are on people's profiles and in search.
+      if (s.kind !== 'story' && ++posts > 60) continue
       out.push(storyView(c, s, rec))
-      if (out.length >= 60) break
     }
     return out
   },
@@ -1628,9 +1649,11 @@ export const actions = {
       }
     })
     const n: Record<string, number> = {}
-    for (const s of seen) for (const h of hashtags(s.caption)) n[h] = (n[h] ?? 0) + 1
+    // With nothing typed these are this week's topics; a search looks through every post.
+    const lately = !q || q === '#' || q === '@'
+    for (const s of seen) if (!lately || c.now - s.at < 7 * DAY) for (const h of hashtags(s.caption)) n[h] = (n[h] ?? 0) + 1
     const tags = Object.entries(n).sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(([tag, posts]) => ({ tag, posts }))
-    if (!q || q === '#' || q === '@') return { posts: [], people: [], tags: tags.slice(0, 10) }
+    if (lately) return { posts: [], people: [], tags: tags.slice(0, 10) }
     const word = fold(q.replace(/^[#@]/, ''))
     const who = Object.values(c.db.users).filter((u) => {
       if (u.banned || (u.id !== c.id && apart(c.db, c.id, u.id))) return false
@@ -1788,13 +1811,19 @@ export const run = <K extends Action>(db: Db, id: string, now: number, action: K
   return (actions[action] as (c: Ctx, a: Args<K>) => Result<K>)({ db, id, now }, args)
 }
 
-/** Addresses, coordinates and chats are only kept for a week after the meal; shared spots only until it ends. */
+/** Addresses, coordinates and chats are only kept for a week after the meal; shared spots only until it ends. Tables nobody joined close an hour before. */
 export const tidy = (db: Db, now: number) => {
   let changed = false
   if (db.dms?.some((m) => now - m.at > DM_KEEP)) {
     db.dms = db.dms.filter((m) => now - m.at <= DM_KEEP)
     changed = true
   }
+  // Nobody can ask in the last hour, so a table with only its host in it by then closes by itself.
+  for (const t of Object.values(db.tables))
+    if (!t.quick && t.seated.length === 1 && t.at > now && t.at - now <= ASK_CUTOFF) {
+      callOff({ db, id: t.host, now }, t, 'too-few', '', BY_ITSELF)
+      changed = true
+    }
   for (const t of Object.values(db.tables)) {
     if (now > overAt(t) + KEEP && (t.chat.length || t.address || t.lat != null)) {
       t.chat = []

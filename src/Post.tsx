@@ -7,6 +7,7 @@ import { handle, hashtags } from '../shared/core'
 import type { Dish, Person, Reaction, StoryView } from '../shared/core'
 import { buzz } from './AskSheet'
 import { dishArt, mascotArt } from './art'
+import { Face as FramedFace, wornBy } from './Face'
 import { CaretRightIcon, ChatCircleIcon, DotsThreeIcon, MapPinIcon, PaperPlaneTiltIcon } from './icons'
 import { ReactButtons, ReactionChips } from './Reactions'
 import { useDo, useStore } from './store'
@@ -18,12 +19,15 @@ import { dishName } from './words'
 /** Someone's @username. Older servers may not send one, so fall back to the name. */
 export const userOf = (p: Pick<Person, 'name'> & { username?: string }) => p.username || handle(p.name)
 
-/** A round mascot face, the avatar of a post or reply. */
-export const Face = ({ person, size = 40 }: { person: Pick<Person, 'mascot' | 'color'>; size?: number }) => (
-  <View style={[s.face, { width: size, height: size, borderRadius: size / 2, backgroundColor: c.stool[person.color] }]}>
-    <Pic art={mascotArt[person.mascot]} size={size * 0.8} still />
-  </View>
-)
+/** The avatar of a post or reply: a round mascot face, or the frame they're wearing. A frame may stick out a little, so nothing next to it moves. */
+export const Face = ({ person, size = 40 }: { person: Pick<Person, 'mascot' | 'color' | 'pins' | 'tasted'>; size?: number }) => {
+  const framed = !!wornBy(person)
+  return (
+    <View style={[s.face, { width: size, height: size }, !framed && { borderRadius: size / 2, backgroundColor: c.stool[person.color] }]}>
+      {framed ? <FramedFace person={person} size={size * 1.14} still /> : <Pic art={mascotArt[person.mascot]} size={size * 0.8} still />}
+    </View>
+  )
+}
 
 /** Opens search for a #tag or an @name, Threads style. */
 export const searchFor = (q: string, tab?: 'recent') => router.push({ pathname: '/search', params: { q, ...(tab ? { tab } : {}) } })
@@ -90,7 +94,7 @@ export function Post({ story: x, url, onMenu, onPerson, open = true, line }: { s
         {x.caption ? <Mentions text={x.caption} /> : null}
         <Pressable onPress={() => router.push(`/table/${x.table.id}`)} hitSlop={4} style={s.place}>
           <MapPinIcon size={13} color={c.soft} weight="fill" />
-          <T kind="small" color={c.soft} numberOfLines={1} style={{ flexShrink: 1 }}>{`${x.table.title} · ${x.table.area}`}</T>
+          <T kind="small" color={c.soft} numberOfLines={1} style={{ flexShrink: 1 }}>{`${t(...dishName[x.table.dish])} · ${x.table.title} · ${x.table.area}`}</T>
         </Pressable>
         <Pressable onPress={tap} accessibilityLabel={x.caption || x.table.title} style={{ marginTop: 4 }}>
           {dish ? (
@@ -124,7 +128,7 @@ const s = sheet(() => ({
   face: { alignItems: 'center', justifyContent: 'center' },
   top: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 22 },
   place: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  photo: { width: '100%', borderRadius: 12, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: c.line },
+  photo: { width: '100%', borderRadius: 12, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   acts: { flexDirection: 'row', alignItems: 'center', zIndex: 5, gap: 2, marginLeft: -8, marginTop: 2 },
   act: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 38, paddingHorizontal: 8, borderRadius: 19 },
 }))

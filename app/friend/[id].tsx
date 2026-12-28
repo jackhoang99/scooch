@@ -19,7 +19,7 @@ import { Appear, Loading } from '../../src/motion'
 import { PersonCard } from '../../src/PersonCard'
 import { play } from '../../src/sound'
 import { troubleWords, useData, useDo, useLine, useStore } from '../../src/store'
-import { c, sheet } from '../../src/theme'
+import { c, sheet, paint } from '../../src/theme'
 import { INPUT, Btn, Group, Input, Pic, Round, Row, Sheet, T } from '../../src/ui'
 import { friendKey, markRead } from '../../src/unread'
 import { clockTime, day, when } from '../../src/when'
@@ -197,7 +197,7 @@ export default function FriendChat() {
       <View style={[s.input, { paddingBottom: typing ? 10 : bottom + 10 }, reply && { borderTopWidth: 0 }]}>
         <Round label={t('Sticker và vị trí', 'Stickers and location')} onPress={() => setMore('menu')} style={{ backgroundColor: c.paper }}><PlusIcon size={22} color={c.ink} weight="bold" /></Round>
         <Input value={text} onChangeText={setText} onSubmitEditing={() => void send()} submitBehavior="submit" blurOnSubmit={false} returnKeyType="send" maxLength={500} placeholder={t(`Nhắn ${person.name}`, `Message ${person.name}`)} placeholderTextColor="#6B7396" accessibilityLabel={t(`Nhắn ${person.name}`, `Message ${person.name}`)} style={s.field} />
-        <Round label={t('Gửi', 'Send')} onPress={() => void send()} disabled={!text.trim()} style={{ backgroundColor: c.ink, opacity: text.trim() ? 1 : 0.35 }}><PaperPlaneRightIcon size={21} color={c.white} weight="fill" /></Round>
+        <Round label={t('Gửi', 'Send')} onPress={() => void send()} disabled={!text.trim()} style={{ backgroundColor: paint.go, opacity: text.trim() ? 1 : 0.35 }}><PaperPlaneRightIcon size={21} color="#FFFFFF" weight="fill" /></Round>
       </View>
       <Sheet open={!!more} onClose={() => setMore(null)}>
         {more === 'menu' && (
@@ -321,7 +321,7 @@ const s = sheet(() => ({
   flash: { borderRadius: 22, backgroundColor: '#FFE7A3', padding: 4, margin: -4 },
   bubble: { alignSelf: 'flex-start', maxWidth: '80%', backgroundColor: c.white, borderRadius: 20, borderBottomLeftRadius: 6, paddingHorizontal: 15, paddingVertical: 10 },
   mine: { alignSelf: 'flex-end', backgroundColor: c.ink, borderBottomLeftRadius: 20, borderBottomRightRadius: 6 },
-  invite: { width: '88%', backgroundColor: c.white, borderRadius: 24, padding: 16, gap: 10 },
+  invite: { width: '88%', backgroundColor: c.white, borderRadius: 16, padding: 16, gap: 10 },
   input: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.white, padding: 10, borderTopWidth: 2, borderColor: c.line },
   field: { flex: 1, minWidth: 0, height: 48, borderRadius: 24, backgroundColor: c.paper, paddingHorizontal: 18, fontFamily: 'Lexend_400Regular', fontSize: INPUT, color: c.ink },
 }))

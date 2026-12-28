@@ -1,15 +1,18 @@
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
-import { Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { Animated, Pressable, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import Svg, { Circle, Path } from 'react-native-svg'
 import { guestNotes, hostNotes, stickers } from '../../shared/core'
 import { buzz } from '../../src/AskSheet'
-import { extra, mascotArt, stickerArt } from '../../src/art'
-import { Face, wornBy } from '../../src/Face'
+import { stickerArt } from '../../src/art'
 import { ImagesIcon, XIcon } from '../../src/icons'
-import { Confetti, Loading } from '../../src/motion'
+import { Appear, Confetti, Loading } from '../../src/motion'
 import { useData, useDo, useStore } from '../../src/store'
-import { Stool } from '../../src/TableArt'
+import { INK } from '../../src/badgeArt'
+import { useFrame } from '../../src/frame'
+import { WideSign } from '../../src/StreetMoment'
+import { Polaroid, Rings, Squares, StoolStack } from '../../src/momentArt'
 import { TableMates } from '../../src/TableMates'
 import { c, sheet } from '../../src/theme'
 import { Btn, Chip, Chips, Field, Pic, Round, Sheet, Stuck, T } from '../../src/ui'
@@ -30,6 +33,7 @@ export default function Thanks() {
   const close = () => (router.canGoBack() ? router.back() : router.replace('/plans'))
   // Skipped just now: the next person comes up at once, without waiting for the server.
   const [passed, setPassed] = useState<string[]>([])
+  const { width, height } = useFrame()
   // The sticker just given, stamped onto the person for a moment before the next one comes up.
   const [stamped, setStamped] = useState<(typeof stickers)[number] | null>(null)
   const stamp = useRef(new Animated.Value(0)).current
@@ -66,36 +70,47 @@ export default function Thanks() {
     // If this doesn't get through, you're only asked again another time.
     void call('skipThank', { id, person: p!.id }).catch(() => {})
   }
+  const photo = Math.min(178, width * 0.46)
   return (
-    <View style={[s.page, { backgroundColor: c.ground[x.dish], paddingTop: top + 12, paddingBottom: bottom + 18 }]}>
+    // A page of a lưu bút, the book friends write in for each other: their photo, and a place for your sticker.
+    <View style={[s.page, { paddingTop: top + 12 }]}>
+      <Squares width={width} height={height} />
       <View style={s.bar}>
         <Round label={t('Đóng', 'Close')} onPress={close}><XIcon size={21} color={c.ink} weight="bold" /></Round>
         {total.current > 1 && (
           <View style={s.dots} accessibilityLabel={t(`${done}/${total.current} người`, `${done} of ${total.current} people`)}>
-            {Array.from({ length: total.current }, (_, i) => <View key={i} style={[s.dot, i < done && { backgroundColor: c.ink }, i === done && p && { backgroundColor: c.white, width: 26 }]} />)}
+            {Array.from({ length: total.current }, (_, i) => <View key={i} style={[s.dot, i < done && { backgroundColor: '#17A86B' }, i === done && p && { backgroundColor: '#FFD65C', width: 28 }]} />)}
           </View>
         )}
       </View>
+      <View style={{ height: 30, flexShrink: 0 }}><Rings width={width} /></View>
       {p ? (
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingBottom: 12 }}>
-          <View style={s.who}>
-            {wornBy(p) ? <Face person={p} size={158} live /> : <Stool size={150} color={p.color} />}
-            {!wornBy(p) && <Pic art={mascotArt[p.mascot]} size={118} style={{ position: 'absolute', top: 12 }} />}
-            {stamped && (
-              <Animated.View
-                pointerEvents="none"
-                style={[s.stamp, { opacity: stamp, transform: [{ scale: stamp.interpolate({ inputRange: [0, 1], outputRange: [2.4, 1] }) }, { rotate: stamp.interpolate({ inputRange: [0, 1], outputRange: ['-30deg', '-12deg'] }) }] }]}
-              >
-                <Pic art={stickerArt[stamped]} size={70} />
-              </Animated.View>
-            )}
-          </View>
-          <T kind="big" style={{ textAlign: 'center' }}>{t(`${p.name} thế nào?`, `How was ${p.name}?`)}</T>
-          <View style={s.grid}>
+        <ScrollView key={p.id} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: bottom + 18 }}>
+          <Appear rise={24} style={s.top}>
+            <View>
+              <Polaroid by="tape" tilt={-4} people={[p]} area={x.area} dish={x.dish} width={photo} caption={p.name} />
+              <View style={s.slot} accessible={!!stamped} accessibilityLabel={stamped ? t(...stickerName[stamped]) : undefined}>
+                {stamped ? (
+                  <Animated.View style={{ opacity: stamp, transform: [{ scale: stamp.interpolate({ inputRange: [0, 1], outputRange: [2.2, 1] }) }, { rotate: stamp.interpolate({ inputRange: [0, 1], outputRange: ['-30deg', '10deg'] }) }] }}>
+                    <View style={s.stuck}><Pic art={stickerArt[stamped]} size={56} /></View>
+                  </Animated.View>
+                ) : (
+                  <Svg width={76} height={76} viewBox="0 0 76 76"><Circle cx={38} cy={38} r={34} fill="#FFF9E8" stroke={INK} strokeWidth={2.6} strokeDasharray="7 6" /><Path d="M38 28V48M28 38H48" stroke={INK} strokeWidth={3.4} strokeLinecap="round" /></Svg>
+                )}
+              </View>
+            </View>
+            <View style={{ flex: 1, gap: 6, paddingBottom: 26 }}>
+              <T kind="big" style={{ fontSize: 28, lineHeight: 40 }}>{t(`${p.name} thế nào?`, `How was ${p.name}?`)}</T>
+              <T kind="small" color={c.soft} numberOfLines={3}>{x.title}</T>
+            </View>
+          </Appear>
+          <View style={s.under}>
+          <View style={s.sheet}>
             {stickers.map((x) => (
               <Pressable key={x} onPress={() => choose(x)} disabled={busy} accessibilityRole="radio" accessibilityState={{ selected: stamped === x }} style={({ pressed }) => [s.sticker, stamped === x && s.chosen, pressed && { transform: [{ scale: 0.93 }, { rotate: '-3deg' }] }]}>
-                <Pic art={stickerArt[x]} size={54} />
-                <T kind="bold" style={{ fontSize: 13.5, lineHeight: 18, textAlign: 'center' }}>{t(...stickerName[x])}</T>
+                {/* Peeled off the sheet once it's on the page. */}
+                <View style={stamped === x && { opacity: 0.3 }}><Pic art={stickerArt[x]} size={52} /></View>
+                <T kind="bold" color={stamped === x ? INK : c.ink} style={{ fontSize: 13.5, lineHeight: 18, textAlign: 'center' }}>{t(...stickerName[x])}</T>
               </Pressable>
             ))}
           </View>
@@ -109,19 +124,16 @@ export default function Thanks() {
             </Chips>
             <Field label={p.id === x.host.id ? t('Nhắn chủ bàn', 'A line for the host') : t(`Nhắn ${p.name}`, `A line for ${p.name}`)} value={line} onChangeText={setLine} maxLength={300} multiline style={{ minHeight: 56, textAlignVertical: 'top' }} />
           </View>
-          <Btn
+          <WideSign
             label={!stamped ? t('Chọn một sticker', 'Pick a sticker') : left.length > 1 ? t(`Gửi cho ${p.name}, tới người tiếp`, `Send to ${p.name}, next person`) : t(`Gửi cho ${p.name}`, `Send to ${p.name}`)}
             disabled={busy || !stamped}
-            onPress={() => stamped && give(stamped)}
+            onPress={() => stamped && void give(stamped)}
           />
-          <Btn tone="white" label={t(`Bỏ qua ${p.name}`, `Skip ${p.name}`)} disabled={busy} onPress={skip} />
-          <T kind="small" style={{ textAlign: 'center', marginTop: -6 }}>{t(`${p.name} sẽ không biết bạn bỏ qua.`, `${p.name} won’t know you skipped.`)}</T>
-          <View style={{ flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap' }}>
-            {x.arrived?.includes(p.id) ? (
-              <T kind="small" color={c.soft} style={{ textAlign: 'center' }}>{t(`${p.name} đã điểm danh ở bàn`, `${p.name} checked in at the table`)}</T>
-            ) : (
-              <Btn tone="plain" label={t(`${p.name} không tới`, `${p.name} didn’t come`)} disabled={busy} onPress={() => give('absent')} style={{ minHeight: 44 }} />
-            )}
+          <WideSign tone="paper" label={t(`Bỏ qua ${p.name}`, `Skip ${p.name}`)} disabled={busy} onPress={skip} />
+          <T kind="small" style={{ textAlign: 'center', marginTop: -4 }}>{t(`${p.name} sẽ không biết bạn bỏ qua.`, `${p.name} won’t know you skipped.`)}</T>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap' }}>
+            {/* Someone who checked in at the table did come, so there's nothing to say about that. */}
+            {!x.arrived?.includes(p.id) && <Btn tone="plain" label={t(`${p.name} không tới`, `${p.name} didn’t come`)} disabled={busy} onPress={() => give('absent')} style={{ minHeight: 44 }} />}
             <Btn tone="plain" label={t('Có gì không ổn?', 'Something felt off?')} disabled={busy} onPress={() => setOff(true)} style={{ minHeight: 44 }} />
           </View>
           <Sheet open={off} onClose={() => (setOff(false), setWhy(''))}>
@@ -135,21 +147,24 @@ export default function Thanks() {
               if (await go(() => call('report', { id, person: p.id, why: `After the meal: ${why}` }))) (setOff(false), setWhy(''), setNotes([]), setLine(''), setStamped(null))
             }} />
           </Sheet>
+          </View>
         </ScrollView>
       ) : (
-        <View style={s.done}>
-          <Pic art={extra.party} size={120} />
-          <T kind="big" style={{ textAlign: 'center' }}>{t('Xong! Hẹn bữa sau', 'All done. Until the next one')}</T>
-          <TableMates table={x} />
-          {x.album ? (
-            <>
-              <T color={c.soft} style={{ textAlign: 'center' }}>{t('Có ảnh đẹp? Thêm vào album của bàn, chỉ người trong bàn thấy.', 'Got good photos? Add them to the table’s album. Only the table sees them.')}</T>
-              <Btn icon={<ImagesIcon size={20} color={c.white} weight="fill" />} label={t('Mở album của bàn', 'Open the table’s album')} onPress={() => router.replace(`/table/${id}`)} />
-              <Btn tone="plain" label={t('Về lại kèo', 'Back to plans')} onPress={close} />
-            </>
-          ) : (
-            <Btn label={t('Về lại kèo', 'Back to plans')} onPress={close} />
-          )}
+        <View style={{ flex: 1 }}>
+          <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 16 }}>
+            <View style={{ alignItems: 'center', gap: 14, paddingTop: 22 }}>
+              <T kind="big">{t('Xong! Hẹn bữa sau', 'All done!')}</T>
+              {me && <StoolStack person={me} count={x.people.length} />}
+            </View>
+            <View style={s.under}>
+              <TableMates table={x} style={s.card} />
+              {x.album && <T style={{ textAlign: 'center' }}>{t('Có ảnh đẹp? Thêm vào album của bàn, chỉ người trong bàn thấy.', 'Got good photos? Add them to the table’s album. Only the table sees them.')}</T>}
+            </View>
+          </ScrollView>
+          <View style={{ gap: 10, paddingHorizontal: 16, paddingTop: 8, paddingBottom: bottom + 16 }}>
+            {x.album && <WideSign icon={<ImagesIcon size={20} color="#FFFFFF" weight="fill" />} label={t('Mở album của bàn', 'Open the table’s album')} onPress={() => router.replace(`/table/${id}`)} />}
+            <WideSign tone={x.album ? 'paper' : 'go'} label={t('Về lại kèo', 'Back to plans')} onPress={close} />
+          </View>
           <Confetti play={total.current > 0 ? id : null} />
         </View>
       )}
@@ -158,15 +173,18 @@ export default function Thanks() {
 }
 
 const s = sheet(() => ({
-  page: { flex: 1, paddingHorizontal: 20, gap: 14 },
-  bar: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  dots: { flex: 1, flexDirection: 'row', gap: 6, justifyContent: 'flex-end' },
-  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#FFFFFF80' },
-  who: { alignItems: 'center', marginTop: 6 },
-  stamp: { position: 'absolute', right: '22%', top: -6, backgroundColor: c.white, borderRadius: 26, padding: 6, boxShadow: `0 8px 20px ${c.shade}33` },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center' },
-  sticker: { width: '31%', minHeight: 116, backgroundColor: c.white, borderRadius: 24, alignItems: 'center', justifyContent: 'center', gap: 5, padding: 8 },
-  chosen: { borderWidth: 3, borderColor: c.ink },
-  more: { backgroundColor: c.frost, borderRadius: 20, padding: 14, gap: 8 },
-  done: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 18 },
+  page: { flex: 1, backgroundColor: c.paper },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingBottom: 6 },
+  dots: { flex: 1, flexDirection: 'row', gap: 5, justifyContent: 'flex-end' },
+  dot: { width: 14, height: 14, borderRadius: 7, borderWidth: 2.2, borderColor: INK, backgroundColor: '#FFFFFF' },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 30, paddingHorizontal: 20, paddingTop: 22 },
+  /** Where the sticker goes, over the corner of the photo. */
+  slot: { position: 'absolute', right: -24, bottom: -14, width: 76, height: 76, alignItems: 'center', justifyContent: 'center' },
+  stuck: { backgroundColor: '#FFFFFF', borderRadius: 38, borderWidth: 2.4, borderColor: INK, padding: 7 },
+  under: { paddingHorizontal: 16, paddingTop: 32, gap: 14 },
+  card: { borderRadius: 18 },
+  sheet: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around', rowGap: 6, backgroundColor: c.white, borderRadius: 18, padding: 8 },
+  sticker: { width: '32%', minHeight: 98, borderRadius: 14, borderWidth: 2.2, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center', gap: 5, padding: 6 },
+  chosen: { backgroundColor: '#FFD65C', borderColor: INK },
+  more: { backgroundColor: c.paper, borderRadius: 18, padding: 14, gap: 8 },
 }))

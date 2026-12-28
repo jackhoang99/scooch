@@ -4,6 +4,13 @@ import type { Color, Dish } from '../shared/core'
 
 export type Scheme = 'light' | 'dark'
 
+/**
+ * What signs, tags and buttons are painted with. The same day and night, like the real things:
+ * `go` is the one main button on a screen, `paper` everything else you can press, `picked` whatever you've chosen,
+ * and `ink` outlines them all.
+ */
+export const paint = { ink: '#1B2142', soft: '#5A6284', paper: '#FFFFFF', picked: '#FFD65C', go: '#0E8A57', stop: '#C42A1C', rim: '#F2402F' } as const
+
 /** Plastic stools, the kind outside every phở shop. Bright in both modes: they're the mascots' seats. */
 const stools: Record<Color, string> = { red: '#F2402F', blue: '#2F6BFF', green: '#17A86B', yellow: '#FFC21A', pink: '#FF7DB8' }
 

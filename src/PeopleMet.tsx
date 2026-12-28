@@ -8,14 +8,13 @@ import { AddFriend } from './TableMates'
 import { c, sheet } from './theme'
 import { T } from './ui'
 import { ago } from './when'
-import { dishName } from './words'
 
 /** Everyone you could add: people you've eaten with who aren't food friends yet. */
 export const canAdd = (me: Me, tables: TableView[]) =>
   peopleMet(me.id, me.passport.history, tables, [...me.friends.map((f) => f.id), ...(me.friendAsks ?? []).map((f) => f.id), ...me.blockedPeople.map((b) => b.id)], Date.now())
 
-/** Someone you've eaten with: when and over what, so you remember who they are, and a button to add them. */
-export function MetRow({ met: { person: p, at, dish, times }, onPerson }: { met: Met; onPerson: (p: Person) => void }) {
+/** Someone you've eaten with: when it was, so you remember who they are, and a button to add them. */
+export function MetRow({ met: { person: p, at }, onPerson }: { met: Met; onPerson: (p: Person) => void }) {
   const { t, lang } = useStore()
   return (
     <View style={s.row}>
@@ -23,7 +22,7 @@ export function MetRow({ met: { person: p, at, dish, times }, onPerson }: { met:
         <View style={{ marginRight: 4 }}><Face person={p} size={50} still /></View>
         <View style={{ flex: 1 }}>
           <T kind="bold" numberOfLines={1}>{p.name}</T>
-          <T kind="small" color={c.soft} numberOfLines={1}>{`${t(...dishName[dish])} · ${ago(at, lang)}${times > 1 ? ` · ${t(`${times} bữa`, `${times} meals`)}` : ''}`}</T>
+          <T kind="small" color={c.soft} numberOfLines={2}>{t(`Ăn cùng ${ago(at, lang)}`, `Ate together ${ago(at, lang)}`)}</T>
         </View>
       </Pressable>
       <AddFriend person={p} />

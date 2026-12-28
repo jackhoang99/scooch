@@ -254,7 +254,18 @@ test('profiles need agreeing, and keep languages and prompts', async () => {
   await ok('fay', 'save', who('Fay', { languages: ['en', 'vi'], prompts: [{ q: 2, a: 'Phở, but  fuck  the queue' }], work: 'Designer' }))
   const me = await ok('fay', 'me')
   assert.deepEqual([me.languages, me.prompts[0].a, me.work, me.standing], [['vi', 'en'], 'Phở, but **** the queue', 'Designer', 'ok'])
-  await ok('fay', 'save', who('Fay', { agreed: undefined, languages: ['vi'] }))
+  // Older apps only know the first nine languages, so the rest are kept apart from them.
+  await ok('fay', 'save', who('Fay', { languages: ['it', 'vi', 'yue'] }))
+  const many = await ok('fay', 'me')
+  assert.deepEqual([many.languages, many.speaks], [['vi'], ['vi', 'yue', 'it']])
+  await ok('fay', 'save', who('Fay', { agreed: undefined, languages: ['vi'], avoid: ' Không ăn bò,  dị ứng tôm ' }))
+  assert.equal((await ok('fay', 'me')).avoid, 'Không ăn bò, dị ứng tôm')
+  // An older app doesn't send it, and mustn't wipe it. An empty box does.
+  await ok('fay', 'save', who('Fay'))
+  assert.equal((await ok('fay', 'me')).avoid, 'Không ăn bò, dị ứng tôm')
+  await nope('fay', 'save', who('Fay', { avoid: 'x'.repeat(81) }), 'bad-input')
+  await ok('fay', 'save', who('Fay', { avoid: '' }))
+  assert.equal((await ok('fay', 'me')).avoid, '')
 })
 
 test('profiles keep the basics strip and this-or-that picks', async () => {
@@ -354,7 +365,7 @@ test('stories: posting, reactions, photos and taking them down', async () => {
   assert.equal(await see('hoa', `${users.kim}/a.jpg`), false)
 })
 
-test('a post and a story are two things: one lasts a week, the other a day', async () => {
+test('a post and a story are two things: one stays, the other lasts a day', async () => {
   await signUp('pia'); await ok('pia', 'save', who('Pia'))
   await signUp('quan'); await ok('quan', 'save', who('Quan'))
   const meal = await pastMeal('pia', 'quan', 3)
@@ -373,6 +384,15 @@ test('a post and a story are two things: one lasts a week, the other a day', asy
   await db.query(`update public.stories set at = at - interval '25 hours' where id = any($1)`, [[post.id, story.id]])
   assert.deepEqual([await kind(post.id), await kind(story.id)], ['post', undefined])
   await nope('quan', 'thread', { story: story.id }, 'gone')
+  // A year on, the post is still there, and the clean-up has only taken the story.
+  await db.query(`update public.stories set at = at - interval '1 year', caption = 'Still here #zzoldpost' where id = any($1)`, [[post.id, story.id]])
+  await shift(meal, Date.now() - 366 * 24 * HOUR)
+  await db.query('select public.tidy()')
+  assert.deepEqual((await db.query('select id from public.stories where id = any($1)', [[post.id, story.id]])).rows.map((r) => r.id), [post.id])
+  assert.equal((await ok('quan', 'thread', { story: post.id })).story.id, post.id)
+  const found = await ok('quan', 'search', { city: 'Sài Gòn', q: '#zzoldpost' })
+  assert.deepEqual([found.posts.length, found.tags.length], [1, 1])
+  assert.ok(!(await ok('quan', 'search', { city: 'Sài Gòn', q: '' })).tags.some((x: { tag: string }) => x.tag === '#zzoldpost'))
 })
 
 test('one city at a time, and tonight is counted', async () => {
@@ -676,6 +696,44 @@ test('push notifications for asking, saying no, dropping out and after the meal'
   await db.query('select public.remind()')
   await db.query('select public.remind()')
   assert.deepEqual((await sent('nga')).filter((t) => t.startsWith('How was')), ['How was it? Hand out stickers and post your photo'])
+})
+
+test('a table nobody joined closes an hour before, and tags say so in the push', async () => {
+  for (const n of ['pam', 'quy', 'ron', 'siu']) {
+    await signUp(n)
+    await ok(n, 'save', who(n[0].toUpperCase() + n.slice(1), { username: `zz${n}` }))
+    await ok(n, 'push', { token: `ExponentPushToken[${n}0000000000]`, lang: 'en' })
+  }
+  const start = (await db.query('select coalesce(max(id), 0) as n from net.http_request_queue')).rows[0].n
+  const sent = async (n: string) =>
+    (await db.query(`select m->>'title' as t, m->>'body' as b from net.http_request_queue q, jsonb_array_elements(convert_from(q.body, 'utf8')::jsonb) m where q.id > $1 and m->>'to' = $2`, [start, `ExponentPushToken[${n}0000000000]`])).rows
+  const there = async (id: string) => (await db.query('select 1 from meals where id = $1', [id])).rowCount === 1
+  const near = async (id: string) => {
+    await shift(id, Date.now() + 59 * 60_000)
+    await db.query('update meals set quick = false where id = $1', [id])
+  }
+  const empty = (await ok('pam', 'host', plan())).id
+  const joined = (await ok('quy', 'host', plan())).id
+  await ok('siu', 'ask', { id: empty, answer: 'hi' })
+  for (const n of ['ron', 'siu']) { await ok(n, 'ask', { id: joined, answer: 'hi' }); await ok('quy', 'decide', { id: joined, person: users[n], yes: true }) }
+  await db.query('select public.close_empty_tables()')
+  assert.ok(await there(empty))
+  for (const id of [empty, joined]) await near(id)
+  // Planned just now for half an hour from now: only friends can come, so it waits for them.
+  await signUp('tod'); await ok('tod', 'save', who('Tod'))
+  const quick = (await ok('tod', 'host', plan({ at: Date.now() + HOUR / 2 }))).id
+  await db.query('select public.close_empty_tables()')
+  assert.deepEqual([await there(empty), await there(joined), await there(quick)], [false, true, true])
+  const pam = await ok('pam', 'me')
+  assert.deepEqual([pam.notices.map((x: { host: string; reason: string }) => [x.host, x.reason]), pam.standing, pam.lateCancels], [[['Scooch', 'too-few']], 'ok', 0])
+  assert.deepEqual((await sent('pam')).at(-1), { t: 'Nobody joined, so your table was called off', b: plan().title })
+  assert.equal((await ok('quy', 'me')).notices.length, 0)
+
+  await ok('quy', 'say', { id: joined, text: 'hey @zzron, bring cash' })
+  assert.deepEqual((await sent('ron')).at(-1), { t: `Quy tagged you · ${plan().title}`, b: 'hey @Ron, bring cash' })
+  assert.deepEqual((await sent('siu')).at(-1), { t: `Quy · ${plan().title}`, b: 'hey @Ron, bring cash' })
+  await ok('quy', 'say', { id: joined, text: 'a@zzron and @zzronny' })
+  assert.deepEqual((await sent('ron')).at(-1), { t: `Quy · ${plan().title}`, b: 'a@zzron and @zzronny' })
 })
 
 test('the host ends the meal early', async () => {

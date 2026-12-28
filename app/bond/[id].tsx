@@ -125,12 +125,12 @@ const Card = ({ children }: { children: ReactNode }) => <View style={s.card}>{ch
 
 const s = sheet(() => ({
   bar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 8 },
-  card: { backgroundColor: c.white, borderRadius: 26, padding: 18, gap: 12 },
+  card: { backgroundColor: c.white, borderRadius: 16, padding: 18, gap: 12 },
   head: { fontSize: 19, lineHeight: 28 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   track: { height: 12, borderRadius: 6, backgroundColor: c.line, overflow: 'hidden' },
   fill: { height: 12, borderRadius: 6, backgroundColor: '#F2402F' },
-  next: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFC21A', borderRadius: 24, paddingVertical: 12, paddingHorizontal: 16 },
+  next: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFC21A', borderRadius: 16, paddingVertical: 12, paddingHorizontal: 16 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 16 },
   charm: { width: '50%', alignItems: 'center', gap: 2, paddingHorizontal: 6 },
 }))

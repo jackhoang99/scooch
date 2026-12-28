@@ -5,22 +5,24 @@ import { useEffect, useState } from 'react'
 import { Modal, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { endOf } from '../shared/core'
-
-/** How long after a meal it still gets its send-off. Later than that, the stickers are waiting in Plans. */
-const FRESH = 3 * 3600_000
 import type { TableView } from '../shared/core'
-import { extra } from './art'
-import { Appear, Confetti, Float, Rise, useCount } from './motion'
+import { Appear, Confetti, Rise } from './motion'
 import { play } from './sound'
 import { useDo, useData, useStore } from './store'
-import { TableArt } from './TableArt'
+import { Bill, WideSign } from './StreetMoment'
+import { Flash, Polaroid, Rope } from './momentArt'
+import { Board, price } from './StreetTable'
 import { c, sheet } from './theme'
-import { Btn, Pic, T } from './ui'
+import { Btn, T } from './ui'
+import { INK } from './badgeArt'
 import { BADGE_PINS } from '../shared/badges'
 import { useFrame } from './frame'
 import { rewards, tierOf } from './badges'
 import { FlipMedal } from './Medal'
 import { useBadges } from './newBadges'
+
+/** How long after a meal it still gets its send-off. Later than that, the stickers are waiting in Plans. */
+const FRESH = 3 * 3600_000
 
 /** Meals already wrapped up on this phone, so each one ends with a bang only once. */
 const KEY = 'scooch-wrapped'
@@ -46,9 +48,9 @@ export const toWrap = (mine: TableView[] | undefined, now: number, seen: string[
 // Only the latest one gets the show; older ones from the same day are quietly marked done.
 
 /**
- * When a meal ends, the app says so: the table drops in, everyone hops, confetti
- * falls and the meal's numbers count up, like the end of a workout. Then the
- * two things worth doing next: stickers, and a photo for Explore.
+ * When a meal ends, the app says so: the camera flashes, everyone's photo hangs on the line,
+ * confetti falls and the meal's numbers count up on the bill. Then what's worth doing next:
+ * stickers, and wearing a badge the meal just earned.
  */
 export function Wrap() {
   const { me } = useStore()
@@ -112,77 +114,78 @@ function WrapCard({ x: brief, onClose }: { x: TableView; onClose: () => void }) 
     }, 450)
     return () => clearTimeout(id)
   }, [])
-  // Not everyone remembers to check in, so this only ever says who was at the table.
-  const came = x.people.length
   const go = (to: string) => {
     close()
     // Let this fade away first: iPhones won't open a page over one that's closing.
     setTimeout(() => router.push(to as never), 350)
   }
+  const said = full?.chat?.length ?? 0
+  const shot = x.album?.length ?? 0
   return (
     <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={close}>
-      <View style={[s.back, { paddingTop: top + 24, paddingBottom: bottom + 16 }]}>
-        <ScrollView style={{ flex: 1, alignSelf: 'stretch' }} contentContainerStyle={{ alignItems: 'center', gap: 22 }} showsVerticalScrollIndicator={false}>
-        <Appear rise={60} style={{ alignItems: 'center' }}>
-          <View style={[s.plate, { backgroundColor: c.ground[x.dish] }]}>
-            <TableArt size={Math.min(width - 120, 240, height * (fresh.length ? 0.17 : 0.28))} dish={x.dish} people={x.people} seats={x.people.length} />
-          </View>
-        </Appear>
-        <Appear delay={350} style={{ alignItems: 'center', gap: 6 }}>
-          <View style={s.titleRow}>
-            <T kind="big" color="#FFFFFF" style={{ textAlign: 'center' }}>{t('Xong bữa rồi!', 'That’s a wrap!')}</T>
-            <Float seed={3} size={44}><Pic art={extra.party} size={44} /></Float>
-          </View>
-          <T color="#ffffffb3" style={{ textAlign: 'center' }} numberOfLines={2}>{x.title}</T>
-        </Appear>
-        {fresh.length > 0 && (
-          <Appear delay={900} style={s.won}>
-            <T kind="title" color="#FFC928" style={{ textAlign: 'center' }}>{t(fresh.length === 1 ? 'Huy hiệu mới!' : `${fresh.length} huy hiệu mới!`, fresh.length === 1 ? 'New badge!' : `${fresh.length} new badges!`)}</T>
-            {fresh.map((b, i) => (
-              <View key={b.id} style={s.wonRow}>
-                <FlipMedal id={b.id} tier={tierOf(b.level, b.levels.length)} size={80} delay={1300 + i * 350} />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <T kind="bold" color="#FFFFFF">{t(...b.name)}</T>
-                  <T kind="small" color="#ffffffb3">{t(...b.how(b.levels[b.level - 1]))}</T>
-                  {rewards(b, b.level).map((r) => <T key={r[1]} kind="bold" color="#5FD9A0" style={{ fontSize: 13.5 }}>{`✓ ${t(...r)}`}</T>)}
+      <View style={[s.back, { backgroundColor: c.ground[x.dish] }]}>
+        <View style={{ flex: 1, width }}>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 20 }} showsVerticalScrollIndicator={false}>
+            <View style={{ paddingTop: top + 18, paddingHorizontal: 20 }}>
+              <T kind="big" style={{ textAlign: 'center' }}>{t('Xong bữa rồi!', 'That’s a wrap!')}</T>
+            </View>
+            {/* One last photo of everyone, pegged up on the line. */}
+            <View style={{ alignItems: 'center', marginTop: 6 }}>
+              <Rope width={width} />
+              <Appear delay={150} rise={-40} style={{ marginTop: -14 }}>
+                <View>
+                  <Polaroid by="peg" tilt={-2.4} people={x.people} area={x.area} dish={x.dish} width={Math.min(width - 72, 330, height * (fresh.length ? 0.32 : 0.4))} caption={x.title} />
+                  <Flash when={boom} />
                 </View>
-              </View>
-            ))}
-          </Appear>
-        )}
-        <View style={s.stats}>
-          <Stat i={6} n={came} label={t('người trong bàn', 'at the table')} />
-          <Stat i={7} n={full?.chat?.length ?? 0} label={t('tin nhắn', full?.chat?.length === 1 ? 'message' : 'messages')} />
-          <Stat i={8} n={x.album?.length ?? 0} label={t('ảnh', x.album?.length === 1 ? 'photo' : 'photos')} />
+              </Appear>
+            </View>
+            <View style={s.under}>
+              <Appear delay={350}>
+                <Bill
+                  title={t('Bữa này có', 'This meal')}
+                  stamp={t('Đã ăn', 'Eaten')}
+                  rows={[
+                    // Not everyone remembers to check in, so this only ever says who was at the table.
+                    { label: t('Người trong bàn', 'At the table'), n: x.people.length },
+                    ...(said ? [{ label: t('Tin nhắn', 'Messages'), n: said }] : []),
+                    ...(shot ? [{ label: t('Ảnh', 'Photos'), n: shot }] : []),
+                  ]}
+                  total={x.pay === 'treat' ? { label: price(x, t), n: '♥' } : { label: t('Mỗi người', 'Each'), n: price(x, t) }}
+                />
+              </Appear>
+              {fresh.length > 0 && (
+                <Appear delay={900}>
+                  <Board style={{ gap: 12, paddingTop: 10, paddingBottom: 14 }}>
+                    <T kind="title" color="#C42A1C" style={{ fontSize: 19, lineHeight: 27 }}>{t(fresh.length === 1 ? 'Huy hiệu mới!' : `${fresh.length} huy hiệu mới!`, fresh.length === 1 ? 'New badge!' : `${fresh.length} new badges!`)}</T>
+                    {fresh.map((b, i) => (
+                      <View key={b.id} style={s.wonRow}>
+                        <FlipMedal id={b.id} tier={tierOf(b.level, b.levels.length)} size={80} delay={1300 + i * 350} />
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <T kind="bold" color={INK}>{t(...b.name)}</T>
+                          <T kind="small" color="#5A6284">{t(...b.how(b.levels[b.level - 1]))}</T>
+                          {rewards(b, b.level).map((r) => <T key={r[1]} kind="bold" color="#0B7A4B" style={{ fontSize: 13.5 }}>{`✓ ${t(...r)}`}</T>)}
+                        </View>
+                      </View>
+                    ))}
+                  </Board>
+                </Appear>
+              )}
+            </View>
+          </ScrollView>
+          <Rise i={10} style={{ gap: 10, paddingHorizontal: 16, paddingTop: 8, paddingBottom: bottom + 14 }}>
+            {x.toThank.length > 0 && <WideSign label={t('Tặng sticker cho cả bàn', 'Hand out stickers')} onPress={() => go(`/thanks/${x.id}`)} />}
+            {fresh.length > 0 && <WideSign tone="paper" label={t(`Đeo “${fresh[0].name[0]}” ngay`, `Wear “${fresh[0].name[1]}” now`)} onPress={wear} />}
+            {x.toThank.length + fresh.length > 0 ? <Btn tone="plain" label={t('Để sau', 'Later')} onPress={close} style={{ minHeight: 44 }} /> : <WideSign label={t('Hẹn bữa sau!', 'Until next time!')} onPress={close} />}
+          </Rise>
         </View>
-        </ScrollView>
-        <Rise i={10} style={{ gap: 10, alignSelf: 'stretch' }}>
-          {x.toThank.length > 0 && <Btn tone="white" label={t('Tặng sticker cho cả bàn', 'Hand out stickers')} onPress={() => go(`/thanks/${x.id}`)} />}
-          {fresh.length > 0 && <Btn tone="plain" color="#FFFFFF" label={t(`Đeo “${fresh[0].name[0]}” ngay`, `Wear “${fresh[0].name[1]}” now`)} onPress={wear} />}
-          <Btn tone="plain" color="#ffffffb3" label={t('Để sau', 'Later')} onPress={close} />
-        </Rise>
       </View>
       <Confetti play={boom} />
     </Modal>
   )
 }
 
-function Stat({ i, n, label }: { i: number; n: number; label: string }) {
-  const shown = useCount(n, 900)
-  return (
-    <Rise i={i} style={s.stat}>
-      <T kind="big" color="#FFC928" style={{ textAlign: 'center' }}>{shown}</T>
-      <T kind="small" color="#ffffffcc" style={{ textAlign: 'center' }}>{label}</T>
-    </Rise>
-  )
-}
-
 const s = sheet(() => ({
-  back: { flex: 1, backgroundColor: '#101A3A', paddingHorizontal: 24, alignItems: 'center', gap: 22 },
-  plate: { borderRadius: 40, padding: 20 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  won: { width: '100%', maxWidth: 440, backgroundColor: '#ffffff14', borderRadius: 26, padding: 18, gap: 14 },
+  back: { flex: 1, alignItems: 'center' },
+  under: { paddingHorizontal: 16, paddingTop: 20, gap: 18 },
   wonRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  stats: { flexDirection: 'row', gap: 10, alignSelf: 'stretch' },
-  stat: { flex: 1, backgroundColor: '#ffffff14', borderRadius: 22, paddingVertical: 14, gap: 2 },
 }))

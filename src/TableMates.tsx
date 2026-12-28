@@ -5,7 +5,7 @@ import type { Person, TableView } from '../shared/core'
 import { Face } from './Face'
 import { UserPlusIcon } from './icons'
 import { useDo, useStore } from './store'
-import { c, sheet } from './theme'
+import { c, sheet, paint } from './theme'
 import { Pic, T } from './ui'
 
 /** Who you ate with, each with a button to add them as a food friend. With `onPerson`, a face opens their profile. */
@@ -47,17 +47,17 @@ export function AddFriend({ person: p }: { person: Person }) {
       hitSlop={6}
       accessibilityRole="button"
       accessibilityLabel={friends ? t(`Nhắn ${p.name}`, `Message ${p.name}`) : asked ? t(`Rút lời mời kết bạn với ${p.name}`, `Take back your friend request to ${p.name}`) : t(`Thêm ${p.name} làm bạn ăn`, `Add ${p.name} as a food friend`)}
-      style={({ pressed }) => [s.add, !friends && !asked && { backgroundColor: c.ink }, pressed && { opacity: 0.8 }]}
+      style={({ pressed }) => [s.add, !friends && !asked && { backgroundColor: paint.go }, pressed && { opacity: 0.8 }]}
     >
-      {!friends && !asked && <UserPlusIcon size={16} color={c.white} weight="bold" />}
-      <T kind="bold" color={friends || asked ? c.ink : c.white} style={{ fontSize: 13.5, lineHeight: 18 }}>{friends ? t('Nhắn tin', 'Message') : asked ? t('Đã gửi', 'Requested') : t('Kết bạn', 'Add friend')}</T>
+      {!friends && !asked && <UserPlusIcon size={16} color="#FFFFFF" weight="bold" />}
+      <T kind="bold" color={friends || asked ? paint.ink : '#FFFFFF'} style={{ fontSize: 13.5, lineHeight: 18 }}>{friends ? t('Nhắn tin', 'Message') : asked ? t('Đã gửi', 'Requested') : t('Kết bạn', 'Add friend')}</T>
     </Pressable>
   )
 }
 
 const s = sheet(() => ({
-  box: { alignSelf: 'stretch', backgroundColor: c.white, borderRadius: 24, padding: 16, gap: 12 },
+  box: { alignSelf: 'stretch', backgroundColor: c.white, borderRadius: 16, padding: 16, gap: 12 },
   mate: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   who: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  add: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 40, paddingHorizontal: 13, borderRadius: 13, backgroundColor: c.well },
+  add: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 40, paddingHorizontal: 13, borderRadius: 11, backgroundColor: paint.paper },
 }))

@@ -79,7 +79,7 @@ export function ReactButtons({ mine, counts, onReact, size = 22 }: { mine: React
 
 const s = sheet(() => ({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 14, backgroundColor: c.well },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 14, backgroundColor: c.white },
   chipOn: { backgroundColor: c.ink },
   act: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 38, paddingHorizontal: 8, borderRadius: 19 },
   // Floats just above the buttons, over whatever is there.

@@ -11,7 +11,7 @@ import { Face, Mentions, Post, userOf } from '../../src/Post'
 import { PersonSheet } from '../../src/PersonSheet'
 import { ReactButtons, ReactionChips } from '../../src/Reactions'
 import { useData, useDo, useStore } from '../../src/store'
-import { c, sheet, body } from '../../src/theme'
+import { c, sheet, body, paint } from '../../src/theme'
 import { INPUT, Btn, Chip, Chips, Field, Input, Round, Sheet, Stuck, T } from '../../src/ui'
 import { fold } from '../../src/search'
 import { ago } from '../../src/when'
@@ -63,7 +63,7 @@ export default function Thread() {
     }
   }
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.white }}>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.paper }}>
       <View style={[s.bar, { paddingTop: top + 6 }]}>
         <Round label={t('Quay lại', 'Back')} onPress={back}><ArrowLeftIcon size={22} color={c.ink} weight="bold" /></Round>
         <T kind="title" style={{ flex: 1, textAlign: 'center', marginRight: 48 }}>{t('Bài đăng', 'Thread')}</T>
@@ -115,7 +115,7 @@ export default function Thread() {
         </View>
       )}
       <View style={[s.compose, { paddingBottom: bottom + 8 }]}>
-        {me && <Face person={me} size={32} />}
+        {me && <View style={{ marginRight: 4 }}><Face person={me} size={32} /></View>}
         <Input
           value={text}
           onChangeText={setText}
@@ -130,7 +130,7 @@ export default function Thread() {
           <AtIcon size={22} color={c.soft} weight="bold" />
         </Pressable>
         <Pressable onPress={send} disabled={busy || !text.trim()} hitSlop={6} accessibilityRole="button" accessibilityLabel={t('Gửi', 'Send')} style={[s.send, (!text.trim() || busy) && { opacity: 0.4 }]}>
-          <PaperPlaneRightIcon size={18} color={c.white} weight="fill" />
+          <PaperPlaneRightIcon size={18} color="#FFFFFF" weight="fill" />
         </Pressable>
       </View>
       <PersonSheet person={person} onClose={() => setPerson(null)} />
@@ -190,5 +190,5 @@ const s = sheet(() => ({
   person: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 8 },
   compose: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingTop: 8, borderTopWidth: 1, borderTopColor: c.line, backgroundColor: c.white },
   input: { flex: 1, fontFamily: body, fontSize: INPUT, color: c.ink, maxHeight: 110, paddingVertical: 8 },
-  send: { width: 36, height: 36, borderRadius: 18, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center' },
+  send: { width: 36, height: 36, borderRadius: 18, backgroundColor: paint.go, alignItems: 'center', justifyContent: 'center' },
 }))

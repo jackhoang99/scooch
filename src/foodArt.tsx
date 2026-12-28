@@ -8,6 +8,13 @@ const Lime = ({ x, y, size = 1 }: { x: number; y: number; size?: number }) => (
   <G transform={at(x, y, 0, size)}><Circle r={9} fill="#5BAA35" stroke={INK} strokeWidth={2.4} /><Circle r={6.4} fill="#E8F7B8" />{[0, 60, 120, 180, 240, 300].map((a) => <Path key={a} d="M0 -1L2 -5Q0 -6 -2 -5Z" fill="#9CCB4E" transform={`rotate(${a})`} />)}</G>
 )
 
+/** How each drawing sits in its sticker: its middle, its lowest point, how wide and how tall. For standing it on a plate; measure again after redrawing one. */
+export const foodSize: Record<Dish, [middle: number, bottom: number, wide: number, tall: number]> = {
+  pho: [0, 43, 94, 87], comtam: [0, 39, 94, 58], bundau: [0, 45, 90, 90], lau: [0, 42, 96, 83], nuong: [0, 41, 88, 85],
+  oc: [3, 41, 78, 82], haisan: [0, 39, 92, 75], banhxeo: [0, 39, 92, 73], banhmi: [0, 42, 104, 85], xien: [4, 47, 68, 94],
+  chay: [0, 40, 85, 86], caphe: [0, 42, 64, 91], trasua: [0, 42, 62, 88], matcha: [5, 41, 94, 78], che: [0, 40, 90, 83],
+}
+
 /** A sticker for every dish, drawn the way it turns up at the table. */
 export const foodStickers: Record<Dish, Sticker> = {
   // Noodles lifted out of a red bowl.

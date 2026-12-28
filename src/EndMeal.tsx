@@ -5,7 +5,7 @@ import type { TableView } from '../shared/core'
 import { extra } from './art'
 import { FlagCheckeredIcon } from './icons'
 import { useDo, useStore } from './store'
-import { c, sheet } from './theme'
+import { c } from './theme'
 import { Btn, Pic, Sheet, T } from './ui'
 
 /**
@@ -25,7 +25,7 @@ export function EndMeal({ x }: { x: TableView }) {
     })
   return (
     <>
-      <Btn tone="white" style={s.edge} icon={<FlagCheckeredIcon size={19} color={c.ink} weight="fill" />} label={t('Kết thúc bữa ăn', 'End the meal')} onPress={() => setAsking(true)} />
+      <Btn tone="white" icon={<FlagCheckeredIcon size={19} color={c.ink} weight="fill" />} label={t('Kết thúc bữa ăn', 'End the meal')} onPress={() => setAsking(true)} />
       <Sheet open={asking} onClose={() => setAsking(false)}>
         <View style={{ alignItems: 'center' }}><Pic art={extra.party} size={72} /></View>
         <T kind="title" style={{ textAlign: 'center' }}>{t('Kết thúc bữa ăn cho cả bàn?', 'End the meal for everyone?')}</T>
@@ -36,5 +36,3 @@ export function EndMeal({ x }: { x: TableView }) {
     </>
   )
 }
-
-const s = sheet(() => ({ edge: { borderWidth: 2, borderColor: c.ink } }))

@@ -10,10 +10,11 @@ import { Rise } from '../src/motion'
 import { noticesFor } from '../src/notices'
 import { usePinnedChats } from '../src/pinnedChats'
 import { useData, usePull, useStore } from '../src/store'
-import { c, sheet } from '../src/theme'
+import { c, sheet, paint } from '../src/theme'
 import { Btn, Pic, Round, Sheet, T } from '../src/ui'
 import { markRead, unread, unreadFriend, useReadMarks } from '../src/unread'
 import { ago } from '../src/when'
+import { readTags } from '../src/tags'
 import { friendWords } from '../src/words'
 
 type Chat = { key: string; to: string; name: string; line: string; at: number; said?: boolean; fresh: boolean; face: React.ReactNode; tag?: string }
@@ -51,7 +52,7 @@ export default function Inbox() {
     const last = x.chat?.at(-1)
     if (!last) return t('Chưa có tin nhắn', 'No messages yet')
     const who = last.from === me.id ? t('Bạn', 'You') : (x.people.find((p) => p.id === last.from)?.name ?? '')
-    const what = last.kind === 'sticker' ? 'Sticker' : last.kind === 'spot' ? t('Đã gửi vị trí', 'Sent a location') : last.kind === 'late' ? t(`Tới trễ ${last.text} phút`, `${last.text} min late`) : last.text
+    const what = last.kind === 'sticker' ? 'Sticker' : last.kind === 'spot' ? t('Đã gửi vị trí', 'Sent a location') : last.kind === 'late' ? t(`Tới trễ ${last.text} phút`, `${last.text} min late`) : readTags(last.text, x.people)
     return who ? `${who}: ${what}` : what
   }
   const chats: Chat[] = [
@@ -90,7 +91,7 @@ export default function Inbox() {
             <View style={s.chips}>
               {([['all', t('Tất cả', 'All')], ['friends', t('Bạn ăn', 'Food friends')], ['tables', t('Bàn ăn', 'Tables')]] as const).map(([k, label]) => (
                 <Pressable key={k} onPress={() => setOnly(k)} accessibilityRole="button" accessibilityState={{ selected: only === k }} style={[s.chip, only === k && s.chipOn]}>
-                  <T kind="bold" color={only === k ? c.ink : c.soft} style={{ fontSize: 14 }}>{label}</T>
+                  <T kind="bold" color={paint.ink} style={{ fontSize: 14 }}>{label}</T>
                 </Pressable>
               ))}
             </View>
@@ -179,8 +180,8 @@ const s = sheet(() => ({
   on: { backgroundColor: c.ink },
   count: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E8412F' },
   chips: { flexDirection: 'row', gap: 8, paddingVertical: 6 },
-  chip: { paddingHorizontal: 14, minHeight: 34, justifyContent: 'center', borderRadius: 17, borderWidth: 1.5, borderColor: c.line },
-  chipOn: { borderColor: c.ink, backgroundColor: c.frost },
+  chip: { paddingHorizontal: 14, minHeight: 34, justifyContent: 'center', borderRadius: 11, borderWidth: 2.2, borderColor: 'transparent', backgroundColor: paint.paper },
+  chipOn: { backgroundColor: paint.picked, borderColor: paint.ink },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 8, borderRadius: 16 },
   face: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
   table: { borderRadius: 16 },

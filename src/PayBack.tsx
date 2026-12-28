@@ -74,4 +74,4 @@ export function PayBack({ table: x, style }: { table: TableView; style?: StylePr
   )
 }
 
-const s = sheet(() => ({ box: { backgroundColor: c.white, borderRadius: 26, padding: 18, gap: 12 } }))
+const s = sheet(() => ({ box: { backgroundColor: c.white, borderRadius: 16, padding: 18, gap: 12 } }))

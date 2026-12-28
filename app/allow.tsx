@@ -114,9 +114,9 @@ export default function Allow() {
 
 const s = sheet(() => ({
   page: { flex: 1, backgroundColor: c.paper, paddingHorizontal: 22, gap: 16 },
-  row: { gap: 10, padding: 16, borderRadius: 22, backgroundColor: c.white },
+  row: { gap: 10, padding: 16, borderRadius: 16, backgroundColor: c.white },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   icon: { width: 42, height: 42, borderRadius: 14, backgroundColor: c.well, alignItems: 'center', justifyContent: 'center' },
   on: { width: 40, height: 40, borderRadius: 20, backgroundColor: c.goodFill, alignItems: 'center', justifyContent: 'center' },
-  small: { minHeight: 40, paddingHorizontal: 14, backgroundColor: c.well },
+  small: { minHeight: 40, paddingHorizontal: 14 },
 }))

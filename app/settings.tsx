@@ -3,13 +3,13 @@ import { useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { banks } from '../shared/core'
-import { ArrowLeftIcon, BellRingingIcon, CircleHalfIcon, EnvelopeSimpleIcon, FlagIcon, GlobeIcon, ProhibitIcon, QrCodeIcon, ShieldCheckIcon, SignOutIcon, SpeakerHighIcon, TrashIcon, UserIcon } from '../src/icons'
+import { ArrowLeftIcon, BellRingingIcon, CircleHalfIcon, EnvelopeSimpleIcon, FlagIcon, ForkKnifeIcon, GlobeIcon, ProhibitIcon, QrCodeIcon, ShieldCheckIcon, SignOutIcon, SpeakerHighIcon, TrashIcon, UserIcon } from '../src/icons'
 import { stopPush, usePushSetting } from '../src/push'
 import { useScheme } from '../src/scheme'
 import type { Look } from '../src/scheme'
 import { useSounds } from '../src/sound'
 import { isDemo, useDo, useStore } from '../src/store'
-import { c, sheet } from '../src/theme'
+import { c, sheet, paint } from '../src/theme'
 import { Btn, Group, Round, Row, Sheet, T } from '../src/ui'
 
 /** A few choices side by side, for a setting you can change right on its row. */
@@ -72,6 +72,7 @@ export default function Settings() {
         </Group>
 
         <Group title={t('An toàn và trợ giúp', 'Safety and help')}>
+          <Row icon={<ForkKnifeIcon size={20} color={c.ink} weight="bold" />} label={t('Cách dùng Scooch', 'How Scooch works')} onPress={() => router.push('/tour')} />
           <Row icon={<ShieldCheckIcon size={20} color={c.ink} weight="bold" />} label={t('Quy tắc, riêng tư và trợ giúp', 'Rules, privacy and help')} onPress={() => router.push('/terms')} />
           {me.admin && <Row icon={<FlagIcon size={20} color={c.ink} weight="bold" />} label={t('Báo cáo cần xem', 'Reports to review')} onPress={() => router.push('/reports')} />}
         </Group>
@@ -91,7 +92,7 @@ export default function Settings() {
           ))}
         </Group>
 
-        <Btn tone="white" style={s.out} icon={<SignOutIcon size={20} color={c.ink} weight="bold" />} label={t('Đăng xuất', 'Log out')} onPress={() => setLeaving(true)} />
+        <Btn tone="white" icon={<SignOutIcon size={20} color={c.ink} weight="bold" />} label={t('Đăng xuất', 'Log out')} onPress={() => setLeaving(true)} />
         <Group>
           <Row danger icon={<TrashIcon size={20} color={c.danger} weight="bold" />} label={t('Xoá tài khoản', 'Delete account')} onPress={() => setSure(true)} />
         </Group>
@@ -115,10 +116,9 @@ export default function Settings() {
 
 const s = sheet(() => ({
   bar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 8 },
-  email: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.white, borderRadius: 24, padding: 16 },
+  email: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.white, borderRadius: 16, padding: 16 },
   todo: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#E8412F' },
-  out: { borderWidth: 2, borderColor: c.line },
-  small: { borderRadius: 12, borderWidth: 2, borderColor: c.ink, paddingHorizontal: 12, minHeight: 38, justifyContent: 'center' },
+  small: { borderRadius: 11, backgroundColor: c.well, paddingHorizontal: 12, minHeight: 38, justifyContent: 'center' },
   picks: { flexDirection: 'row', backgroundColor: c.well, borderRadius: 12, padding: 3, gap: 2 },
   pick: { borderRadius: 10, paddingHorizontal: 10, minHeight: 34, justifyContent: 'center' },
 }))

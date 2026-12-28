@@ -13,7 +13,8 @@ import { play } from './sound'
 import { useData, useStore } from './store'
 import { c, sheet } from './theme'
 import { Pic, T } from './ui'
-import { friendWords, reasonName, stickerName } from './words'
+import { readTags, tags } from './tags'
+import { friendWords, offWords, stickerName } from './words'
 
 type Alert = { key: string; to: string; title: string; body: string; who?: Pick<Person, 'mascot' | 'color'>; art?: number; good?: boolean }
 
@@ -85,7 +86,7 @@ export function Alerts() {
       if (last && justIn) known.add(`chat:${last.id}`)
       if (last && last.from !== me.id && here !== `/chat/${x.id}`) {
         const from = x.people.find((p) => p.id === last.from)
-        note({ key: `chat:${last.id}`, to: `/chat/${x.id}`, who: from, title: from ? `${from.name} · ${x.title}` : x.title, body: last.kind === 'sticker' ? t('Đã gửi một sticker', 'Sent a sticker') : last.kind === 'spot' ? t('Đang chia sẻ vị trí', 'Sharing their location') : last.kind === 'late' ? t(`Tới trễ khoảng ${last.text} phút`, `Running about ${last.text} minutes late`) : last.text })
+        note({ key: `chat:${last.id}`, to: `/chat/${x.id}`, who: from, title: from && last.kind === 'text' && tags(last.text, me.id, x.people) ? t(`${from.name} nhắc tới bạn · ${x.title}`, `${from.name} tagged you · ${x.title}`) : from ? `${from.name} · ${x.title}` : x.title, body: last.kind === 'sticker' ? t('Đã gửi một sticker', 'Sent a sticker') : last.kind === 'spot' ? t('Đang chia sẻ vị trí', 'Sharing their location') : last.kind === 'late' ? t(`Tới trễ khoảng ${last.text} phút`, `Running about ${last.text} minutes late`) : readTags(last.text, x.people) })
       }
       if (x.toThank.length > 0)
         note({ key: `thank:${x.id}`, to: `/thanks/${x.id}`, art: extra.party, title: t(`Bữa “${x.title}” thế nào?`, `How was “${x.title}”?`), body: t('Dán sticker cho từng người trong bàn.', 'Give everyone at the table a sticker.') })
@@ -115,7 +116,7 @@ export function Alerts() {
     // A table called off under you, with the host's reason.
     for (const n of me.notices ?? [])
       if (n.removed) note({ key: `off:${n.id}`, to: '/plans', art: extra.sleep, title: t('Bạn không còn ghế ở bàn này', 'You no longer have a stool here'), body: n.title })
-      else note({ key: `off:${n.id}`, to: '/plans', art: extra.sleep, title: t(`${n.host} đã huỷ “${n.title}”`, `${n.host} called off “${n.title}”`), body: `${t(...reasonName[n.reason])}${n.note ? ` · “${n.note}”` : ''}` })
+      else note({ key: `off:${n.id}`, to: '/plans', art: extra.sleep, title: t(...offWords(n).title), body: t(...offWords(n).why) })
     for (const f of me.friendAsks ?? []) note({ key: `befriend:${f.id}`, to: '/friends', who: f, good: true, title: t(`${f.name} muốn làm bạn ăn với bạn`, `${f.name} wants to be food friends`), body: t('Bấm để trả lời', 'Tap to answer') })
     // A new table that matches what you asked to hear about.
     for (const id of me.alertTables ?? [])

@@ -1,19 +1,23 @@
-import { memo, useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
+import { Gesture, GestureDetector } from 'react-native-gesture-handler'
+import Animated, { useAnimatedStyle, useSharedValue, withDecay, withTiming } from 'react-native-reanimated'
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg'
 import { areaMiddle, areas } from '../shared/places'
 import type { City, Spot } from '../shared/places'
 import { INK } from './badgeArt'
 import { cityArt } from './cityArt'
 import type { Course } from './cityArt'
+import { MinusIcon, PlusIcon } from './icons'
 import { Decal } from './Medal'
+import { useStore } from './store'
 import { c, scheme, sheet } from './theme'
 import { T } from './ui'
+import { scheduleOnRN } from 'react-native-worklets'
 import { anywhere, wardStickers } from './wardArt'
 
 /** A ward standing on the map, with how many tables or meals are there. */
-export type Mark = { area: string; n?: number; label: string; on?: boolean; onPress?: () => void }
+export type Mark = { area: string; n?: number; /** Its badge's edge: white, silver, gold. */ tier?: number; label: string; on?: boolean; onPress?: () => void }
 
 type Pt = { x: number; y: number }
 /** A soft line through every point, the way you'd draw it in one go. */
@@ -47,8 +51,8 @@ const within = (q: Pt, ring: Pt[]) => {
   return inside
 }
 
-/** Land, water, roads, trees and a scatter of little roofs. `zoom` widens the lines on a close-up. */
-const Land = memo(function Land({ city, k, ky, ox, oy, left, width, height, zoom }: { city: City; k: number; ky: number; ox: number; oy: number; left: number; width: number; height: number; zoom: number }) {
+/** Land, water, roads, trees and a scatter of little roofs. `zoom` widens the lines on a close-up, `gap` spaces the roofs out. */
+const Land = memo(function Land({ city, k, ky, ox, oy, left, top, width, height, zoom, gap }: { city: City; k: number; ky: number; ox: number; oy: number; left: number; top: number; width: number; height: number; zoom: number; gap: number }) {
   const art = cityArt[city]
   const dark = scheme === 'dark'
   const [land, water, shine, road, edge, roof, wall, tree] = dark
@@ -62,8 +66,8 @@ const Land = memo(function Land({ city, k, ky, ox, oy, left, width, height, zoom
     const green = art.green.map(([a, b, size]) => ({ ...to([a, b]), size: size * Math.sqrt(zoom) }))
     const houses: (Pt & { kind: number })[] = []
     // A loose grid, nudged about, skipping anywhere there's water, a road or a tree already.
-    for (let gy = 14; gy < height; gy += 31) {
-      for (let gx = left + 10; gx < left + width; gx += 34) {
+    for (let gy = top + 14; gy < top + height; gy += 31 * gap) {
+      for (let gx = left + 10; gx < left + width; gx += 34 * gap) {
         const r = Math.abs(Math.sin(gx * 12.9898 + gy * 78.233) * 43758.5453) % 1
         const q = { x: gx + r * 15 - 7, y: gy + ((r * 97) % 1) * 13 - 6 }
         if (r < 0.2 || (shore && !within(q, shore)) || lakes.some((l) => within(q, l) || off(q, [...l, l[0]]) < 13)) continue
@@ -72,11 +76,11 @@ const Land = memo(function Land({ city, k, ky, ox, oy, left, width, height, zoom
       }
     }
     return { rivers: rivers.map((l) => ({ wide: l.wide, d: curve(l.pts) })), roads: roads.map((l) => ({ wide: l.wide, d: curve(l.pts) })), lakes: lakes.map((l) => curve(l, true)), shore: shore && curve(shore, true), green, houses, boats: art.boats.map(to) }
-  }, [art, k, ky, ox, oy, left, width, height, zoom])
+  }, [art, k, ky, ox, oy, left, top, width, height, zoom, gap])
   const stroke = { fill: 'none', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
   return (
-    <Svg width={width} height={height} viewBox={`${left} 0 ${width} ${height}`} style={{ position: 'absolute', left, top: 0 }}>
-      <Rect x={left} width={width} height={height} fill={drawn.shore ? water : land} />
+    <Svg width={width} height={height} viewBox={`${left} ${top} ${width} ${height}`} style={{ position: 'absolute', left, top }}>
+      <Rect x={left} y={top} width={width} height={height} fill={drawn.shore ? water : land} />
       {drawn.shore && <><Path d={drawn.shore} fill="none" stroke={shine} strokeWidth={16} opacity={0.7} /><Path d={drawn.shore} fill={land} stroke={INK} strokeWidth={2.4} /></>}
       {drawn.roads.map((l) => <Path key={l.d} d={l.d} {...stroke} stroke={edge} strokeWidth={l.wide + 3.4} />)}
       {drawn.roads.map((l) => <Path key={l.d} d={l.d} {...stroke} stroke={road} strokeWidth={l.wide} />)}
@@ -121,71 +125,172 @@ const spread = (nodes: Node[], width: number, height: number) => {
   return nodes
 }
 
+/** How far in the map goes, and how much each press of a button adds. */
+const NEAREST = 2.2, STEP = 1.5
+/** Land drawn past every edge, as a share of the frame, so there's somewhere to drag to. */
+const PAST = 0.3
+/** Room on the right when a panel covers it, so the last ward can still come out from under. */
+const PANEL = 0.8
+/** The least height a whole city is drawn at. A shorter frame is a window onto it, so wards keep their places. */
+const TALL = 360
+const keep = (v: number, lo: number, hi: number) => {
+  'worklet'
+  return Math.min(hi, Math.max(lo, v))
+}
+
 /**
  * The whole city drawn by hand, each ward's landmark standing where it is. Wards with nothing are small and faint.
- * `focus` shows one ward up close instead; `aim` slides the map so a ward stays clear of a panel over the right side.
+ * Drag it about, pinch it or use the buttons to get closer; close up, it's drawn again with more room between wards.
+ * `focus` shows one ward up close instead and stays still; `aim` moves the map so a ward stays clear of a panel over the right side.
  */
 export function CityMap({ city, height, marks, rest, me, focus, aim, label }: { city: City; height: number; marks: Mark[]; /** Show the city's other wards too, faintly. */ rest?: boolean; me?: Spot | null; focus?: string; aim?: { area: string; x: number } | null; label: string }) {
+  const { t } = useStore()
   const [width, setWidth] = useState(0)
+  const [near, setNear] = useState(1)
+  const tall = focus ? height : Math.max(height, TALL)
+  const [W, H] = [width * near, tall * near]
   const names = marks.map((m) => m.area).join('|')
   const map = useMemo(() => {
-    if (!width) return null
+    if (!W) return null
     const real = areas[city] as readonly string[]
     const all = (focus ? [focus] : real).map((a) => areaMiddle[a]).filter(Boolean)
     const mid = (xs: number[]) => (Math.min(...xs) + Math.max(...xs)) / 2
     const span = (xs: number[]) => Math.max(0.0001, Math.max(...xs) - Math.min(...xs))
     const lats = all.map((p) => p.lat), lngs = all.map((p) => p.lng)
     const cos = Math.cos((mid(lats) * Math.PI) / 180)
-    const k = focus ? 11_000 : Math.min((width - 84) / (span(lngs) * cos), (height - 96) / span(lats))
+    const k = focus ? 11_000 : Math.min((W - 84) / (span(lngs) * cos), (H - 96) / span(lats))
     // A tall frame gets a slightly taller city, so the wards have more room between them.
-    const ky = focus ? k : Math.min(k * 1.4, (height - 96) / span(lats))
-    const ox = width / 2 - mid(lngs) * k * cos, oy = height / 2 + mid(lats) * ky
+    const ky = focus ? k : Math.min(k * 1.4, (H - 96) / span(lats))
+    const ox = W / 2 - mid(lngs) * k * cos, oy = H / 2 + mid(lats) * ky
     const to = (p: Spot): Pt => ({ x: ox + p.lng * k * cos, y: oy - p.lat * ky })
     const here = marks.filter((m) => areaMiddle[m.area])
     const others = rest ? real.filter((a) => !here.some((m) => m.area === a)) : []
     // Smaller all round when there are a lot of them, so there's still a map to see.
-    const size = focus ? 74 : Math.min(58, Math.max(34, Math.sqrt((width * height * 0.24) / Math.max(1, here.length + others.length * 0.3))))
+    const size = focus ? 74 : Math.min(58, Math.max(34, Math.sqrt((W * H * 0.24) / Math.max(1, here.length + others.length * 0.3))))
     const nodes = spread(
       [...here.map((m) => [m.area, Math.max(size + 6, m.area.length * 6.3 + 20), size + 17] as const), ...others.map((a) => [a, size * 0.62, size * 0.62] as const)].map(([a, w, h]) => {
         const p = to(areaMiddle[a])
         return { ...p, home: p, w, h }
       }),
-      width, height,
+      W, H,
     )
     return { k, ky, ox, oy, size, others, at: Object.fromEntries([...here.map((m) => m.area), ...others].map((a, i) => [a, nodes[i]])) as Record<string, Node>, to }
-  }, [width, height, city, focus, names, rest]) // eslint-disable-line react-hooks/exhaustive-deps
-  const spot = aim && map?.at[aim.area]
-  const slide = spot ? width * aim.x - spot.x : 0
-  const x = useSharedValue(0)
-  useEffect(() => void (x.value = withTiming(slide, { duration: 300 })), [slide, x])
-  const moved = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }))
+  }, [W, H, city, focus, names, rest]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const x = useSharedValue(0), y = useSharedValue((height - tall) / 2), grow = useSharedValue(1)
+  const from = useSharedValue({ x: 0, y: 0, fx: 0, fy: 0 })
+  // Where the map's own corner may go: never past the land that's drawn.
+  const loX = width - W - width * (aim ? PANEL : PAST), hiX = width * PAST
+  const loY = height - H - height * PAST, hiY = height * PAST
+
+  // Picking a ward brings it clear of the panel; closing the panel only comes back as far as it has to.
+  const spot = aim ? map?.at[aim.area] : undefined
+  const aimed = aim?.area
+  useEffect(() => {
+    if (!width) return
+    x.value = withTiming(keep(spot && aim ? width * aim.x - spot.x : x.value, loX, hiX), { duration: 300 })
+    if (spot) y.value = withTiming(keep(keep(y.value, 50 - spot.y, height - 60 - spot.y), loY, hiY), { duration: 300 })
+  }, [aimed, width]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The new size is drawn first, then the map is put back under the same finger.
+  const next = useRef<Pt | null>(null)
+  const resize = (to: number, at: Pt) => {
+    if (Math.abs(to - near) < 0.02) {
+      grow.value = 1
+      x.value = withTiming(keep(at.x, loX, hiX)), (y.value = withTiming(keep(at.y, loY, hiY)))
+      return
+    }
+    next.current = at
+    setNear(to)
+  }
+  useLayoutEffect(() => {
+    if (!next.current) return
+    grow.value = 1
+    x.value = keep(next.current.x, loX, hiX)
+    y.value = keep(next.current.y, loY, hiY)
+    next.current = null
+  }, [near]) // eslint-disable-line react-hooks/exhaustive-deps
+  const step = (by: number) => {
+    const to = keep(near * by, 1, NEAREST), r = to / near
+    resize(to, { x: width / 2 - (width / 2 - x.value) * r, y: height / 2 - (height / 2 - y.value) * r })
+  }
+
+  // Letting go of a drag over a ward shouldn't open it.
+  const letGo = useRef(0)
+  const dragged = () => void (letGo.current = Date.now())
+  const pan = Gesture.Pan()
+    .enabled(!focus)
+    .maxPointers(1)
+    // Sooner than the page starts to scroll, so a drag that begins on the map moves the map.
+    .minDistance(4)
+    .onStart(() => {
+      from.value = { x: x.value, y: y.value, fx: 0, fy: 0 }
+    })
+    .onUpdate((g) => {
+      x.value = keep(from.value.x + g.translationX, loX, hiX)
+      y.value = keep(from.value.y + g.translationY, loY, hiY)
+    })
+    .onEnd((g) => {
+      x.value = withDecay({ velocity: g.velocityX, clamp: [loX, hiX] })
+      y.value = withDecay({ velocity: g.velocityY, clamp: [loY, hiY] })
+      scheduleOnRN(dragged)
+    })
+  const pinch = Gesture.Pinch()
+    .enabled(!focus)
+    .onStart((g) => {
+      from.value = { x: x.value, y: y.value, fx: g.focalX, fy: g.focalY }
+    })
+    .onUpdate((g) => {
+      grow.value = keep(g.scale, 1 / near, NEAREST / near)
+      x.value = g.focalX - (from.value.fx - from.value.x) * grow.value
+      y.value = g.focalY - (from.value.fy - from.value.y) * grow.value
+    })
+    .onEnd(() => {
+      scheduleOnRN(dragged)
+      scheduleOnRN(resize, near * grow.value, { x: x.value, y: y.value })
+    })
+  const moved = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }, { translateY: y.value }, { scale: grow.value }] }))
   const dot = map && me ? map.to(me) : null
-  const wide = aim !== undefined
   return (
     <View style={[s.map, { height }]} accessibilityLabel={label} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       {map && (
-        <Animated.View style={[{ width, height }, moved]}>
-          <Land city={city} k={map.k} ky={map.ky} ox={map.ox} oy={map.oy} left={wide ? -width * 0.2 : 0} width={wide ? width * 2 : width} height={height} zoom={focus ? 2 : 1} />
-          {focus && <Svg width={width} height={height} style={{ position: 'absolute' }}><Circle cx={width / 2} cy={height / 2} r={height * 0.43} fill="#FFC21A" fillOpacity={0.28} stroke={INK} strokeWidth={2.4} strokeDasharray="9 7" strokeLinecap="round" /></Svg>}
-          {map.others.map((a) => <View key={a} pointerEvents="none" style={{ position: 'absolute', left: map.at[a].x - map.size * 0.31, top: map.at[a].y - map.size * 0.31, opacity: 0.6 }}><Decal of={wardStickers[a] ?? anywhere} tier={1} size={map.size * 0.62} /></View>)}
-          {dot && dot.x > 0 && dot.x < width && dot.y > 0 && dot.y < height && <View pointerEvents="none" style={[s.me, { left: dot.x - 9, top: dot.y - 9 }]} />}
-          {marks.map((m) => {
-            const p = map.at[m.area]
-            return p && (
-              <Pressable key={m.area} onPress={m.onPress} disabled={!m.onPress} accessibilityRole={m.onPress ? 'button' : undefined} accessibilityLabel={m.label} accessibilityState={{ selected: m.on }} style={({ pressed }) => [{ position: 'absolute', left: p.x - p.w / 2, top: p.y - p.h / 2, width: p.w, alignItems: 'center', zIndex: m.on ? 2 : 1 }, (pressed || m.on) && { transform: [{ scale: pressed ? 0.94 : 1.12 }] }]}>
-                <Decal of={wardStickers[m.area] ?? anywhere} tier={1} size={map.size} />
-                <View style={[s.plate, m.on && { backgroundColor: '#D42A1A' }]}><T kind="bold" color="#FFFFFF" numberOfLines={1} maxFontSizeMultiplier={1.05} style={{ fontSize: 11, lineHeight: 15 }}>{m.area}</T></View>
-                {m.n !== undefined && <View style={[s.n, { left: p.w / 2 + map.size * 0.2 }]}><T kind="bold" color="#FFFFFF" maxFontSizeMultiplier={1.05} style={{ fontSize: 12, lineHeight: 16 }}>{m.n}</T></View>}
-              </Pressable>
-            )
-          })}
-        </Animated.View>
+        <GestureDetector gesture={Gesture.Simultaneous(pan, pinch)}>
+          <View style={{ width, height }}>
+            <Animated.View style={[{ width: W, height: H, transformOrigin: 'top left' }, moved]}>
+              <Land city={city} k={map.k} ky={map.ky} ox={map.ox} oy={map.oy} left={focus ? 0 : -width * PAST} top={focus ? 0 : -height * PAST} width={focus ? W : W + width * (PAST + (aim === undefined ? PAST : PANEL))} height={focus ? H : H + height * PAST * 2} zoom={focus ? 2 : near} gap={near} />
+              {focus && <Svg width={width} height={height} style={{ position: 'absolute' }}><Circle cx={width / 2} cy={height / 2} r={height * 0.43} fill="#FFC21A" fillOpacity={0.28} stroke={INK} strokeWidth={2.4} strokeDasharray="9 7" strokeLinecap="round" /></Svg>}
+              {map.others.map((a) => <View key={a} pointerEvents="none" style={{ position: 'absolute', left: map.at[a].x - map.size * 0.31, top: map.at[a].y - map.size * 0.31, opacity: 0.6 }}><Decal of={wardStickers[a] ?? anywhere} tier={1} size={map.size * 0.62} /></View>)}
+              {dot && dot.x > 0 && dot.x < W && dot.y > 0 && dot.y < H && <View pointerEvents="none" style={[s.me, { left: dot.x - 9, top: dot.y - 9 }]} />}
+              {marks.map((m) => {
+                const p = map.at[m.area]
+                return p && (
+                  <Pressable key={m.area} onPress={m.onPress && (() => Date.now() - letGo.current > 250 && m.onPress!())} disabled={!m.onPress} accessibilityRole={m.onPress ? 'button' : undefined} accessibilityLabel={m.label} accessibilityState={{ selected: m.on }} style={({ pressed }) => [{ position: 'absolute', left: p.x - p.w / 2, top: p.y - p.h / 2, width: p.w, alignItems: 'center', zIndex: m.on ? 2 : 1 }, (pressed || m.on) && { transform: [{ scale: pressed ? 0.94 : 1.12 }] }]}>
+                    <Decal of={wardStickers[m.area] ?? anywhere} tier={m.tier ?? 1} size={map.size} />
+                    <View style={[s.plate, m.on && { backgroundColor: '#D42A1A' }]}><T kind="bold" color="#FFFFFF" numberOfLines={1} maxFontSizeMultiplier={1.05} style={{ fontSize: 11, lineHeight: 15 }}>{m.area}</T></View>
+                    {m.n !== undefined && <View style={[s.n, { left: p.w / 2 + map.size * 0.2 }]}><T kind="bold" color="#FFFFFF" maxFontSizeMultiplier={1.05} style={{ fontSize: 12, lineHeight: 16 }}>{m.n}</T></View>}
+                  </Pressable>
+                )
+              })}
+            </Animated.View>
+          </View>
+        </GestureDetector>
+      )}
+      {map && !focus && !aim && (
+        <View style={s.zoom}>
+          {([[PlusIcon, STEP, near >= NEAREST - 0.02, t('Phóng to', 'Zoom in')], [MinusIcon, 1 / STEP, near <= 1.02, t('Thu nhỏ', 'Zoom out')]] as const).map(([Icon, by, end, name], i) => (
+            <Pressable key={i} onPress={() => step(by)} disabled={end} accessibilityRole="button" accessibilityLabel={name} accessibilityState={{ disabled: end }} style={({ pressed }) => [s.btn, i > 0 && { borderTopWidth: 1, borderColor: c.line }, pressed && { backgroundColor: c.well }]}>
+              <View style={end && { opacity: 0.3 }}><Icon size={19} color={c.ink} weight="bold" /></View>
+            </Pressable>
+          ))}
+        </View>
       )}
     </View>
   )
 }
 
 const s = sheet(() => ({
+  zoom: { position: 'absolute', right: 10, bottom: 10, borderRadius: 14, overflow: 'hidden', backgroundColor: c.white, zIndex: 4, boxShadow: `0 3px 10px ${c.shade}40` },
+  btn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   map: { borderRadius: 20, borderWidth: 2.6, borderColor: INK, overflow: 'hidden', backgroundColor: c.bone },
   plate: { marginTop: -7, backgroundColor: '#2459BE', borderRadius: 5, borderWidth: 1.8, borderColor: INK, paddingHorizontal: 5 },
   n: { position: 'absolute', top: -3, minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 4, borderWidth: 2, borderColor: INK, backgroundColor: '#F2402F', alignItems: 'center', justifyContent: 'center' },

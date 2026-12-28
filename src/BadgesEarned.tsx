@@ -10,18 +10,15 @@ import { useStore } from './store'
 import { c, sheet } from './theme'
 import { T } from './ui'
 
-/** How many badges show before "See all". */
-const FEW = 6
-
-/** Every badge someone has earned, the ones they show off first. Tap one for how it's earned, and how close you are to it. */
+/** The badges someone chose to show, three at most, and the rest of what they've earned behind "See all". Tap one for how it's earned, and how close you are to it. */
 export function BadgesEarned({ person: p }: { person: Person }) {
   const { t } = useStore()
   const [open, setOpen] = useState<BadgeId | null>(null)
   const [all, setAll] = useState(false)
   const pins = p.pins ?? []
+  if (!pins.length) return null
   const list = [...pins, ...(p.earned ?? []).filter((x) => !pins.some((y) => y.id === x.id))]
-  if (!list.length) return null
-  const shown = all ? list : list.slice(0, FEW)
+  const shown = all ? list : pins
   const rows = Array.from({ length: Math.ceil(shown.length / 3) }, (_, i) => shown.slice(i * 3, i * 3 + 3))
   return (
     <View style={s.box}>
@@ -50,15 +47,16 @@ export function BadgesEarned({ person: p }: { person: Person }) {
                   </Pressable>
                 )
               })}
-              {list.length > 3 && Array.from({ length: 3 - row.length }, (_, i) => <View key={i} style={s.badge} />)}
+              {/* Kept in line with the rows above. */}
+              {rows.length > 1 && Array.from({ length: 3 - row.length }, (_, i) => <View key={i} style={s.badge} />)}
             </View>
             {about && <About pin={about} person={p} />}
           </Fragment>
         )
       })}
-      {list.length > FEW && (
-        <Pressable onPress={() => setAll(!all)} accessibilityRole="button" style={{ alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 16 }}>
-          <T kind="bold">{all ? t('Thu gọn', 'Show fewer') : t(`Xem cả ${list.length} huy hiệu`, `See all ${list.length}`)}</T>
+      {list.length > pins.length && (
+        <Pressable onPress={() => (setAll(!all), setOpen(null))} accessibilityRole="button" accessibilityState={{ expanded: all }} style={{ alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 16 }}>
+          <T kind="bold">{all ? t('Thu gọn', 'Show fewer') : t(`Xem cả ${list.length} huy hiệu`, `See all ${list.length} badges`)}</T>
         </Pressable>
       )}
       {!open && <T kind="small" color={c.soft} style={{ textAlign: 'center' }}>{t('Bấm vào huy hiệu để xem cách có được.', 'Tap a badge to see how it’s earned.')}</T>}
@@ -96,21 +94,22 @@ function About({ pin, person: p }: { pin: Pin; person: Person }) {
 }
 
 /** The same in one line, for a glance at someone: the badge they wear by name, the others beside it. */
-export function BadgeLine({ pins }: { pins?: Pin[] }) {
+export function BadgeLine({ pins, bare }: { pins?: Pin[]; /** Pictures only: next to who's hosting, a guest wearing “Host” would read as a second one. */ bare?: boolean }) {
   const { t } = useStore()
   if (!pins?.length) return null
   const [worn, ...rest] = pins
+  const name = t(...badgeLook[worn.id].name)
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: -3 }}>
-      <Medal id={worn.id} tier={pinTier(worn)} size={26} />
-      <T kind="bold" numberOfLines={1} style={{ fontSize: 13.5, flexShrink: 1 }}>{t(...badgeLook[worn.id].name)}</T>
+      <View accessibilityLabel={bare ? t(`Huy hiệu ${name}`, `${name} badge`) : undefined}><Medal id={worn.id} tier={pinTier(worn)} size={26} /></View>
+      {!bare && <T kind="bold" numberOfLines={1} style={{ fontSize: 13.5, flexShrink: 1 }}>{name}</T>}
       {rest.map((x) => <View key={x.id} accessibilityLabel={t(...badgeLook[x.id].name)}><Medal id={x.id} tier={pinTier(x)} size={26} /></View>)}
     </View>
   )
 }
 
 const s = sheet(() => ({
-  box: { backgroundColor: c.white, borderRadius: 26, padding: 22, gap: 10 },
+  box: { backgroundColor: c.white, borderRadius: 16, padding: 22, gap: 10 },
   badge: { flex: 1, alignItems: 'center', gap: 5, borderRadius: 18, paddingVertical: 8, paddingHorizontal: 2 },
   about: { backgroundColor: c.well, borderRadius: 18, padding: 14, gap: 6 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 10 },

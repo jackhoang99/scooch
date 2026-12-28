@@ -30,6 +30,29 @@ const sit = (id: string, host: typeof an, guest: typeof an, name: string) => {
   host('decide', { id, person: name, yes: true })
 }
 
+test('a table nobody joined closes an hour before, and its host hears', () => {
+  const { id } = an('host', plan())
+  const full = chi('host', plan()).id
+  sit(full, chi, dung, 'dung')
+  binh('ask', { id, answer: 'hungry' })
+  clock = now + 2 * HOUR - 1
+  tidy(db, clock)
+  assert.ok(db.tables[id])
+  clock = now + 2 * HOUR
+  tidy(db, clock)
+  assert.equal(db.tables[id], undefined)
+  assert.ok(db.tables[full])
+  for (const p of [an, binh]) assert.deepEqual(p('me').notices.map((x) => [x.host, x.reason]), [['Scooch', 'too-few']])
+  assert.equal(chi('me').notices.length, 0)
+  assert.deepEqual([an('me').standing, an('me').lateCancels], ['ok', 0])
+})
+
+test('a table planned for within the hour stays open, waiting for invited friends', () => {
+  const { id } = an('host', plan({ at: now + HOUR / 2 }))
+  tidy(db, clock)
+  assert.ok(db.tables[id])
+})
+
 test('asking, being let in, and only then learning the address', () => {
   const { id } = an('host', plan())
   assert.equal(binh('table', { id }).where, null)
@@ -199,7 +222,14 @@ test('profiles: languages, prompts and agreeing to the rules', () => {
   assert.deepEqual(p.languages, ['vi', 'en'])
   assert.equal(p.prompts[0].a, 'Phở, but **** the queue')
   // Later edits don't need agreeing again.
-  as('new')('save', who('New', { agreed: undefined }))
+  as('new')('save', who('New', { agreed: undefined, avoid: ' Không ăn bò,  dị ứng tôm ' }))
+  assert.equal(as('new')('me').avoid, 'Không ăn bò, dị ứng tôm')
+  // An older app doesn't send it, and mustn't wipe it. An empty box does.
+  as('new')('save', who('New'))
+  assert.equal(as('new')('me').avoid, 'Không ăn bò, dị ứng tôm')
+  nope(() => as('new')('save', who('New', { avoid: 'x'.repeat(81) })), 'bad-input')
+  as('new')('save', who('New', { avoid: '' }))
+  assert.equal(as('new')('me').avoid, '')
 })
 
 test('profiles: the basics strip and this-or-that picks', () => {
@@ -238,7 +268,7 @@ test('confirming, running late, and the chat filter', () => {
   assert.equal(an('table', { id }).chat!.at(-1)!.flag, null)
 })
 
-test('a post and a story are two things: one lasts a week, the other a day', () => {
+test('a post and a story are two things: one stays, the other lasts a day', () => {
   const { id } = an('host', plan())
   sit(id, an, binh, 'binh')
   clock = now + 3 * HOUR + 30 * 60_000
@@ -253,6 +283,11 @@ test('a post and a story are two things: one lasts a week, the other a day', () 
   assert.equal(chi('search', { city: 'Sài Gòn', q: '#pho' }).posts.length, 1)
   clock += 25 * HOUR
   assert.deepEqual(kinds(), ['post'])
+  clock += 400 * 24 * HOUR
+  tidy(db, clock)
+  assert.deepEqual(kinds(), ['post'])
+  assert.equal(chi('search', { city: 'Sài Gòn', q: '#pho' }).posts.length, 1)
+  assert.equal(chi('search', { city: 'Sài Gòn', q: '' }).tags.length, 0)
 })
 
 test('stories from real meals, reactions, and taking them down', () => {

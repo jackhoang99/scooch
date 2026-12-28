@@ -47,7 +47,7 @@ export default function Search() {
   const posts = tab === 'top' ? [...found].sort((a, b) => buzzOf(b) - buzzOf(a) || b.at - a.at) : found
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.white }}>
+    <View style={{ flex: 1, backgroundColor: c.paper }}>
       <View style={[s.bar, { paddingTop: top + 6 }]}>
         <Round label={t('Quay lại', 'Back')} onPress={back}><ArrowLeftIcon size={22} color={c.ink} weight="bold" /></Round>
         <View style={s.box}>
@@ -112,16 +112,21 @@ export default function Search() {
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={{ paddingBottom: bottom + 24, maxWidth: 620, width: '100%', alignSelf: 'center' }}
               renderItem={({ item: p }) => (
-                <Pressable onPress={() => setPerson(p)} accessibilityRole="button" style={({ pressed }) => [s.person, pressed && { backgroundColor: c.well }]}>
-                  <Face person={p} size={44} />
-                  <View style={{ flex: 1 }}>
-                    <T kind="bold">{userOf(p)}</T>
-                    <T color={c.soft} numberOfLines={1}>{`${p.name} · ${t(`${p.meals} bữa`, p.meals === 1 ? '1 meal' : `${p.meals} meals`)}`}</T>
-                  </View>
-                  <Pressable onPress={() => go(`@${userOf(p)}`, 'recent')} hitSlop={6} style={s.see} accessibilityRole="button">
-                    <T kind="bold" style={{ fontSize: 14 }}>{t('Xem bài', 'Posts')}</T>
+                <View style={s.person}>
+                  <Pressable onPress={() => setPerson(p)} accessibilityRole="button" style={({ pressed }) => [s.who, pressed && { opacity: 0.6 }]}>
+                    <Face person={p} size={44} />
+                    <View style={{ flex: 1 }}>
+                      <T kind="bold">{userOf(p)}</T>
+                      <T color={c.soft} numberOfLines={1}>{`${p.name} · ${t(`${p.meals} bữa`, p.meals === 1 ? '1 meal' : `${p.meals} meals`)}`}</T>
+                    </View>
                   </Pressable>
-                </Pressable>
+                  {/* A search for people brings their posts along, so it's known who has any. */}
+                  {found.some((x) => x.author.id === p.id) && (
+                    <Pressable onPress={() => go(`@${userOf(p)}`, 'recent')} hitSlop={6} style={s.see} accessibilityRole="button">
+                      <T kind="bold" style={{ fontSize: 14 }}>{t('Xem bài', 'Posts')}</T>
+                    </Pressable>
+                  )}
+                </View>
               )}
               ListEmptyComponent={<Nothing loading={!data} problem={problem} q={q} />}
             />
@@ -153,13 +158,14 @@ function Nothing({ loading, problem, q }: { loading: boolean; problem: Parameter
 
 const s = sheet(() => ({
   bar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingBottom: 8 },
-  box: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 46, paddingHorizontal: 14, borderRadius: 16, backgroundColor: c.well },
-  input: { flex: 1, fontFamily: body, fontSize: INPUT, color: c.ink, paddingVertical: 0 },
+  box: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 46, paddingHorizontal: 14, borderRadius: 12, backgroundColor: c.white },
+  input: { flex: 1, fontFamily: body, fontSize: INPUT, color: c.ink, paddingVertical: 0, outlineStyle: 'none' } as object,
   tabs: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: c.line },
   tab: { flex: 1, alignItems: 'center', paddingVertical: 12, borderBottomWidth: 2, borderBottomColor: 'transparent' },
   tabOn: { borderBottomColor: c.ink },
   trend: { paddingVertical: 10, paddingHorizontal: 8, borderRadius: 12, gap: 1 },
   count: { alignSelf: 'flex-start' },
-  person: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: c.line },
+  who: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+  person: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: c.line },
   see: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: c.line },
 }))

@@ -4,7 +4,7 @@ import Animated, { Easing, FadeIn, FadeOut, useAnimatedStyle, useReducedMotion, 
 import { mascotArt } from './art'
 import { makeFront } from './front'
 import { useSlowWork, useStore } from './store'
-import { Stool } from './TableArt'
+import { Stool } from './StreetCorner'
 import { c } from './theme'
 import { Pic, T, sheetLayers } from './ui'
 
@@ -44,7 +44,7 @@ export function BusyPop() {
       <Animated.View entering={ZoomIn.springify().damping(14)} style={s.card} accessibilityRole="progressbar" accessibilityLiveRegion="polite">
         <View style={{ alignItems: 'center' }}>
           <Animated.View style={[{ zIndex: 1 }, body]}><Pic still art={mascotArt[me?.mascot ?? 'frog']} size={52} /></Animated.View>
-          <View style={{ marginTop: -10 }}><Stool size={36} color={me?.color ?? 'green'} /></View>
+          <View style={{ marginTop: -6 }}><Stool size={44} color={c.stool[me?.color ?? 'green']} /></View>
         </View>
         <T kind="bold" style={{ textAlign: 'center' }}>{slow.words ? t(...slow.words) : t('Một chút nhé…', 'One sec…')}</T>
         <View style={s.line}><Animated.View style={[s.bar, bar]} /></View>
@@ -55,7 +55,7 @@ export function BusyPop() {
 
 const s = StyleSheet.create({
   back: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(16,26,58,0.25)', alignItems: 'center', justifyContent: 'center', zIndex: 1000 },
-  card: { backgroundColor: c.white, borderRadius: 24, paddingVertical: 18, paddingHorizontal: 22, alignItems: 'center', gap: 8, minWidth: 190, maxWidth: 260, shadowColor: '#101A3A', shadowOpacity: 0.18, shadowRadius: 20, shadowOffset: { width: 0, height: 8 } },
+  card: { backgroundColor: c.white, borderRadius: 18, paddingVertical: 18, paddingHorizontal: 22, alignItems: 'center', gap: 8, minWidth: 190, maxWidth: 260, shadowColor: '#101A3A', shadowOpacity: 0.18, shadowRadius: 20, shadowOffset: { width: 0, height: 8 } },
   line: { width: LINE, height: 4, borderRadius: 2, backgroundColor: c.line, overflow: 'hidden' },
   bar: { width: LINE * 0.4, height: 4, borderRadius: 2, backgroundColor: c.ink },
 })

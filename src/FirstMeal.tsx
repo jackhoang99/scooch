@@ -33,7 +33,7 @@ export function FirstMeal() {
 }
 
 const s = sheet(() => ({
-  box: { backgroundColor: c.white, borderRadius: 26, padding: 18, gap: 14 },
+  box: { backgroundColor: c.white, borderRadius: 16, padding: 18, gap: 14 },
   badge: { flex: 1, alignItems: 'center', gap: 2, paddingHorizontal: 4 },
   words: { textAlign: 'center', fontSize: 14, lineHeight: 19 },
 }))

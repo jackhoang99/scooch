@@ -198,7 +198,7 @@ function Discover() {
       </ScrollView>
       <View style={{ flex: 1 }} onLayout={(e) => e.nativeEvent.layout.height > 0 && setHeight(e.nativeEvent.layout.height)}>
         {!data && problem && <Stuck problem={problem} />}
-        {!data && !problem && height > 0 && <Bone style={{ height: card, marginHorizontal: 12, borderRadius: 34 }} />}
+        {!data && !problem && height > 0 && <Bone style={{ height: card, marginHorizontal: 12, borderRadius: 24 }} />}
         {data && !data.cityOpen && (
           <View style={s.empty}>
             <Pic art={extra.bell} size={96} />
@@ -222,7 +222,7 @@ function Discover() {
                 onPress: () => (list.length === 1 ? router.push(`/table/${list[0].id}`) : setDistrict(area)),
               }))}
             />
-            <T kind="small" color={c.soft} style={{ textAlign: 'center' }}>{t('Chạm vào một phường để xem các bàn ở đó.', 'Tap a ward to see its tables.')}</T>
+            <T kind="small" color={c.soft} style={{ textAlign: 'center' }}>{t('Kéo để di chuyển, chạm một phường để xem bàn.', 'Drag to move, tap a ward to see its tables.')}</T>
           </Appear>
         )}
         {height > 0 && shown && data?.cityOpen && mode === 'list' && (
@@ -282,11 +282,11 @@ function Discover() {
               <SignButton label={t('Quay lại bàn trước', 'Bring back the last table')} size={48} paint="#FFC21A" rim="#FFF4DC" disabled={!seen.length} onPress={rewind}>
                 <ArrowUUpLeftIcon size={21} color={INK} weight="bold" />
               </SignButton>
-              <SignButton label={t('Để sau', 'Pass')} size={64} paint="#FFF9E8" rim="#F2402F" disabled={!left.length} onPress={() => deck.current?.swipe(-1)}>
+              <SignButton label={t('Để sau', 'Pass')} size={64} paint="#FFFFFF" rim="#F2402F" disabled={!left.length} onPress={() => deck.current?.swipe(-1)}>
                 <XIcon size={30} color="#D42A1A" weight="bold" />
               </SignButton>
               {/* A word, not a plus: the empty stools and Host already have one. */}
-              <SignButton label={t('Xin ngồi ké', 'Scooch in')} size={64} wide={122} paint="#17A86B" rim="#FFFFFF" disabled={!left.length} onPress={() => deck.current?.swipe(1)}>
+              <SignButton label={t('Xin ngồi ké', 'Scooch in')} size={64} wide={122} paint="#0E8A57" rim="#FFFFFF" disabled={!left.length} onPress={() => deck.current?.swipe(1)}>
                 <T kind="bold" color="#FFFFFF" maxFontSizeMultiplier={1.15} style={{ fontSize: 18, lineHeight: 25 }}>{t('Xin ghế', 'Join')}</T>
               </SignButton>
               <SignButton label={t('Xem bàn', 'See the table')} size={48} paint="#2459BE" rim="#FFFFFF" disabled={!left.length} onPress={() => left[0] && router.push(`/table/${left[0].id}`)}>
@@ -321,10 +321,10 @@ const s = sheet(() => ({
   bar: { paddingHorizontal: 14, gap: 8, alignItems: 'center', paddingBottom: 10 },
   city: { flex: 1, minHeight: 44, justifyContent: 'center' },
   actions: { height: ACTIONS, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 11 },
-  search: { width: 44, height: 44, borderRadius: 16, backgroundColor: c.white, alignItems: 'center', justifyContent: 'center' },
-  find: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 14, marginBottom: 10, backgroundColor: c.white, borderRadius: 16, borderWidth: 2, borderColor: c.line, paddingHorizontal: 14, minHeight: 48 },
+  search: { width: 44, height: 44, borderRadius: 12, backgroundColor: c.white, alignItems: 'center', justifyContent: 'center' },
+  find: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 14, marginBottom: 10, backgroundColor: c.white, borderRadius: 12, paddingHorizontal: 14, minHeight: 48 },
   findInput: { flex: 1, fontFamily: body, fontSize: INPUT, color: c.ink, paddingVertical: 10, outlineStyle: 'none' } as object,
-  modes: { flexDirection: 'row', backgroundColor: c.white, borderRadius: 16, padding: 3, gap: 2 },
+  modes: { flexDirection: 'row', backgroundColor: c.white, borderRadius: 12, padding: 3, gap: 2 },
   mode: { width: 40, height: 38, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24 },
 }))

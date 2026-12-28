@@ -69,7 +69,7 @@ function Screens() {
   const { scheme } = useScheme()
   usePush()
   useMealCountdown()
-  // Right after someone signs up, once: what notifications and the rest are for, then the phone's own questions.
+  // Right after someone signs up, once: how the app works, and from there (on phones) what notifications and the rest are for.
   const id = me?.id
   useEffect(() => {
     if (!id) return
@@ -78,7 +78,7 @@ function Screens() {
     if (table || welcome)
       setTimeout(() => {
         if (table) router.push(`/table/${table}`)
-        if (welcome) router.push('/allow')
+        if (welcome) router.push('/tour?first=1')
       }, 400)
   }, [id])
   // Signed in, but no connection and nothing saved: not the same as someone new.
@@ -112,6 +112,7 @@ function Screens() {
         <Stack.Screen name="friends" />
         <Stack.Screen name="add" />
         <Stack.Screen name="bond/[id]" />
+        <Stack.Screen name="tour" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
         <Stack.Screen name="allow" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
       </Stack.Protected>
     </Stack>

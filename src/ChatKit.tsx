@@ -90,7 +90,6 @@ export function Gestures({ onReply, onHold, onLove, children }: { onReply?: () =
 export function quoteWords(q: Quote, t: (vi: string, en: string) => string) {
   if (q.kind === 'sticker') return 'Sticker'
   if (q.kind === 'spot') return t('Vị trí', 'Location')
-  if (q.kind === 'card') return `🎲 ${q.text}`
   return q.text
 }
 

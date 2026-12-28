@@ -6,7 +6,7 @@ import type { Person } from '../shared/core'
 import { bondStickers } from '../src/bondArt'
 import { Face } from '../src/Face'
 import { BONDS, bondName, bondWith } from '../src/friendship'
-import { ArrowLeftIcon, ChatCircleDotsIcon, UserPlusIcon } from '../src/icons'
+import { ArrowLeftIcon, ChatCircleDotsIcon } from '../src/icons'
 import { Decal, tilt } from '../src/Medal'
 import { Loading, Rise } from '../src/motion'
 import { canAdd, MetRow } from '../src/PeopleMet'
@@ -47,7 +47,6 @@ export default function Friends() {
       <View style={[s.bar, { paddingTop: top + 8 }]}>
         <Round label={t('Quay lại', 'Back')} onPress={back}><ArrowLeftIcon size={22} color={c.ink} weight="bold" /></Round>
         <T kind="title" accessibilityRole="header" style={{ flex: 1 }}>{t('Bạn ăn', 'Food friends')}</T>
-        <Round label={t('Thêm bạn ăn', 'Add friends')} onPress={() => router.push('/add')}><UserPlusIcon size={22} color={c.ink} weight="bold" /></Round>
       </View>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: bottom + 32, gap: 12 }} refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={c.ink} />}>
         {asks.map((f) => (
@@ -81,7 +80,7 @@ export default function Friends() {
                       <Decal of={bondStickers[bond.level - 1]} tier={1} size={30} />
                       <T kind="bold" numberOfLines={1} style={{ fontSize: 14, flexShrink: 1 }}>{name}</T>
                     </View>
-                    <T kind="small" color={c.soft} numberOfLines={1}>{bond.next ? t(`Sắp gặp: ${when(bond.next.at, lang)}`, `Next: ${when(bond.next.at, lang)}`) : last ? `${t(`${bond.meals.length} bữa`, plural(bond.meals.length, 'meal'))} · ${ago(last.at, lang)}` : t('Chưa có bữa nào chung', 'No meals together yet')}</T>
+                    <T kind="small" color={c.soft} numberOfLines={2}>{bond.next ? t(`Sắp gặp: ${when(bond.next.at, lang)}`, `Next: ${when(bond.next.at, lang)}`) : last ? `${t(`Ăn cùng ${ago(last.at, lang)}`, `Ate together ${ago(last.at, lang)}`)} · ${t(`${bond.meals.length} bữa`, plural(bond.meals.length, 'meal'))}` : t('Chưa có bữa nào chung', 'No meals together yet')}</T>
                   </View>
                 </Pressable>
                 <Round label={wrote ? t(`Nhắn ${f.name}, có tin mới`, `Message ${f.name}, new message`) : t(`Nhắn ${f.name}`, `Message ${f.name}`)} onPress={() => router.push(`/friend/${f.id}`)} style={{ backgroundColor: c.well }}>
@@ -132,7 +131,7 @@ export default function Friends() {
 
 const s = sheet(() => ({
   bar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 8 },
-  card: { backgroundColor: c.white, borderRadius: 24, padding: 14 },
+  card: { backgroundColor: c.white, borderRadius: 16, padding: 14 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   ignore: { flex: 1, minHeight: 46, borderWidth: 2, borderColor: c.line },
   dot: { position: 'absolute', top: 1, right: 1, width: 14, height: 14, borderRadius: 7, borderWidth: 2, borderColor: c.white, backgroundColor: '#E8412F' },

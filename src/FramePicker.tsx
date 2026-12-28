@@ -1,10 +1,10 @@
 import { Pressable, View } from 'react-native'
 import type { BadgeId } from '../shared/badges'
 import type { Person } from '../shared/core'
-import { badgeLook, tierOf } from './badges'
+import { tierOf } from './badges'
 import type { Badge } from './badges'
-import { Face } from './Face'
-import { CheckIcon, LockSimpleIcon } from './icons'
+import { Face, LockedFrame } from './Face'
+import { CheckIcon } from './icons'
 import { useStore } from './store'
 import { c, sheet } from './theme'
 import { T } from './ui'
@@ -29,7 +29,7 @@ export function FramePicker({ person, all, trying, wearing, clears, onTry }: { p
           <T kind="bold">{clears ? t('Không khung. Huy hiệu cũng sẽ gỡ khỏi hồ sơ.', 'No frame. This also takes your badges off your profile.') : t('Không khung. Chọn một cái để thử.', 'No frame. Tap one to try it on.')}</T>
         ) : (
           <>
-            <T kind="bold">{hidden ? t('Khung bí mật', 'Secret frame') : `${t(...at.name)}: ${t(...badgeLook[at.id].frame)}`}</T>
+            <T kind="bold">{hidden ? t('Khung bí mật', 'Secret frame') : t(...at.name)}</T>
             {at.level ? (
               <T kind="small" color={c.good}>{t('Đã mở khoá. Lưu để đeo.', 'Unlocked. Save to wear it.')}</T>
             ) : (
@@ -49,8 +49,8 @@ export function FramePicker({ person, all, trying, wearing, clears, onTry }: { p
           const name = b.secret && !b.level ? t('Khung bí mật', 'Secret frame') : t(...b.name)
           return (
             <Pressable key={b.id} onPress={() => onTry(b)} accessibilityRole="button" accessibilityLabel={b.level ? name : `${name}, ${t('chưa mở khoá', 'locked')}`} accessibilityState={{ selected: trying === b.id }} style={[s.cell, trying === b.id && { borderColor: c.ink }]}>
-              <View style={!b.level && { opacity: 0.6 }}><Face person={person} size={58} worn={frameOf(b)} still /></View>
-              {!b.level ? <View style={s.mark}><LockSimpleIcon size={13} color={c.white} weight="bold" /></View> : wearing === b.id && <View style={[s.mark, { backgroundColor: c.good }]}><CheckIcon size={13} color={c.white} weight="bold" /></View>}
+              {b.level ? <Face person={person} size={58} worn={frameOf(b)} still /> : <LockedFrame worn={frameOf(b)} size={58} />}
+              {b.level > 0 && wearing === b.id && <View style={[s.mark, { backgroundColor: c.good }]}><CheckIcon size={13} color={c.white} weight="bold" /></View>}
             </Pressable>
           )
         })}
@@ -60,7 +60,7 @@ export function FramePicker({ person, all, trying, wearing, clears, onTry }: { p
 }
 
 const s = sheet(() => ({
-  about: { backgroundColor: c.white, borderRadius: 20, paddingHorizontal: 16, paddingVertical: 12, gap: 6, minHeight: 84, justifyContent: 'center' },
+  about: { backgroundColor: c.white, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 12, gap: 6, minHeight: 84, justifyContent: 'center' },
   track: { height: 8, borderRadius: 4, backgroundColor: c.line, overflow: 'hidden' },
   fill: { height: 8, borderRadius: 4, backgroundColor: c.ink },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },

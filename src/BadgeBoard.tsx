@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
-import { ScrollView, Share, View } from 'react-native'
+import { Share, View } from 'react-native'
 import { useReducedMotion } from 'react-native-reanimated'
 import { BADGE_PINS } from '../shared/badges'
 import type { BadgeId } from '../shared/badges'
+import { INK } from './badgeArt'
 import { badgeLook, nextUps, rewards, tierOf } from './badges'
 import type { Badge } from './badges'
-import { CheckIcon, LockSimpleIcon, PlusIcon, SparkleIcon } from './icons'
+import { CaretRightIcon, CheckIcon, PencilSimpleIcon, PlusIcon, SparkleIcon } from './icons'
+import { Face, LockedFrame } from './Face'
 import { Medal, tilt } from './Medal'
 import { Press } from './motion'
 import { useBadges } from './newBadges'
@@ -15,11 +17,17 @@ import { c, sheet } from './theme'
 import { Btn, Sheet, T } from './ui'
 import type { Two } from './words'
 
-const FEW = 6
 const tier = (b: Badge, level = b.level) => tierOf(level, b.levels.length)
 
-/** Something a level gives you, earned or not. */
-function Reward({ words, on }: { words: Two; on: boolean }) {
+/** What a level looks like on you: your own mascot in its frame. Said in words only to a screen reader. */
+export function FrameLook({ badge: b, level, size, live }: { badge: Badge; level: number; size: number; live?: boolean }) {
+  const { t, me } = useStore()
+  if (!me) return null
+  return <View accessible accessibilityRole="image" accessibilityLabel={t(...rewards(b, level)[0])}><Face person={me} size={size} worn={{ id: b.id, tier: tier(b, level) }} live={live} still /></View>
+}
+
+/** Something a level lets you do, earned or not. How it looks is shown, never described. */
+export function Perk({ words, on }: { words: Two; on: boolean }) {
   const { t } = useStore()
   const color = on ? c.good : c.ink
   return (
@@ -42,7 +50,7 @@ function Bar({ badge: b }: { badge: Badge }) {
 
 /**
  * Your badges as things to wear: your mascot out on the street in the one you've chosen (or trying on what's
- * nearest), the next three to earn with what they give, then an album with a place for every sticker.
+ * nearest, with the two others you show stuck on the wall) and the next one to earn. The album with every sticker opens in a sheet, so the page stays short.
  */
 export function BadgeBoard() {
   const { t, me, call } = useStore()
@@ -62,9 +70,9 @@ export function BadgeBoard() {
   }, [fresh]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const earned = all.filter((b) => b.level > 0)
-  // Before the first one, the nearest is out on the street and the three after it are listed.
-  const [first, ...later] = nextUps(all, 4)
-  const near = earned.length ? nextUps(all) : later
+  // Before the first one, the nearest is out on the street and the one after it is listed.
+  const [first, ...later] = nextUps(all, 2)
+  const near = earned.length ? first : later[0]
   // Servers from before pins don't send any, so there's nowhere to put one.
   const canPin = me?.pins !== undefined
   const pins = (me?.pins ?? []).map((p) => p.id)
@@ -80,6 +88,8 @@ export function BadgeBoard() {
   }, [changing])
   if (!me || !all.length) return null
 
+  // Once there's something to wear, tapping the picture changes what's on it.
+  const swap = canPin && earned.length > 0
   const model = wearing ?? trying[turn % Math.max(1, trying.length)] ?? all[0]
   const save = (ids: BadgeId[]) => go(() => call('pins', { ids }))
   const wear = (id: BadgeId) => save([id, ...pins.filter((x) => x !== id)].slice(0, BADGE_PINS))
@@ -94,78 +104,53 @@ export function BadgeBoard() {
   return (
     <View style={{ gap: 18 }}>
       <View style={{ gap: 10 }}>
-        <T kind="title" style={s.head} accessibilityRole="header">{t('Huy hiệu của bạn', 'Your badges')}</T>
-        <Press onPress={() => setOpen(model.id)} accessibilityRole="button" accessibilityHint={t('Xem huy hiệu này', 'See this badge')}>
+        <View style={s.line}>
+          <T kind="title" style={[s.head, { flex: 1 }]} accessibilityRole="header">{t('Huy hiệu của bạn', 'Your badges')}</T>
+          <Press onPress={() => setEvery(true)} hitSlop={12} accessibilityRole="button" accessibilityLabel={t(`Xem tất cả huy hiệu, đã có ${earned.length} trên ${all.length}`, `See all badges, ${earned.length} of ${all.length} earned`)} style={s.all}>
+            {news.length > 0 && <View style={s.dot} />}
+            <T kind="bold">{`${earned.length}/${all.length}`}</T>
+            <CaretRightIcon size={15} color={c.ink} weight="bold" />
+          </Press>
+        </View>
+        <Press onPress={() => (swap ? setPicking(true) : setOpen(model.id))} accessibilityRole="button" accessibilityHint={swap ? t('Chọn huy hiệu để đeo', 'Choose badges to wear') : t('Xem huy hiệu này', 'See this badge')}>
           <StreetCorner
             person={me}
             worn={{ id: model.id, tier: tier(model) || tier(model, 1) }}
             over={wearing ? t('Đang đeo', 'Wearing') : model.level ? t('Có rồi, đeo thử', 'Yours to wear') : t('Đang thử', 'Trying on')}
             title={t(...model.name)}
-            line={t(...model.how(model.levels[done(model) ? model.level - 1 : model.level]))}
-            count={done(model) ? undefined : `${model.have}/${model.levels[model.level]}`}
+            line={swap ? undefined : t(...model.how(model.levels[done(model) ? model.level - 1 : model.level]))}
+            count={swap || done(model) ? undefined : `${model.have}/${model.levels[model.level]}`}
+            stuck={swap && Array.from({ length: BADGE_PINS - 1 }, (_, i) => {
+              const b = pinned[i + 1]
+              return b
+                ? <View key={i} style={{ transform: [{ rotate: tilt(i) }] }}><Medal id={b.id} tier={tier(b)} size={54} /></View>
+                : earned.length > i + 1 && <View key={i} style={[s.empty, { transform: [{ rotate: tilt(i) }] }]}><PlusIcon size={16} color={INK} weight="bold" /></View>
+            })}
           />
+          {/* Its tip points right, like the one on your profile. */}
+          {swap && <View style={s.pen}><View style={{ transform: [{ scaleX: -1 }] }}><PencilSimpleIcon size={17} color={c.ink} weight="bold" /></View></View>}
         </Press>
-        {!earned.length ? (
+        {!earned.length && (
           <T color={c.soft}>{t('Bấm vào để xem huy hiệu này cho bạn gì. Đeo lên thì cả bàn đều thấy.', 'Tap to see what it gives you. Wear it and your whole table sees it.')}</T>
-        ) : canPin && (
-          <Press onPress={() => setPicking(true)} accessibilityRole="button" accessibilityLabel={t('Chọn huy hiệu để đeo và khoe', 'Choose badges to wear and show')} style={s.shelf}>
-            {Array.from({ length: BADGE_PINS }, (_, i) => pinned[i]).map((b, i) => (
-              <View key={i} style={s.slot}>
-                {b ? <Medal id={b.id} tier={tier(b)} size={74} live /> : <View style={[s.empty, { transform: [{ rotate: tilt(i) }] }]}><PlusIcon size={20} color={c.soft} weight="bold" /></View>}
-                <T kind="bold" color={c.soft} style={{ fontSize: 12.5 }}>{i === 0 ? (b ? t('Đang đeo', 'Wearing') : t('Đeo', 'Wear')) : b ? t('Đang khoe', 'On show') : t('Khoe', 'Show')}</T>
-              </View>
-            ))}
-          </Press>
         )}
       </View>
 
-      {near.length > 0 && (
-        <View style={{ gap: 10 }}>
-          <T kind="title" style={s.head} accessibilityRole="header">{t('Kiếm tiếp theo', 'Next to earn')}</T>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -18, flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 18, gap: 12 }}>
-            {near.map((b) => (
-              <Press key={b.id} onPress={() => setOpen(b.id)} accessibilityRole="button" accessibilityLabel={`${t(...b.name)}. ${t(...b.how(b.levels[b.level]))}. ${b.have}/${b.levels[b.level]}`} style={s.near}>
-                <View style={[s.line, { gap: 12 }]}>
-                  {/* In its next colour, so you see what you're working towards. */}
-                  <Medal id={b.id} tier={tier(b, b.level + 1)} size={92} live />
-                  <View style={{ flex: 1 }}>
-                    <T kind="small" color={c.soft}>{t(...b.name)}</T>
-                    <T kind="bold" style={{ fontSize: 17, lineHeight: 23 }}>{t(...b.how(b.levels[b.level]))}</T>
-                  </View>
-                </View>
-                <Bar badge={b} />
-                <View style={{ gap: 4 }}>{rewards(b, b.level + 1).map((r) => <Reward key={r[1]} words={r} on={false} />)}</View>
-              </Press>
-            ))}
-          </ScrollView>
-        </View>
+      {near && (
+        <Press onPress={() => setOpen(near.id)} accessibilityRole="button" accessibilityLabel={`${t('Kiếm tiếp theo', 'Next to earn')}: ${t(...near.name)}. ${t(...near.how(near.levels[near.level]))}. ${near.have}/${near.levels[near.level]}`} style={s.near}>
+          {/* You in the frame it brings, so you see what you're working towards. */}
+          <FrameLook badge={near} level={near.level + 1} size={62} live />
+          <View style={{ flex: 1, gap: 5 }}>
+            <T kind="small" color={c.soft}>{t('Kiếm tiếp theo', 'Next to earn')}</T>
+            <T kind="bold" style={{ fontSize: 15, lineHeight: 20 }}>{t(...near.how(near.levels[near.level]))}</T>
+            <Bar badge={near} />
+            {near.perks[near.level + 1] && <Perk words={near.perks[near.level + 1]!} on={false} />}
+          </View>
+        </Press>
       )}
 
-      <View style={s.card}>
-        <View style={s.line}>
-          <T kind="title" style={[s.head, { flex: 1 }]} accessibilityRole="header">{t('Tất cả huy hiệu', 'All badges')}</T>
-          <T kind="bold" color={c.soft}>{`${earned.length}/${all.length}`}</T>
-        </View>
-        <View style={[s.grid, { gap: 0, marginHorizontal: -8 }]}>
-          {(every ? wall : wall.slice(0, Math.max(FEW, Math.ceil(earned.length / 3) * 3))).map((b, i) => {
-            const hidden = b.secret && !b.level
-            return (
-              <Press key={b.id} disabled={hidden} onPress={() => setOpen(b.id)} accessibilityRole="button" accessibilityLabel={hidden ? t('Huy hiệu bí mật', 'Secret badge') : `${t(...b.name)}. ${t(...b.how(b.levels[done(b) ? b.level - 1 : b.level]))}`} style={s.spotIn}>
-                <View style={{ transform: [{ rotate: tilt(i) }] }}><Medal id={hidden ? null : b.id} tier={tier(b)} size={100} live={b.level > 0} /></View>
-                {!hidden && !done(b) && <View style={s.count}><T kind="bold" color={c.white} style={{ fontSize: 12, lineHeight: 16 }}>{`${b.have}/${b.levels[b.level]}`}</T></View>}
-                <T kind="bold" style={s.name} numberOfLines={2}>{hidden ? '???' : t(...b.name)}</T>
-                <T kind="small" color={c.soft} style={s.how}>{hidden ? t('Bí mật. Cứ ăn rồi biết.', 'Secret. Keep eating.') : done(b) ? t('Đã đạt hết!', 'All done!') : t(...b.how(b.levels[b.level]))}</T>
-                {news.includes(b.id) && <View style={s.new}><T kind="bold" color="#101A3A" style={{ fontSize: 11, lineHeight: 15 }}>{t('Mới', 'New')}</T></View>}
-              </Press>
-            )
-          })}
-        </View>
-        <Btn tone="white" label={every ? t('Thu gọn', 'Show less') : t(`Xem cả ${all.length} huy hiệu`, `See all ${all.length} badges`)} onPress={() => setEvery(!every)} style={s.edge} />
-      </View>
-
       <Sheet open={picking} onClose={() => setPicking(false)}>
-        <T kind="title">{t('Đeo và khoe', 'Wear and show')}</T>
-        <T color={c.soft}>{t('Huy hiệu đầu tiên là khung và danh hiệu của bạn. Hai cái sau hiện trên hồ sơ.', 'The first one is your frame and title. The next two show on your profile.')}</T>
+        <T kind="title">{t('Đeo huy hiệu', 'Wear badges')}</T>
+        <T color={c.soft}>{t(`Đeo tối đa ${BADGE_PINS} cái. Cái số 1 là khung của bạn.`, `Wear up to ${BADGE_PINS}. Number 1 is your frame.`)}</T>
         <View style={s.grid}>
           {earned.map((b) => {
             const i = pins.indexOf(b.id)
@@ -182,32 +167,56 @@ export function BadgeBoard() {
         <Btn label={t('Xong', 'Done')} onPress={() => setPicking(false)} />
       </Sheet>
 
-      <Sheet open={!!shown} onClose={() => setOpen(null)}>
+      {/* One sheet with two pages: every badge, and the one you tapped. Closing a badge goes back to the rest. */}
+      <Sheet open={!!shown || every} page={open ?? 'all'} onClose={() => (shown ? setOpen(null) : setEvery(false))}>
+        {!shown && every && (
+          <>
+            <View style={{ paddingRight: 52 }}><T kind="title" accessibilityRole="header">{`${t('Huy hiệu', 'Badges')} · ${earned.length}/${all.length}`}</T></View>
+            <View style={s.wall}>
+              {wall.map((b, i) => {
+                const hidden = b.secret && !b.level
+                return (
+                  <Press key={b.id} disabled={hidden} onPress={() => setOpen(b.id)} accessibilityRole="button" accessibilityLabel={hidden ? t('Huy hiệu bí mật', 'Secret badge') : `${t(...b.name)}. ${t(...b.how(b.levels[done(b) ? b.level - 1 : b.level]))}`} style={s.spotIn}>
+                    <View style={{ transform: [{ rotate: tilt(i) }] }}><Medal id={hidden ? null : b.id} tier={tier(b)} size={88} live={b.level > 0} /></View>
+                    {!hidden && !done(b) && <View style={s.count}><T kind="bold" color={c.white} style={{ fontSize: 12, lineHeight: 16 }}>{`${b.have}/${b.levels[b.level]}`}</T></View>}
+                    <T kind="bold" style={s.name} numberOfLines={2}>{hidden ? '???' : t(...b.name)}</T>
+                    {news.includes(b.id) && <View style={s.new}><T kind="bold" color="#101A3A" style={{ fontSize: 11, lineHeight: 15 }}>{t('Mới', 'New')}</T></View>}
+                  </Press>
+                )
+              })}
+            </View>
+          </>
+        )}
         {shown && (
           <>
             <StreetCorner
               person={me}
               worn={{ id: shown.id, tier: tier(shown) || tier(shown, 1) }}
-              over={pins[0] === shown.id ? t('Đang đeo', 'Wearing') : shown.level ? t('Của bạn', 'Yours') : t('Đang thử', 'Trying on')}
+              over={pins.includes(shown.id) ? t('Đang đeo', 'Wearing') : shown.level ? t('Của bạn', 'Yours') : t('Đang thử', 'Trying on')}
               title={t(...shown.name)}
-              line={shown.level === 0 ? t('Bạn sẽ trông thế này khi đạt được.', 'How you’ll look once you earn it.') : done(shown) ? t('Đã đạt hết!', 'All done!') : t('Khung đẹp hơn ở mỗi bậc.', 'The frame gets better with every level.')}
+              line={done(shown) ? t('Đã đạt hết!', 'All done!') : undefined}
             />
-            {!done(shown) && <Bar badge={shown} />}
             {shown.levels.map((n, i) => {
               const on = i < shown.level
+              const next = i === shown.level
               return (
-                <View key={n} style={[s.level, on && { backgroundColor: c.goodFill }]}>
-                  <Medal id={shown.id} tier={tier(shown, i + 1)} size={66} live={on} />
-                  <View style={{ flex: 1, gap: 4 }}>
-                    <T kind="bold">{t(...shown.how(n))}</T>
-                    {rewards(shown, i + 1).map((r) => <Reward key={r[1]} words={r} on={on} />)}
+                <View key={n} style={[s.level, on && { backgroundColor: c.goodFill }, next && { backgroundColor: c.white }]}>
+                  {/* Room all round, because lanterns and chopsticks stick out. */}
+                  <View style={{ marginVertical: 10, marginHorizontal: 12 }}>
+                    {on ? <FrameLook badge={shown} level={i + 1} size={88} live />
+                      : <View accessible accessibilityRole="image" accessibilityLabel={`${t(...rewards(shown, i + 1)[0])}, ${t('chưa mở khoá', 'locked')}`}><LockedFrame worn={{ id: shown.id, tier: tier(shown, i + 1) }} size={88} far={!next} /></View>}
                   </View>
-                  {!on && <LockSimpleIcon size={18} color={c.soft} weight="bold" />}
+                  <View style={{ flex: 1, gap: 8 }}>
+                    <T kind="bold" color={on || next ? c.ink : c.soft} style={{ fontSize: 16.5, lineHeight: 22 }}>{t(...shown.how(n))}</T>
+                    {shown.perks[i + 1] && <Perk words={shown.perks[i + 1]!} on={on} />}
+                    {next && <Bar badge={shown} />}
+                  </View>
+                  {on && <View style={s.tick}><CheckIcon size={14} color="#FFFFFF" weight="bold" /></View>}
                 </View>
               )
             })}
             {shown.level > 0 && canPin && (
-              pins[0] === shown.id
+              pins.includes(shown.id)
                 ? <Btn tone="white" disabled={busy} label={t('Tháo ra', 'Take it off')} onPress={() => drop(shown.id)} />
                 : <Btn disabled={busy} label={t('Đeo huy hiệu này', 'Wear this badge')} onPress={() => wear(shown.id)} />
             )}
@@ -220,13 +229,14 @@ export function BadgeBoard() {
 }
 
 const s = sheet(() => ({
-  shelf: { flexDirection: 'row', backgroundColor: c.white, borderRadius: 24, paddingVertical: 12 },
-  slot: { flex: 1, alignItems: 'center', gap: 5 },
-  empty: { width: 58, height: 58, margin: 8, borderRadius: 14, borderWidth: 2, borderStyle: 'dashed', borderColor: c.soft, alignItems: 'center', justifyContent: 'center' },
+  empty: { width: 42, height: 42, margin: 6, borderRadius: 12, borderWidth: 2, borderStyle: 'dashed', borderColor: INK, backgroundColor: '#FFFFFF99', alignItems: 'center', justifyContent: 'center' },
+  pen: { position: 'absolute', left: 12, top: 226, width: 34, height: 34, borderRadius: 17, backgroundColor: c.white, alignItems: 'center', justifyContent: 'center' },
   head: { fontSize: 20, lineHeight: 30 },
-  card: { backgroundColor: c.white, borderRadius: 26, padding: 16, gap: 14 },
+  all: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: c.white, borderRadius: 15, paddingLeft: 12, paddingRight: 8, paddingVertical: 4 },
+  dot: { width: 9, height: 9, borderRadius: 5, backgroundColor: '#F2402F' },
+  wall: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -8 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  near: { width: 290, borderRadius: 24, backgroundColor: c.white, padding: 14, gap: 12 },
+  near: { flexDirection: 'row', alignItems: 'center', gap: 24, borderRadius: 16, backgroundColor: c.white, paddingVertical: 18, paddingLeft: 24, paddingRight: 16 },
   track: { flex: 1, height: 12, borderRadius: 6, backgroundColor: c.line, overflow: 'hidden' },
   fill: { height: 12, borderRadius: 6 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
@@ -235,9 +245,8 @@ const s = sheet(() => ({
   spotIn: { width: '33.33%', alignItems: 'center', paddingHorizontal: 4, paddingBottom: 14 },
   count: { backgroundColor: c.ink, borderRadius: 10, paddingHorizontal: 9, paddingVertical: 2, marginTop: -13 },
   name: { textAlign: 'center', fontSize: 14, lineHeight: 19, marginTop: 2 },
-  how: { textAlign: 'center', fontSize: 12.5, lineHeight: 17 },
   new: { position: 'absolute', top: 7, right: 7, backgroundColor: '#FFC21A', borderRadius: 9, paddingHorizontal: 7, paddingVertical: 1 },
   spot: { position: 'absolute', top: 7, right: 7, width: 24, height: 24, borderRadius: 12, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center' },
-  level: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.well, borderRadius: 20, padding: 12 },
-  edge: { borderWidth: 2, borderColor: c.line },
+  level: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.well, borderRadius: 18, padding: 10, paddingRight: 16 },
+  tick: { width: 26, height: 26, borderRadius: 13, backgroundColor: c.good, alignItems: 'center', justifyContent: 'center' },
 }))

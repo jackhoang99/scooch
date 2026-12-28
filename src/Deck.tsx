@@ -218,7 +218,7 @@ function Card({ top, gone, width, yes, no, fromLeft, onGone, onLeave, flingRef, 
 
 const s = sheet(() => ({
   card: { ...StyleSheet.absoluteFill },
-  lifted: { borderRadius: 34, boxShadow: `0 18px 40px ${c.shade}2E` },
+  lifted: { borderRadius: 24, boxShadow: `0 18px 40px ${c.shade}2E` },
   stamp: { position: 'absolute', top: 26, paddingHorizontal: 16, paddingVertical: 4, borderWidth: 6, borderRadius: 16, backgroundColor: '#FFFFFFE6' },
   yes: { left: 20, borderColor: '#0E8A57' },
   no: { right: 20, borderColor: '#D42A1A' },

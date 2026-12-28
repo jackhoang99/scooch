@@ -12,7 +12,7 @@ import { Map } from './Map'
 import { Appear, Bone, Press, Rise } from './motion'
 import { openLink } from './open'
 import { useStore } from './store'
-import { c, sheet } from './theme'
+import { c, sheet, paint } from './theme'
 import { INPUT, Btn, Input, Pic, Round, Sheet, T } from './ui'
 import { useFrame } from './frame'
 
@@ -72,7 +72,7 @@ export function PlaceSheet({ open, onClose, query, setQuery, onSearch, area, fou
           </View>
           <View style={s.search}>
             <Input value={query} onChangeText={setQuery} onSubmitEditing={onSearch} returnKeyType="search" maxLength={80} clearButtonMode="while-editing" placeholder={t('Tên quán hoặc món', 'Restaurant name or dish')} placeholderTextColor={c.soft} accessibilityLabel={t('Tìm quán', 'Search restaurants')} style={s.searchField} />
-            <Round label={t('Tìm', 'Search')} onPress={onSearch} disabled={!found || query.trim().length < 2} style={{ backgroundColor: c.ink }}><MagnifyingGlassIcon size={20} color={c.white} weight="bold" /></Round>
+            <Round label={t('Tìm', 'Search')} onPress={onSearch} disabled={!found || query.trim().length < 2} style={{ backgroundColor: paint.go }}><MagnifyingGlassIcon size={20} color="#FFFFFF" weight="bold" /></Round>
           </View>
           {!found ? (
             [0, 1, 2, 3].map((i) => <Bone key={i} style={{ height: 88, borderRadius: 18 }} />)
@@ -159,7 +159,7 @@ function PlaceView({ f, area, onBack, onPick }: { f: Found; area: string; onBack
       </Appear>
       <View style={s.buttons}>
         <Btn label={t('Chọn quán này', 'Choose this place')} onPress={onPick} />
-        <Btn tone="white" style={s.edge} icon={<MapPinIcon size={18} color={c.ink} weight="fill" />} label={t('Xem trên Google Maps', 'Open in Google Maps')} onPress={() => openLink(google)} />
+        <Btn tone="white" icon={<MapPinIcon size={18} color={c.ink} weight="fill" />} label={t('Xem trên Google Maps', 'Open in Google Maps')} onPress={() => openLink(google)} />
       </View>
 
       <View style={{ gap: 10 }}>
@@ -193,15 +193,14 @@ function PlaceView({ f, area, onBack, onPick }: { f: Found; area: string; onBack
 }
 
 const s = sheet(() => ({
-  row: { backgroundColor: c.white, borderRadius: 18, padding: 10, flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 2, borderColor: c.line },
+  row: { backgroundColor: c.white, borderRadius: 16, padding: 10, flexDirection: 'row', alignItems: 'center', gap: 12 },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  searchField: { flex: 1, minWidth: 0, height: 48, borderRadius: 24, backgroundColor: c.white, borderWidth: 2, borderColor: c.line, paddingHorizontal: 18, fontFamily: 'Lexend_400Regular', fontSize: INPUT, color: c.ink },
+  searchField: { flex: 1, minWidth: 0, height: 48, borderRadius: 12, backgroundColor: c.white, paddingHorizontal: 18, fontFamily: 'Lexend_400Regular', fontSize: INPUT, color: c.ink },
   back: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', paddingVertical: 6 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   pill: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, marginLeft: 4 },
   credit: { position: 'absolute', left: 10, bottom: 8, right: 10, textShadowColor: '#000000aa', textShadowRadius: 4 },
   buttons: { gap: 10 },
-  edge: { borderWidth: 2, borderColor: c.ink },
-  review: { backgroundColor: c.white, borderRadius: 18, padding: 14, gap: 8, borderWidth: 2, borderColor: c.line },
+  review: { backgroundColor: c.white, borderRadius: 16, padding: 14, gap: 8 },
   face: { width: 32, height: 32, borderRadius: 16 },
 }))

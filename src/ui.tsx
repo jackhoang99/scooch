@@ -4,7 +4,7 @@ import * as Haptics from 'expo-haptics'
 import { play } from './sound'
 import { useUp } from './up'
 import { Image } from 'expo-image'
-import { Children, Fragment, useEffect, useRef, useState } from 'react'
+import { Children, Fragment, cloneElement, isValidElement, useEffect, useRef, useState } from 'react'
 import type { ComponentRef, ComponentType, ReactNode } from 'react'
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import type { PressableProps, StyleProp, TextInputProps, TextProps, TextStyle, ViewStyle } from 'react-native'
@@ -14,7 +14,7 @@ import { extra } from './art'
 import { boxFocused, useKeyboardOpen } from './keyboard'
 import { Float, Press } from './motion'
 import { troubleWords, useStore } from './store'
-import { c, sheet, body, bold, display } from './theme'
+import { c, sheet, body, bold, display, paint } from './theme'
 import { useScheme } from './scheme'
 
 type TProps = TextProps & { kind?: 'body' | 'bold' | 'title' | 'big' | 'small'; color?: string; style?: StyleProp<TextStyle> }
@@ -45,12 +45,17 @@ export const Pic = ({ art, size, style, still }: { art: number; size: number; st
   )
 
 type BtnProps = Omit<PressableProps, 'children' | 'style'> & { label: string; tone?: 'ink' | 'white' | 'plain' | 'danger'; icon?: ReactNode; style?: StyleProp<ViewStyle>; /** Text color, for buttons on a dark background. */ color?: string }
-export const Btn = ({ label, tone = 'ink', icon, style, disabled, color, ...rest }: BtnProps) => (
-  <Press accessibilityRole="button" disabled={disabled} {...rest} style={[s.btn, tones[tone], disabled && s.off, style]}>
-    {icon}
-    <T kind="bold" color={color ?? (tone === 'ink' ? c.white : tone === 'danger' ? c.danger : c.ink)} style={{ textAlign: 'center', flexShrink: 1 }}>{label}</T>
-  </Press>
-)
+/** A painted sign to press: green for the main thing on a screen, cream for the rest, red for what can't be undone. `plain` is only words. */
+export const Btn = ({ label, tone = 'ink', icon, style, disabled, color, ...rest }: BtnProps) => {
+  const ink = color ?? (tone === 'white' ? paint.ink : tone === 'plain' ? c.ink : '#FFFFFF')
+  return (
+    <Press accessibilityRole="button" disabled={disabled} {...rest} style={[s.btn, tones[tone], style, tone !== 'plain' && s.painted, disabled && s.off]}>
+      {tone !== 'plain' && <View pointerEvents="none" style={[s.rim, { borderColor: tone === 'white' ? paint.rim : '#FFFFFF' }]} />}
+      {isValidElement<{ color?: string }>(icon) ? cloneElement(icon, { color: ink }) : icon}
+      <T kind="bold" color={ink} style={{ textAlign: 'center', flexShrink: 1 }}>{label}</T>
+    </Press>
+  )
+}
 
 export const Round = ({ label, children, style, ...rest }: Omit<PressableProps, 'style'> & { label: string; children: ReactNode; style?: StyleProp<ViewStyle> }) => (
   <Press accessibilityRole="button" accessibilityLabel={label} depth={0.88} {...rest} style={[s.round, style]}>{children}</Press>
@@ -60,7 +65,7 @@ export const Chip = ({ label, on, onPress, art, look, style }: { label: string; 
   <Press accessibilityRole="button" accessibilityState={{ selected: !!on }} depth={0.92} onPress={() => (void Haptics.selectionAsync().catch(() => {}), play('tap'), onPress())} style={[s.chip, on && s.chipOn, on && look, style]}>
     {!!look && !on && <View style={[s.chipDot, look]} />}
     {art !== undefined && <Pic art={art} size={26} />}
-    <T kind="bold" color={on ? (look ? '#FFFFFF' : c.white) : c.ink} style={{ fontSize: 14 }}>{label}</T>
+    <T kind="bold" color={on && look ? '#FFFFFF' : paint.ink} style={{ fontSize: 14 }}>{label}</T>
   </Press>
 )
 export const Chips = ({ children }: { children: ReactNode }) => <View style={s.chips}>{children}</View>
@@ -110,16 +115,16 @@ export function Input({ value = '', onChangeText, ...rest }: Omit<TextInputProps
   )
 }
 
-export const Field = ({ label, note, style, ...rest }: TextInputProps & { label: string; note?: string }) => (
+export const Field = ({ label, note, noteStyle, style, ...rest }: TextInputProps & { label: string; note?: string; noteStyle?: StyleProp<TextStyle> }) => (
   <View style={{ gap: 6 }}>
     <T kind="bold">{label}</T>
     {/* Number boxes drop anything that isn't a digit, so those do get written back. */}
     {rest.keyboardType ? (
-      <TextInput accessibilityLabel={label} placeholderTextColor={c.soft} {...rest} style={[s.field, style]} />
+      <TextInput accessibilityLabel={label} placeholderTextColor={paint.soft} {...rest} style={[s.field, style]} />
     ) : (
-      <Input accessibilityLabel={label} placeholderTextColor={c.soft} {...rest} style={[s.field, style]} />
+      <Input accessibilityLabel={label} placeholderTextColor={paint.soft} {...rest} style={[s.field, style]} />
     )}
-    {note && <T kind="small" color={c.soft}>{note}</T>}
+    {note && <T kind="small" color={c.soft} style={noteStyle}>{note}</T>}
   </View>
 )
 
@@ -140,7 +145,7 @@ export const Glass = ({ style, children, tint, still }: { style?: StyleProp<View
 export const sheetLayers: ComponentType[] = []
 
 /** A panel that slides up from the bottom. */
-export function Sheet({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
+export function Sheet({ open, onClose, page, children }: { open: boolean; onClose: () => void; /** Which of its pages a sheet with several is on, so each starts at the top. */ page?: string; children: ReactNode }) {
   const { bottom } = useSafeAreaInsets()
   const { t } = useStore()
   useUp(open)
@@ -150,7 +155,7 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} tabIndex={-1} />
         <View style={s.sheet}>
           <Round label={t('Đóng', 'Close')} onPress={onClose} style={s.close}><XIcon size={18} color={c.ink} weight="bold" /></Round>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 22, paddingTop: 0, paddingBottom: bottom + 22, gap: 16 }}>{children}</ScrollView>
+          <ScrollView key={page} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 22, paddingTop: 0, paddingBottom: bottom + 22, gap: 16 }}>{children}</ScrollView>
         </View>
         {sheetLayers.map((L, i) => <L key={i} />)}
       </KeyboardAvoidingView>
@@ -230,15 +235,18 @@ const s = sheet(() => ({
   small: { fontFamily: body, fontSize: 13.5, lineHeight: 19 },
   title: { fontFamily: display, fontSize: 24, lineHeight: 35 },
   big: { fontFamily: display, fontSize: 32, lineHeight: 45 },
-  btn: { minHeight: 56, borderRadius: 18, paddingHorizontal: 22, flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center' },
+  btn: { minHeight: 54, borderRadius: 16, paddingHorizontal: 22, flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center' },
   down: { opacity: 0.75, transform: [{ scale: 0.97 }] },
-  off: { opacity: 0.35 },
-  round: { width: 48, height: 48, borderRadius: 24, backgroundColor: c.white, alignItems: 'center', justifyContent: 'center' },
+  /** The sign's thick bottom edge. */
+  painted: { borderWidth: 0, boxShadow: `0 4px 0 ${paint.ink}`, marginBottom: 4 },
+  rim: { position: 'absolute', left: 3, right: 3, top: 3, bottom: 3, borderWidth: 1.8, borderRadius: 11 },
+  off: { opacity: 0.4 },
+  round: { width: 46, height: 46, borderRadius: 23, backgroundColor: c.white, alignItems: 'center', justifyContent: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { minHeight: 44, borderRadius: 14, paddingHorizontal: 14, backgroundColor: c.white, flexDirection: 'row', gap: 6, alignItems: 'center' },
+  chip: { minHeight: 44, borderRadius: 11, borderWidth: 2.2, borderColor: 'transparent', paddingHorizontal: 13, backgroundColor: paint.paper, flexDirection: 'row', gap: 6, alignItems: 'center' },
   chipDot: { width: 12, height: 12, borderRadius: 6 },
-  chipOn: { backgroundColor: c.ink },
-  field: { minHeight: 54, borderRadius: 16, borderWidth: 2, borderColor: c.line, backgroundColor: c.white, paddingHorizontal: 16, paddingVertical: 12, fontFamily: body, fontSize: INPUT, color: c.ink },
+  chipOn: { backgroundColor: paint.picked, borderColor: paint.ink },
+  field: { minHeight: 54, borderRadius: 12, borderWidth: 1.5, borderColor: c.line, backgroundColor: paint.paper, paddingHorizontal: 16, paddingVertical: 12, fontFamily: body, fontSize: INPUT, color: paint.ink },
   sheetWrap: { flex: 1, justifyContent: 'flex-end', backgroundColor: c.scrim },
   sheet: { backgroundColor: c.paper, borderTopLeftRadius: 30, borderTopRightRadius: 30, maxHeight: '88%', width: '100%', maxWidth: 480, alignSelf: 'center' },
   close: { alignSelf: 'flex-end', margin: 12, marginBottom: 0, width: 44, height: 44 },
@@ -250,10 +258,10 @@ const s = sheet(() => ({
     boxShadow: `0 10px 30px ${c.shade}24, 0 1px 2px ${c.shade}1A`,
   },
   groupTitle: { fontSize: 13.5, lineHeight: 18, textTransform: 'uppercase', letterSpacing: 0.6, paddingHorizontal: 6 },
-  group: { backgroundColor: c.white, borderRadius: 24, overflow: 'hidden' },
+  group: { backgroundColor: c.white, borderRadius: 16, overflow: 'hidden' },
   divider: { height: 1.5, backgroundColor: c.paper, marginLeft: 64 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingHorizontal: 14, paddingVertical: 10 },
   rowIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   stuck: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18, padding: 28, backgroundColor: c.paper },
 }))
-const tones = sheet(() => ({ ink: { backgroundColor: c.ink }, white: { backgroundColor: c.white }, plain: { backgroundColor: 'transparent' }, danger: { backgroundColor: c.dangerFill } }))
+const tones = sheet(() => ({ ink: { backgroundColor: paint.go }, white: { backgroundColor: paint.paper }, plain: { backgroundColor: 'transparent' }, danger: { backgroundColor: paint.stop } }))

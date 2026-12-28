@@ -65,6 +65,6 @@ export default function Play() {
 
 const s = sheet(() => ({
   head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  game: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 26, padding: 18 },
-  who: { gap: 12, backgroundColor: '#DCE4F7', borderRadius: 26, padding: 16 },
+  game: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 16, padding: 18 },
+  who: { gap: 12, backgroundColor: '#DCE4F7', borderRadius: 16, padding: 16 },
 }))

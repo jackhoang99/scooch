@@ -5,6 +5,7 @@ import type { ScrollView } from 'react-native'
 import type { ComponentRef } from 'react'
 import Animated from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { BY_ITSELF } from '../../shared/core'
 import type { TableView } from '../../shared/core'
 import { extra } from '../../src/art'
 import { useData, useDo, usePull, useStore } from '../../src/store'
@@ -12,7 +13,6 @@ import { useSaved } from '../../src/saved'
 import { useReadMarks } from '../../src/unread'
 import { Loading, Pulse, Rise } from '../../src/motion'
 import { backToLive, useLive } from '../../src/liveMode'
-import { INK } from '../../src/badgeArt'
 import { SignButton } from '../../src/SignButton'
 import { StreetRow } from '../../src/StreetRow'
 import type { Stamp } from '../../src/StreetRow'
@@ -21,7 +21,7 @@ import { useTop } from '../../src/top'
 import { c, sheet } from '../../src/theme'
 import { Btn, Label, Pic, Stuck, T } from '../../src/ui'
 import { clockTime, day, when } from '../../src/when'
-import { reasonName } from '../../src/words'
+import { offWords, reasonName } from '../../src/words'
 
 /** How many tables a section shows before "See all". */
 const FEW = 3
@@ -66,7 +66,7 @@ export default function Plans() {
           </View>
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <Btn label={t('Tìm bàn', 'Find a table')} style={{ flex: 1, minHeight: 48 }} onPress={() => router.navigate('/')} />
-            <Btn tone="white" label={t('Mở bàn', 'Host one')} style={{ flex: 1, minHeight: 48, borderWidth: 2, borderColor: c.ink }} onPress={() => router.push('/new')} />
+            <Btn tone="white" label={t('Mở bàn', 'Host one')} style={{ flex: 1, minHeight: 48 }} onPress={() => router.push('/new')} />
           </View>
         </Rise>
       )}
@@ -140,7 +140,7 @@ function NextUp({ table: x }: { table: TableView }) {
       note={sure ? null : { text: t('Chưa chốt kèo', 'Not confirmed yet'), loud: true }}
       onOpen={() => router.push(`/table/${x.id}`)}
     >
-      <SignButton label={go} size={46} wide="100%" paint={asks || fresh ? '#D42A1A' : '#17A86B'} rim="#FFFFFF" onPress={() => (isLive ? (backToLive(), router.navigate('/')) : router.push(x.chat && !asks ? `/chat/${x.id}` : `/table/${x.id}`))}>
+      <SignButton label={go} size={46} wide="100%" paint={asks || fresh ? '#D42A1A' : '#0E8A57'} rim="#FFFFFF" onPress={() => (isLive ? (backToLive(), router.navigate('/')) : router.push(x.chat && !asks ? `/chat/${x.id}` : `/table/${x.id}`))}>
         {isLive && <Pulse color="#FFFFFF" size={7} />}
         <T kind="bold" color="#FFFFFF">{go}</T>
       </SignButton>
@@ -167,6 +167,7 @@ function Row({ table: x }: { table: TableView }) {
   const said = !todo && !x.over && last?.kind === 'text' ? `${x.people.find((p) => p.id === last.from)?.name ?? '…'}: ${last.text}` : null
   return (
     <StreetRow
+      past={x.over}
       table={x}
       over={when(x.at, lang)}
       stamp={standing(x, t)}
@@ -186,12 +187,12 @@ function CalledOff() {
     <View style={s.off}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Pic art={extra.sleep} size={48} />
-        <T kind="title" style={{ flex: 1, fontSize: 18, lineHeight: 25 }}>{me!.notices.every((n) => n.removed) ? t('Bạn không còn ghế', 'You lost a stool') : t('Có thay đổi ở bàn của bạn', 'Your plans changed')}</T>
+        <T kind="title" style={{ flex: 1, fontSize: 18, lineHeight: 25 }}>{me!.notices.every((n) => n.removed) ? t('Bạn không còn ghế', 'You lost a stool') : t('Kèo của bạn đã bị huỷ', 'Your plan was cancelled')}</T>
       </View>
       {me!.notices.map((n) => (
         <View key={n.id} style={{ gap: 2 }}>
           <T kind="bold">{n.title} · {when(n.at, lang)}</T>
-          {n.removed ? <T color={c.soft}>{t('Chủ bàn đã sắp xếp lại và bạn không còn ghế ở bàn này. Còn nhiều bàn khác đang chờ bạn!', 'The host changed who’s coming, and you no longer have a stool. Plenty of other tables would love to have you!')}</T> : <T color={c.soft}>{t(`${n.host}: ${reasonName[n.reason][0].toLowerCase()}`, `${n.host}: ${reasonName[n.reason][1].toLowerCase()}`)}{n.note ? ` · “${n.note}”` : ''}</T>}
+          {n.removed ? <T color={c.soft}>{t('Chủ bàn đã sắp xếp lại và bạn không còn ghế ở bàn này. Còn nhiều bàn khác đang chờ bạn!', 'The host changed who’s coming, and you no longer have a stool. Plenty of other tables would love to have you!')}</T> : <T color={c.soft}>{n.host === BY_ITSELF ? t(...offWords(n).why) : `${t(`${n.host}: ${reasonName[n.reason][0].toLowerCase()}`, `${n.host}: ${reasonName[n.reason][1].toLowerCase()}`)}${n.note ? ` · “${n.note}”` : ''}`}</T>}
         </View>
       ))}
       <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -205,6 +206,6 @@ const s = sheet(() => ({
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   less: { alignSelf: 'center', paddingVertical: 6, paddingHorizontal: 12 },
   off: { backgroundColor: c.white, borderRadius: 16, padding: 16, gap: 10, borderWidth: 2.6, borderColor: '#D42A1A' },
-  nothing: { gap: 14, backgroundColor: c.white, borderRadius: 16, borderWidth: 2.6, borderColor: INK, padding: 16 },
+  nothing: { gap: 14, backgroundColor: c.white, borderRadius: 16, padding: 16 },
   empty: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 14, paddingBottom: 60 },
 }))

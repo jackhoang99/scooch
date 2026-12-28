@@ -11,16 +11,19 @@ import { offerPush } from '../src/push'
 import { revive } from '../src/draft'
 import type { Draft } from '../src/draft'
 import { dropDraft, keepDraft, savedDraft } from '../src/drafts'
-import { dishArt } from '../src/art'
 import { ArrowLeftIcon, MinusIcon, PlusIcon } from '../src/icons'
+import { StoolSteps } from '../src/signupArt'
 import { useData, useDo, useStore } from '../src/store'
 import type { Found } from '../src/google'
 import { PlacePicker } from '../src/PlacePicker'
-import { TableArt } from '../src/TableArt'
-import { Tint } from '../src/motion'
-import { c, sheet } from '../src/theme'
-import { Btn, Chip, Chips, Field, Pic, Round, T } from '../src/ui'
-import { money } from '../src/when'
+import { INK } from '../src/badgeArt'
+import { foodStickers } from '../src/foodArt'
+import { Decal } from '../src/Medal'
+import { WideSign } from '../src/StreetMoment'
+import { TableSetup } from '../src/StreetTable'
+import { c, sheet, paint } from '../src/theme'
+import { Btn, Chip, Chips, Field, Round, T } from '../src/ui'
+import { clockTime, day, money } from '../src/when'
 import { WhenPicker, anyFree, atHour, isFree } from '../src/WhenPicker'
 import { dishName, forName, forNote, payName, payNote, tableLangName, vibeName, vibeNote } from '../src/words'
 import { forLook, vibeLook } from '../src/vibes'
@@ -43,16 +46,20 @@ export default function New() {
 
 /** Hosting builds a real table as you go: dish, then place, then stools. */
 function Form({ onRestart }: { onRestart: () => void }) {
-  const { t, me, call } = useStore()
+  const { t, lang, me, call } = useStore()
   const { go, busy } = useDo()
   const { top, bottom } = useSafeAreaInsets()
   const typing = useKeyboardOpen()
   const keep = useKeepInView()
-  const { height } = useFrame()
+  const { height, width } = useFrame()
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => new Date(Date.now() + i * DAY).setHours(0, 0, 0, 0)), [])
   // Closed the form halfway last time? Carry on from there.
   const [old] = useState(() => revive(savedDraft(), me!.id, days, Date.now()))
   const [step, setStep] = useState(old?.step ?? 0)
+  // Each step starts at the top, where the picture is.
+  useEffect(() => keep.ref.current?.scrollTo({ y: 0, animated: false }), [step]) // eslint-disable-line react-hooks/exhaustive-deps
+  // The furthest they've got, so going back doesn't take anything off the table.
+  const [far, setFar] = useState(step)
   const [dish, setDish] = useState<Dish>(old?.dish ?? 'pho')
   const [city, setCity] = useState(old?.city ?? me!.city)
   const [area, setArea] = useState(old?.area ?? '')
@@ -101,7 +108,7 @@ function Form({ onRestart }: { onRestart: () => void }) {
   const heads = [t('Ăn món gì?', 'What are you eating?'), t('Khi nào, ở đâu?', 'When and where?'), t('Nói chuyện gì?', 'What’s the talk?'), t('Tiền nong và câu hỏi', 'Money and one question')]
 
   const next = async () => {
-    if (step < 3) return setStep(step + 1)
+    if (step < 3) return (setFar(Math.max(far, step + 1)), setStep(step + 1))
     let id = ''
     const done = await go(async () => {
       // Only a Google place the host didn't rename keeps its id and coordinates.
@@ -120,19 +127,21 @@ function Form({ onRestart }: { onRestart: () => void }) {
   }
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? undefined : 'height'} style={{ flex: 1, backgroundColor: c.ground[dish] }}>
-      <Tint color={c.ground[dish]} />
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? undefined : 'height'} style={{ flex: 1, backgroundColor: c.paper }}>
       <View style={[s.top, { paddingTop: top + 10 }]}>
         <Round label={t('Quay lại', 'Back')} onPress={() => (step ? setStep(step - 1) : router.canGoBack() ? router.back() : router.replace('/'))}><ArrowLeftIcon size={22} color={c.ink} weight="bold" /></Round>
-        <View style={s.dots} accessibilityLabel={t(`Bước ${step + 1} trên 4`, `Step ${step + 1} of 4`)}>{[0, 1, 2, 3].map((i) => <View key={i} style={[s.dot, i <= step && { backgroundColor: c.ink }]} />)}</View>
+        <StoolSteps at={step} of={4} person={me!} label={t(`Bước ${step + 1} trên 4`, `Step ${step + 1} of 4`)} />
       </View>
       {/* On iPhone the list makes room for the keyboard itself and keeps the box you're typing in above it. */}
-      <ScrollView key={step} {...keep} keyboardShouldPersistTaps="handled" keyboardDismissMode={dismissMode} contentContainerStyle={s.in}>
-        {step !== 1 && (
-          <View style={{ alignItems: 'center' }}>
-            <TableArt size={step === 3 ? Math.min(170, height * 0.19) : Math.min(270, height * 0.3)} dish={dish} people={[me!]} seats={seats} />
-          </View>
-        )}
+      <ScrollView {...keep} keyboardShouldPersistTaps="handled" keyboardDismissMode={dismissMode} contentContainerStyle={s.in}>
+        {/* Your table, filling in as you answer. What you've already set stays when you go back a step. */}
+        <TableSetup
+          me={me!} dish={dish} area={area} vibe={vibe} title={title.trim()} width={width - 40} height={Math.round(Math.min(300, Math.max(212, height * 0.34)))}
+          time={hour === null ? '' : `${day(at, lang)} ${clockTime(at)}`}
+          seats={far >= 2 ? seats : undefined}
+          cost={far < 3 ? undefined : pay === 'treat' ? t(...payName.treat) : thousand ? `${pay === 'price' ? '' : '~'}${money(thousand * 1000)}` : ''}
+          question={far < 3 ? undefined : question.trim()}
+        />
         {old && step === old.step && (
           <View style={s.resume}>
             <T style={{ flex: 1 }}>{t('Tiếp tục bàn bạn đang mở dở.', 'Picking up where you left off.')}</T>
@@ -144,9 +153,9 @@ function Form({ onRestart }: { onRestart: () => void }) {
         {step === 0 && (
           <View style={s.grid}>
             {dishes.map((d) => (
-              <Pressable key={d} onPress={() => setDish(d)} accessibilityRole="button" accessibilityState={{ selected: d === dish }} style={[s.dish, d === dish && { backgroundColor: c.ink }]}>
-                <Pic art={dishArt[d]} size={46} />
-                <T kind="small" color={d === dish ? c.white : c.ink} style={{ textAlign: 'center', fontSize: 13, letterSpacing: -0.2 }}>{t(...dishName[d])}</T>
+              <Pressable key={d} onPress={() => setDish(d)} accessibilityRole="button" accessibilityState={{ selected: d === dish }} style={({ pressed }) => [s.dish, d === dish && { backgroundColor: '#FFD65C', borderColor: INK }, pressed && { transform: [{ scale: 0.95 }] }]}>
+                <Decal of={foodStickers[d]} tier={1} size={50} />
+                <T kind={d === dish ? 'bold' : 'small'} color={INK} style={{ textAlign: 'center', fontSize: 13, letterSpacing: -0.2 }}>{t(...dishName[d])}</T>
               </Pressable>
             ))}
           </View>
@@ -180,7 +189,7 @@ function Form({ onRestart }: { onRestart: () => void }) {
             </View>
             <View style={{ gap: 8 }}>
               <T kind="bold">{t('Không khí của bàn', 'The table’s vibe')}</T>
-              <Chips>{vibes.map((v) => <Chip key={v} label={`${vibeLook[v].emoji} ${t(...vibeName[v])}`} on={v === vibe} onPress={() => setVibe(v === vibe ? null : v)} style={v === vibe ? { backgroundColor: vibeLook[v].color } : undefined} />)}</Chips>
+              <Chips>{vibes.map((v) => <Chip key={v} label={`${vibeLook[v].emoji} ${t(...vibeName[v])}`} on={v === vibe} onPress={() => setVibe(v === vibe ? null : v)} />)}</Chips>
               <T kind="small" color={c.soft}>{vibe ? t(...vibeNote[vibe]) : t('Không bắt buộc. Giúp mọi người biết bàn có hợp với mình không.', 'Optional. Helps people know if the table is for them.')}</T>
             </View>
             <View style={{ gap: 8 }}>
@@ -209,7 +218,7 @@ function Form({ onRestart }: { onRestart: () => void }) {
       </ScrollView>
       <View style={[{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: bottom + 16 }, typing && s.away]}>
         {!!missing && !busy && <T kind="small" color={c.soft} accessibilityLiveRegion="polite" style={{ textAlign: 'center', marginBottom: 8 }}>{missing}</T>}
-        <Btn label={step < 3 ? t('Tiếp', 'Next') : t('Mở bàn', 'Open the table')} onPress={next} disabled={!!missing || busy} />
+        <WideSign label={step < 3 ? t('Tiếp', 'Next') : t('Mở bàn', 'Open the table')} onPress={() => void next()} disabled={!!missing || busy} />
       </View>
     </KeyboardAvoidingView>
   )
@@ -218,11 +227,9 @@ function Form({ onRestart }: { onRestart: () => void }) {
 const s = sheet(() => ({
   away: { position: 'absolute', opacity: 0, pointerEvents: 'none' },
   top: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 18, paddingBottom: 6 },
-  dots: { flex: 1, flexDirection: 'row', gap: 6, paddingRight: 8 },
-  dot: { flex: 1, height: 8, borderRadius: 4, backgroundColor: '#FFFFFF99' },
   in: { padding: 20, gap: 20 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
-  dish: { width: 80, minHeight: 92, borderRadius: 20, backgroundColor: c.white, alignItems: 'center', justifyContent: 'center', paddingVertical: 6, paddingHorizontal: 2, gap: 2 },
-  resume: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.frost, borderRadius: 18, paddingLeft: 14, paddingVertical: 4 },
+  dish: { width: 80, minHeight: 96, borderRadius: 16, borderWidth: 2.2, borderColor: 'transparent', backgroundColor: paint.paper, alignItems: 'center', justifyContent: 'center', paddingVertical: 6, paddingHorizontal: 2, gap: 2 },
+  resume: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.white, borderRadius: 16, paddingLeft: 14, paddingVertical: 4 },
   count: { flexDirection: 'row', alignItems: 'center', gap: 10 },
 }))

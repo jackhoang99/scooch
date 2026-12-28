@@ -1,4 +1,5 @@
-import type { FriendMessage, RemoveReason, CancelReason, Diet, Dish, GuestNote, HostNote, Language, Pay, Problem, Reaction, Sign, Sticker, TableLang, Vibe } from '../shared/core'
+import { BY_ITSELF } from '../shared/core.ts'
+import type { Notice, FriendMessage, RemoveReason, CancelReason, Diet, Dish, GuestNote, HostNote, Language, Pay, Problem, Reaction, Sign, Sticker, TableLang, Vibe } from '../shared/core'
 
 export type Lang = 'vi' | 'en'
 /** Both languages sit side by side in the code, so neither gets forgotten. */
@@ -14,6 +15,8 @@ export const dietName: Record<Diet, Two> = {
   vegetarian: ['Ăn chay', 'Vegetarian'], 'no-beef': ['Không ăn bò', 'No beef'], 'no-seafood': ['Không hải sản', 'No seafood'],
   'no-spice': ['Không ăn cay', 'Nothing spicy'], halal: ['Halal', 'Halal'],
 }
+/** What someone doesn't eat, in their own words, or what they ticked before there was room to write it. */
+export const avoids = (p: { avoid?: string; diets: Diet[] }, t: (vi: string, en: string) => string) => p.avoid ?? p.diets.map((d) => t(...dietName[d])).join(', ')
 export const stickerName: Record<Sticker, Two> = {
   joy: ['Vui xỉu', 'So funny'], clock: ['Đúng giờ', 'On time'], yum: ['Sành ăn', 'Knows food'], ear: ['Biết lắng nghe', 'Good listener'],
   fire: ['Chuyện hay', 'Great stories'], heart: ['Muốn ăn cùng nữa', 'Again please'],
@@ -55,23 +58,28 @@ export const problemText: Record<Problem | 'offline' | 'oops' | 'location' | 'to
   location: ['Scooch chưa được xem vị trí. Bật trong Cài đặt của máy nhé.', 'Scooch can’t see your location. Turn it on in your phone’s Settings.'],
 }
 
-export const cards: Two[] = [
-  ['Món nào bạn ăn ba ngày liền vẫn không chán?', 'What could you eat three days in a row?'],
-  ['Quán ruột mà bạn ngại chia sẻ vì sợ đông?', 'Which favourite spot do you keep secret so it won’t get busy?'],
-  ['Lần gần nhất bạn cười đau bụng là vì chuyện gì?', 'What last made you laugh until it hurt?'],
-  ['Nếu được nghỉ làm một tháng có lương, tuần đầu bạn làm gì?', 'You get a month off with pay. What happens in week one?'],
-  ['Món nào ai cũng khen mà bạn không hiểu nổi?', 'Which dish does everyone love that you just don’t get?'],
-  ['Điều nhỏ xíu nào dạo này làm bạn vui?', 'What tiny thing has made you happy lately?'],
-  ['Bạn từng mê điều gì hồi bé mà giờ kể ra thấy quê?', 'What were you obsessed with as a kid that’s embarrassing now?'],
-  ['Phở Bắc hay phở Nam? Bảo vệ ý kiến trong 30 giây.', 'Northern or southern phở? Defend it in 30 seconds.'],
-  ['Ai trong bàn này có vẻ nấu ăn ngon nhất? Chỉ tay nào.', 'Who here looks like the best cook? Point on three.'],
-  ['Lời khuyên dở nhất bạn từng nghe theo?', 'What’s the worst advice you ever followed?'],
-]
-
 export const languageName: Record<Language, Two> = {
   vi: ['Tiếng Việt', 'Vietnamese'], en: ['Tiếng Anh', 'English'], ko: ['Tiếng Hàn', 'Korean'], ja: ['Tiếng Nhật', 'Japanese'], zh: ['Tiếng Trung', 'Chinese'],
   fr: ['Tiếng Pháp', 'French'], de: ['Tiếng Đức', 'German'], es: ['Tiếng Tây Ban Nha', 'Spanish'], th: ['Tiếng Thái', 'Thai'],
+  yue: ['Tiếng Quảng Đông', 'Cantonese'], id: ['Tiếng Indonesia', 'Indonesian'], ms: ['Tiếng Mã Lai', 'Malay'], tl: ['Tiếng Philippines', 'Filipino'], km: ['Tiếng Khmer', 'Khmer'],
+  lo: ['Tiếng Lào', 'Lao'], my: ['Tiếng Miến Điện', 'Burmese'], hmn: ['Tiếng H’Mông', 'Hmong'], mn: ['Tiếng Mông Cổ', 'Mongolian'], hi: ['Tiếng Hindi', 'Hindi'],
+  ta: ['Tiếng Tamil', 'Tamil'], bn: ['Tiếng Bengal', 'Bengali'], ur: ['Tiếng Urdu', 'Urdu'], ne: ['Tiếng Nepal', 'Nepali'], ru: ['Tiếng Nga', 'Russian'],
+  uk: ['Tiếng Ukraina', 'Ukrainian'], pl: ['Tiếng Ba Lan', 'Polish'], cs: ['Tiếng Séc', 'Czech'], hu: ['Tiếng Hungary', 'Hungarian'], ro: ['Tiếng Romania', 'Romanian'],
+  bg: ['Tiếng Bulgaria', 'Bulgarian'], el: ['Tiếng Hy Lạp', 'Greek'], it: ['Tiếng Ý', 'Italian'], pt: ['Tiếng Bồ Đào Nha', 'Portuguese'], nl: ['Tiếng Hà Lan', 'Dutch'],
+  sv: ['Tiếng Thuỵ Điển', 'Swedish'], no: ['Tiếng Na Uy', 'Norwegian'], da: ['Tiếng Đan Mạch', 'Danish'], fi: ['Tiếng Phần Lan', 'Finnish'], tr: ['Tiếng Thổ Nhĩ Kỳ', 'Turkish'],
+  ar: ['Tiếng Ả Rập', 'Arabic'], he: ['Tiếng Do Thái', 'Hebrew'], fa: ['Tiếng Ba Tư', 'Persian'], sw: ['Tiếng Swahili', 'Swahili'], vsl: ['Ngôn ngữ ký hiệu', 'Sign language'],
 }
+/** Each language as its own speakers write it. */
+export const ownName: Record<Language, string> = {
+  vi: 'Tiếng Việt', en: 'English', ko: '한국어', ja: '日本語', zh: '中文', fr: 'Français', de: 'Deutsch', es: 'Español',
+  th: 'ไทย', yue: '廣東話', id: 'Bahasa Indonesia', ms: 'Bahasa Melayu', tl: 'Filipino', km: 'ខ្មែរ', lo: 'ລາວ', my: 'မြန်မာ',
+  hmn: 'Hmoob', mn: 'Монгол', hi: 'हिन्दी', ta: 'தமிழ்', bn: 'বাংলা', ur: 'اردو', ne: 'नेपाली', ru: 'Русский',
+  uk: 'Українська', pl: 'Polski', cs: 'Čeština', hu: 'Magyar', ro: 'Română', bg: 'Български', el: 'Ελληνικά', it: 'Italiano',
+  pt: 'Português', nl: 'Nederlands', sv: 'Svenska', no: 'Norsk', da: 'Dansk', fi: 'Suomi', tr: 'Türkçe', ar: 'العربية',
+  he: 'עברית', fa: 'فارسی', sw: 'Kiswahili', vsl: '🤟',
+}
+/** The languages someone speaks. */
+export const speaksOf = (p: { languages: Language[]; speaks?: Language[] }) => p.speaks ?? p.languages
 export const tableLangName: Record<TableLang, Two> = { vi: ['Nói tiếng Việt', 'In Vietnamese'], en: ['Nói tiếng Anh', 'In English'], both: ['Trao đổi Việt–Anh', 'Vietnamese–English exchange'] }
 export const reactionName: Record<Reaction, Two> = { yum: ['Ngon quá', 'Yum'], fire: ['Đỉnh', 'Fire'], lol: ['Haha', 'Haha'], love: ['Yêu thích', 'Love'], clap: ['Vỗ tay', 'Clap'] }
 export const reactionEmoji: Record<Reaction, string> = { yum: '😋', fire: '🔥', lol: '😂', love: '❤️', clap: '👏' }
@@ -120,24 +128,6 @@ export const signName: Record<Sign, Two> = {
 export const spiceName: Record<1 | 2 | 3, Two> = { 1: ['Không cay', 'No chilli'], 2: ['Cay vừa', 'A little heat'], 3: ['Cay xé lưỡi', 'Bring all the chilli'] }
 export const drinkName: Record<1 | 2 | 3, Two> = { 1: ['Không uống', 'Doesn’t drink'], 2: ['Thỉnh thoảng', 'Sometimes'], 3: ['Một hai ba dzô', 'Always up for a round'] }
 
-/** "This or that": quick picks. Their order matters, as with prompts. PAIRS in shared/core.ts counts them. */
-export const pairs: [Two, Two][] = [
-  [['Phở Bắc', 'Northern phở'], ['Phở Nam', 'Southern phở']],
-  [['Cà phê sữa đá', 'Iced milk coffee'], ['Trà sữa', 'Milk tea']],
-  [['Ăn sáng sớm', 'Early breakfast'], ['Ăn khuya', 'Late-night food']],
-  [['Quán vỉa hè', 'Street stall'], ['Nhà hàng máy lạnh', 'Air-con restaurant']],
-  [['Mình gọi món cho cả bàn', 'I order for everyone'], ['Ai gọi nấy', 'Everyone picks their own']],
-  [['Nước mắm', 'Fish sauce'], ['Tương ớt', 'Chilli sauce']],
-  [['Chụp hình món trước', 'Photo first'], ['Ăn liền', 'Eat right away']],
-  [['Tới sớm 10 phút', '10 minutes early'], ['Tới trễ “một xíu”', '“Just a bit” late']],
-]
-
-/** Food levels, from trying new dishes. See FOOD_LEVELS in shared/core.ts for how many each takes. */
-export const foodLevelName: Two[] = [['Ham thử', 'Taster'], ['Thợ săn món', 'Dish hunter'], ['Bậc thầy món ăn', 'Food master']]
-
-/** A few meals in, people earn a title. */
-export const milestones: [number, Two][] = [[5, ['Khách quen', 'Regular']], [10, ['Dân sành ăn', 'Food lover']], [25, ['Trùm kèo', 'Table legend']], [50, ['Huyền thoại', 'Legend of the street']]]
-export const milestone = (meals: number) => [...milestones].reverse().find(([n]) => meals >= n)?.[1] ?? null
 
 /** "1 meal", "3 meals": English needs the s, Vietnamese doesn't. */
 export const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`
@@ -180,6 +170,11 @@ export const reasonName: Record<CancelReason, Two> = {
   sick: ['Mình bị ốm', 'I’m unwell'], emergency: ['Có việc gấp', 'Something urgent came up'], 'place-closed': ['Quán đóng cửa', 'The place is closed'],
   'too-few': ['Chưa đủ người', 'Not enough people'], 'plans-changed': ['Kế hoạch thay đổi', 'My plans changed'], other: ['Lý do khác', 'Something else'],
 }
+/** Why a table was called off, for whoever it was called off on. */
+export const offWords = (n: Notice): { title: Two; why: Two } =>
+  n.host === BY_ITSELF
+    ? { title: [`“${n.title}” đã tự huỷ`, `“${n.title}” was called off`], why: ['Trước giờ ăn 1 tiếng vẫn chưa ai vào.', 'Nobody had joined an hour before.'] }
+    : { title: [`${n.host} đã huỷ “${n.title}”`, `${n.host} called off “${n.title}”`], why: [reasonName[n.reason][0] + (n.note ? ` · “${n.note}”` : ''), reasonName[n.reason][1] + (n.note ? ` · “${n.note}”` : '')] }
 
 /** A friend's message in one line, for lists, banners and reports. Never spells out where someone is. */
 export const friendWords = (m: Pick<FriendMessage, 'kind' | 'text'>): Two => (m.kind === 'sticker' ? ['Sticker', 'Sticker'] : m.kind === 'spot' ? ['📍 Vị trí', '📍 Location'] : [m.text, m.text])

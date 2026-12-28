@@ -118,7 +118,7 @@ export default function Post() {
           {x.over ? (
             <T kind="small" color="#FFFFFFCC">{t(...problemText['meal-over'])}</T>
           ) : (
-            <T kind="small" color="#FFFFFF99" numberOfLines={2}>{story ? t('Mọi người ở thành phố này thấy trong 24 giờ.', 'Everyone in this city sees it for 24 hours.') : t('Lên Khám phá, ai ở thành phố này cũng thấy trong 7 ngày.', 'Goes on Explore, where everyone in this city sees it for 7 days.')}</T>
+            <T kind="small" color="#FFFFFF99" numberOfLines={2}>{story ? t('Mọi người ở thành phố này thấy trong 24 giờ.', 'Everyone in this city sees it for 24 hours.') : t('Lên Khám phá và ở lại tới khi bạn xoá.', 'Goes on Explore and stays until you take it down.')}</T>
           )}
         </View>
         <Pressable onPress={() => void post()} disabled={busy || x.over} accessibilityRole="button" accessibilityLabel={story ? t('Đăng lên tin của bạn', 'Share to your story') : t('Đăng bài', 'Post')} style={({ pressed }) => [s.share, (busy || x.over) && { opacity: 0.4 }, pressed && { transform: [{ scale: 0.96 }] }]}>

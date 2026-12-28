@@ -6,25 +6,23 @@ import { c, sheet } from './theme'
 import { T } from './ui'
 import type { Two } from './words'
 
-type Some = Pick<Profile, 'name' | 'foods' | 'languages' | 'prompts' | 'work'> & Partial<Pick<Profile, 'home' | 'sign' | 'mbti' | 'spice' | 'drinks' | 'picks'>>
+type Some = Pick<Profile, 'name' | 'languages' | 'prompts' | 'work'> & Partial<Pick<Profile, 'home' | 'spice' | 'drinks'>>
 
-/** How many of the basics strip someone has filled in, out of five. */
-const basicsDone = (p: Some) => [p.home?.trim(), p.sign, p.mbti, p.spice, p.drinks].filter(Boolean).length
+/** How many of the basics strip someone has filled in, out of three. A star sign is optional, so it doesn't count. */
+const basicsDone = (p: Some) => [p.home?.trim(), p.spice, p.drinks].filter(Boolean).length
 
 /** How complete a profile is. Hosts say yes more easily to people they can picture. */
 export const strength = (p: Some) =>
-  Math.min(
-    100,
-    (p.name.trim() ? 5 : 0) + (p.foods.length ? 10 : 0) + (p.languages.length ? 10 : 0) + (p.work.trim() ? 10 : 0) +
-      Math.min(3, p.prompts.length) * 15 + basicsDone(p) * 2 + ((p.picks?.length ?? 0) >= 4 ? 10 : 0),
+  Math.round(
+    (p.name.trim() ? 5 : 0) + (p.languages.length ? 10 : 0) + (p.work.trim() ? 15 : 0) +
+      Math.min(3, p.prompts.length) * 15 + (basicsDone(p) * 25) / 3,
   )
 
 /** What's missing most, and which page of the profile form fills it. Null once everything is there. */
 const missing = (p: Some): { tip: Two; step: number } | null => {
   const left = 3 - p.prompts.length
-  if (left > 0) return { tip: [`Thêm ${left} câu nữa, chủ bàn dễ gật đầu hơn`, `Add ${left} more ${left === 1 ? 'prompt' : 'prompts'}: hosts say yes more often`], step: 5 }
-  if ((p.picks?.length ?? 0) < 4) return { tip: ['Chơi vài câu "chọn một", ai cũng tò mò', 'Answer a few “this or that” picks: everyone reads them'], step: 4 }
-  if (!p.home?.trim() || !p.sign || !p.mbti) return { tip: ['Thêm quê, cung, MBTI để người khác có chuyện hỏi', 'Add your hometown, sign or MBTI: easy openers'], step: 3 }
+  if (left > 0) return { tip: [`Thêm ${left} câu nữa, chủ bàn dễ gật đầu hơn`, `Add ${left} more ${left === 1 ? 'prompt' : 'prompts'}: hosts like that`], step: 4 }
+  if (!p.home?.trim()) return { tip: ['Thêm quê để người khác có chuyện hỏi', 'Add your hometown: an easy opener'], step: 3 }
   if (!p.work.trim()) return { tip: ['Kể bạn làm gì để có chuyện mở lời', 'Say what you do, to give people an opener'], step: 3 }
   if (!p.spice || !p.drinks) return { tip: ['Bạn ăn cay, uống bia tới đâu? Thêm vào nhé', 'Add how much chilli you take and whether you drink'], step: 2 }
   return null

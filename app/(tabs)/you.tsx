@@ -6,9 +6,7 @@ import type { ComponentRef } from 'react'
 import Animated from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChatCircleDotsIcon, EyeIcon, GearSixIcon, PencilSimpleIcon } from '../../src/icons'
-import { badgeLook } from '../../src/badges'
 import { INK } from '../../src/badgeArt'
-import { Medal } from '../../src/Medal'
 import { Cover, sceneOf } from '../../src/Cover'
 import { SignButton } from '../../src/SignButton'
 import { Face, wornBy } from '../../src/Face'
@@ -57,7 +55,7 @@ export default function You() {
         </View>
       )}
 
-      {/* You in front of the ward you picked, the numbers hosts check, and the two things you'd do with it. */}
+      {/* You in front of the ward you picked, the numbers hosts check, and how it looks to them. Your picture opens Edit profile. */}
       <View style={s.head}>
         <Pressable onPress={() => router.push('/edit?step=0&tab=scene')} accessibilityRole="button" accessibilityLabel={t(`Đổi nền. Đang là ${scene}`, `Change your background. Now ${scene}`)} style={s.cover}>
           <Cover area={scene} color={me.color} zoom={0.58} mark={0.52} />
@@ -68,35 +66,32 @@ export default function You() {
             {inboxCount > 0 && <View pointerEvents="none" style={s.badge}><T kind="bold" color="#FFFFFF" style={{ fontSize: 11.5, lineHeight: 16 }}>{inboxCount > 9 ? '9+' : inboxCount}</T></View>}
           </View>
           <View>
-            <SignButton label={me.email ? t('Cài đặt', 'Settings') : t('Cài đặt. Email chưa xác nhận', 'Settings. Email not confirmed')} size={46} paint="#FFF9E8" rim="#F2402F" onPress={() => router.push('/settings')}><GearSixIcon size={22} color={INK} weight="bold" /></SignButton>
+            <SignButton label={me.email ? t('Cài đặt', 'Settings') : t('Cài đặt. Email chưa xác nhận', 'Settings. Email not confirmed')} size={46} paint="#FFFFFF" rim="#F2402F" onPress={() => router.push('/settings')}><GearSixIcon size={22} color={INK} weight="bold" /></SignButton>
             {!me.email && <View pointerEvents="none" style={s.todo} />}
           </View>
         </View>
         <View style={s.body}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: worn ? 18 : 14 }}>
-            <Pressable onPress={() => router.push('/edit?step=0')} accessibilityRole="button" accessibilityLabel={t('Đổi linh vật và khung', 'Change your mascot and frame')} style={({ pressed }) => [{ marginTop: -54, marginLeft: worn ? 6 : 0 }, pressed && { transform: [{ scale: 0.95 }] }]}>
+            <Pressable onPress={() => router.push('/edit')} accessibilityRole="button" accessibilityLabel={t('Sửa hồ sơ', 'Edit profile')} style={({ pressed }) => [{ marginTop: -54, marginLeft: worn ? 6 : 0 }, pressed && { transform: [{ scale: 0.95 }] }]}>
               <Face person={me} size={96} live />
-              <View style={s.pencil}><PencilSimpleIcon size={15} color={INK} weight="bold" /></View>
+              {/* Turned so its tip points at the picture. */}
+              <View style={s.pencil}><View style={{ transform: [{ scaleX: -1 }] }}><PencilSimpleIcon size={15} color={INK} weight="bold" /></View></View>
             </Pressable>
             <View style={{ flex: 1 }}>
               <T kind="big" numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 25, lineHeight: 36 }} accessibilityRole="header">{me.name}</T>
               {me.username ? <T kind="bold" color={c.soft} numberOfLines={1} style={{ fontSize: 14, lineHeight: 20 }}>@{me.username}</T> : null}
             </View>
           </View>
-          {worn && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: -4 }}><Medal id={worn.id} tier={worn.tier} size={26} /><T kind="bold" numberOfLines={1} style={{ flex: 1, fontSize: 14, lineHeight: 20 }}>{t(...badgeLook[worn.id].name)}</T></View>}
           <View style={s.stats}>
             <Stat n={me.meals} small={t('bữa đã ăn', me.meals === 1 ? 'meal' : 'meals')} hint={t('Xem hành trình của bạn', 'See your journey')} onPress={() => router.push('/journey')} />
             {rate === null ? <Stat n={t('Mới', 'New')} small={t('dùng Scooch', 'to Scooch')} /> : <Stat n={rate} unit="%" small={t('có mặt', 'showed up')} />}
             <Stat n={me.friends.length} small={t('bạn ăn', me.friends.length === 1 ? 'food friend' : 'food friends')} hint={t('Xem bạn ăn', 'See your food friends')} onPress={() => router.push('/friends')} />
           </View>
-          <View style={{ flexDirection: 'row', gap: 10 }}>
-            <View style={{ flex: 1 }}><SignButton label={t('Sửa hồ sơ', 'Edit profile')} size={50} wide="100%" paint="#2459BE" rim="#FFFFFF" onPress={() => router.push('/edit')}><T kind="bold" color="#FFFFFF">{t('Sửa hồ sơ', 'Edit profile')}</T></SignButton></View>
-            <View style={{ flex: 1 }}><SignButton label={t('Xem thử', 'Preview')} size={50} wide="100%" paint="#FFF9E8" rim="#F2402F" onPress={() => setPreview(true)}><EyeIcon size={19} color={INK} weight="bold" /><T kind="bold" color={INK}>{t('Xem thử', 'Preview')}</T></SignButton></View>
-          </View>
+          <SignButton label={t('Xem thử', 'Preview')} size={50} wide="100%" paint="#FFFFFF" rim="#F2402F" onPress={() => setPreview(true)}><EyeIcon size={19} color={INK} weight="bold" /><T kind="bold" color={INK}>{t('Xem thử', 'Preview')}</T></SignButton>
         </View>
       </View>
 
-      {/* Only while something's missing: Edit profile is right above for everything else. */}
+      {/* Only while something's missing: your picture above opens Edit profile for everything else. */}
       {strength(me) < 100 && <View style={s.card}><Strength person={me} onPress={() => router.push(improve(me))} /></View>}
 
       <BadgeCard onPress={() => router.push('/journey')} />
@@ -131,7 +126,7 @@ const s = sheet(() => ({
   body: { padding: 16, paddingTop: 12, gap: 14 },
   stats: { flexDirection: 'row' },
   stat: { flex: 1, alignItems: 'center' },
-  card: { backgroundColor: c.white, borderRadius: 24, padding: 16 },
+  card: { backgroundColor: c.white, borderRadius: 16, padding: 16 },
   warn: { backgroundColor: c.dangerFill, borderRadius: 20, padding: 16, gap: 6 },
   /** On the gear while the email still needs confirming. */
   badge: { position: 'absolute', top: -6, right: -6, minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 4, borderWidth: 2, borderColor: INK, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E8412F' },

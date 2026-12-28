@@ -103,7 +103,7 @@ export function LiveTable({ table: x, onMenu }: { table: TableView; onMenu: (s: 
         <StreetHero
           table={x}
           width={width}
-          room={Math.min(270, height * 0.29)}
+          room={x.people.length > 4 ? Math.min(330, height * 0.36) : Math.min(280, height * 0.31)}
           top={top}
           head={34}
           over={status}
@@ -134,7 +134,7 @@ export function LiveTable({ table: x, onMenu }: { table: TableView; onMenu: (s: 
                 <T color={c.soft}>{t('Điểm danh để cả bàn biết.', 'Check in so the table knows.')}</T>
               </View>
             </View>
-            <SignButton label={t('Tôi tới rồi', 'I’m here')} size={54} wide="100%" paint="#17A86B" rim="#FFFFFF" disabled={busy} onPress={() => void checkIn()}>
+            <SignButton label={t('Tôi tới rồi', 'I’m here')} size={54} wide="100%" paint="#0E8A57" rim="#FFFFFF" disabled={busy} onPress={() => void checkIn()}>
               <MapPinIcon size={19} color="#FFFFFF" weight="fill" /><T kind="bold" color="#FFFFFF">{t('Tôi tới rồi', 'I’m here')}</T>
             </SignButton>
           </Rise>
@@ -177,8 +177,8 @@ export function LiveTable({ table: x, onMenu }: { table: TableView; onMenu: (s: 
       <Sheet open={safe} onClose={() => setSafe(false)}>
         <T kind="title">{t('An toàn là trên hết', 'Safety first')}</T>
         <T color={c.soft}>{t('Thấy không ổn thì cứ về. Gặp chuyện khẩn cấp:', 'If something feels off, just leave. In an emergency:')}</T>
-        <Btn tone="white" style={s.edge} label={t('113 Công an', '113 Police')} onPress={() => openLink('tel:113')} />
-        <Btn tone="white" style={s.edge} label={t('115 Cấp cứu', '115 Ambulance')} onPress={() => openLink('tel:115')} />
+        <Btn tone="white" label={t('113 Công an', '113 Police')} onPress={() => openLink('tel:113')} />
+        <Btn tone="white" label={t('115 Cấp cứu', '115 Ambulance')} onPress={() => openLink('tel:115')} />
         <Btn label={t('Xem bàn và gửi cho người thân', 'See the table and send it to someone')} onPress={() => (setSafe(false), setTimeout(() => router.push(`/table/${x.id}`), 400))} />
       </Sheet>
       <Confetti play={cheered || null} />
@@ -206,10 +206,9 @@ const s = sheet(() => ({
   now: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
   live: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: RED, borderWidth: 1.8, borderColor: INK, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 2 },
   page: { paddingHorizontal: 16, paddingTop: 20, gap: 18 },
-  card: { backgroundColor: c.white, borderRadius: 16, borderWidth: 2.4, borderColor: INK, padding: 16, gap: 14 },
+  card: { backgroundColor: c.white, borderRadius: 16, padding: 16, gap: 14 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   tileWrap: { width: '47%', flexGrow: 1 },
   dot: { position: 'absolute', top: -6, right: -5, width: 20, height: 20, borderRadius: 10, backgroundColor: RED, borderWidth: 2.4, borderColor: INK },
-  edge: { borderWidth: 2, borderColor: c.ink },
 }))
 

@@ -9,8 +9,9 @@ import { dishArt } from './art'
 import { XIcon } from './icons'
 import { CityMap } from './CityMap'
 import { INK } from './badgeArt'
+import { districtTiers } from './DistrictBadges'
 import { useStore } from './store'
-import { c, sheet } from './theme'
+import { c, sheet, paint } from './theme'
 import { Pic, T } from './ui'
 import { day } from './when'
 import { dishName, plural } from './words'
@@ -29,10 +30,11 @@ export function EatenMap({ city, history }: { city: City; history: Eaten[] }) {
   for (const e of history) if (e.city === at && areaMiddle[e.area]) meals[e.area] = (meals[e.area] ?? 0) + 1
   // Most meals last, so it sits on top where two wards are close.
   const wards = Object.entries(meals).sort((a, b) => a[1] - b[1])
+  const tiers = districtTiers(history)
   const tap = (a: string) => setWard((x) => (x === a ? null : a))
   return (
     <>
-      <T kind="small" color={c.soft}>{t('Bấm vào một phường để xem các quán bạn đã ăn.', 'Tap a ward to see the restaurants you’ve been to.')}</T>
+      <T kind="small" color={c.soft}>{t('Kéo để di chuyển, chạm một phường để xem quán.', 'Drag to move, tap a ward for its places.')}</T>
       {been.length > 1 && (
         <View style={s.chips}>
           {been.map((x) => <Chip key={x} label={x} on={x === at} onPress={() => (setPicked(x), setWard(null))} />)}
@@ -42,11 +44,11 @@ export function EatenMap({ city, history }: { city: City; history: Eaten[] }) {
         <CityMap
           key={at}
           city={at}
-          height={360}
+          height={280}
           rest
           aim={ward ? { area: ward, x: 0.2 } : null}
           label={t('Bản đồ các phường bạn đã ăn', 'Map of the wards you’ve eaten in')}
-          marks={wards.map(([a, n]) => ({ area: a, n, label: `${a} · ${n}`, on: a === ward, onPress: () => tap(a) }))}
+          marks={wards.map(([a, n]) => ({ area: a, n, tier: tiers[a]?.tier, label: `${a} · ${n}`, on: a === ward, onPress: () => tap(a) }))}
         />
         {ward && (
           <Animated.View key={ward} entering={SlideInRight.duration(240)} style={s.side}>
@@ -59,8 +61,8 @@ export function EatenMap({ city, history }: { city: City; history: Eaten[] }) {
 }
 
 const Chip = ({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) => (
-  <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }} style={({ pressed }) => [s.chip, on && { backgroundColor: c.ink }, pressed && { opacity: 0.7 }]}>
-    <T kind="bold" color={on ? c.white : c.ink} style={{ fontSize: 14 }}>{label}</T>
+  <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }} style={({ pressed }) => [s.chip, on && { backgroundColor: paint.picked, borderColor: paint.ink }, pressed && { opacity: 0.7 }]}>
+    <T kind="bold" color={on ? paint.ink : c.ink} style={{ fontSize: 14 }}>{label}</T>
   </Pressable>
 )
 
@@ -101,10 +103,10 @@ function Places({ area, history, onClose }: { area: string; history: Eaten[]; on
 
 const s = sheet(() => ({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { borderRadius: 16, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: c.well },
+  chip: { borderRadius: 16, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 2.2, borderColor: 'transparent', backgroundColor: c.well },
   /** Nearly to the card's edges, so there's room for the map and the panel. */
   map: { marginHorizontal: -10, borderRadius: 22, overflow: 'hidden' },
-  side: { position: 'absolute', top: 8, right: 8, maxHeight: 344, width: '57%', borderRadius: 14, overflow: 'hidden', backgroundColor: c.white, borderWidth: 2.4, borderColor: INK },
+  side: { position: 'absolute', top: 8, right: 8, maxHeight: 264, width: '57%', borderRadius: 14, overflow: 'hidden', backgroundColor: c.white, borderWidth: 2.4, borderColor: INK },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, padding: 12, paddingBottom: 6 },
   close: { width: 28, height: 28, borderRadius: 14, backgroundColor: c.well, alignItems: 'center', justifyContent: 'center' },
   place: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, paddingVertical: 10 },

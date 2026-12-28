@@ -7,13 +7,14 @@ import { reactions } from '../shared/core'
 import type { Dish, Person, Reaction, StoryView } from '../shared/core'
 import { buzz } from './AskSheet'
 import { dishArt, mascotArt } from './art'
+import { Face, wornBy } from './Face'
 import { LockSimpleIcon, PlusIcon, XIcon } from './icons'
 import { useDo, useStore } from './store'
 import { c, sheet } from './theme'
 import { Pic, T } from './ui'
 import { ago } from './when'
 import { Toast } from './Toast'
-import { reactionEmoji } from './words'
+import { dishName, reactionEmoji } from './words'
 import { useFrame } from './frame'
 import { Pop, Press } from './motion'
 
@@ -57,26 +58,31 @@ export function useSeen() {
   return { seen, mark }
 }
 
+/** A face inside its story ring, in the frame they're wearing. */
+const RowFace = ({ person: p }: { person: Pick<Person, 'mascot' | 'color' | 'pins' | 'tasted'> }) =>
+  wornBy(p) ? <View style={s.face}><Face person={p} size={50} /></View> : <View style={[s.face, { backgroundColor: c.stool[p.color] }]}><Pic art={mascotArt[p.mascot]} size={46} /></View>
+
 /** The row of faces at the top of Explore. */
-export function StoryRow({ groups, seen, onOpen, onAdd, canAdd, opens }: { /** When posting opens, shown while it's locked. */ opens?: string; groups: Group[]; seen: Set<string>; onOpen: (i: number) => void; /** Posting from a live table. Left out where you can only look. */ onAdd?: () => void; canAdd?: boolean }) {
+export function StoryRow({ groups, seen, onOpen, onAdd, canAdd, opens, hint }: { /** A line beside your own face, while nobody has a story up. */ hint?: string; /** When posting opens, shown while it's locked. */ opens?: string; groups: Group[]; seen: Set<string>; onOpen: (i: number) => void; /** Posting from a live table. Left out where you can only look. */ onAdd?: () => void; canAdd?: boolean }) {
   const { me, t } = useStore()
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.row}>
       {onAdd && (
         <Pressable onPress={onAdd} accessibilityRole="button" accessibilityLabel={canAdd ? t('Thêm vào tin của bạn', 'Add to your story') : t('Chưa đăng tin được', 'Your story is locked') + (opens ? `. ${opens}` : '')} style={s.bubble}>
           <View style={[s.ring, canAdd ? { borderColor: c.ink } : { borderColor: c.soft, borderStyle: 'dashed' }]}>
-            <View style={[s.face, { backgroundColor: c.stool[me!.color] }, !canAdd && { opacity: 0.4 }]}><Pic art={mascotArt[me!.mascot]} size={46} /></View>
+            <View style={!canAdd && { opacity: 0.4 }}><RowFace person={me!} /></View>
             <View style={[s.plus, !canAdd && { backgroundColor: c.soft }]}>{canAdd ? <PlusIcon size={14} color={c.white} weight="bold" /> : <LockSimpleIcon size={13} color={c.white} weight="fill" />}</View>
           </View>
           <T kind="small" numberOfLines={1} color={canAdd ? c.ink : c.soft} style={s.name}>{(!canAdd && opens) || t('Tin của bạn', 'Your story')}</T>
         </Pressable>
       )}
+      {hint && <T color={c.soft} style={{ width: 210, alignSelf: 'center', marginBottom: 20 }}>{hint}</T>}
       {groups.map((g, i) => {
         const fresh = g.stories.some((x) => !seen.has(x.id))
         return (
           <Pressable key={g.author.id} onPress={() => onOpen(i)} accessibilityRole="button" accessibilityLabel={`${g.author.name}${fresh ? t(', có ảnh mới', ', new') : ''}`} style={s.bubble}>
             <View style={[s.ring, { borderColor: fresh ? c.stool[g.author.color] : c.line }]}>
-              <View style={[s.face, { backgroundColor: c.stool[g.author.color] }]}><Pic art={mascotArt[g.author.mascot]} size={46} /></View>
+              <RowFace person={g.author} />
             </View>
             <T kind="small" numberOfLines={1} color={fresh ? c.ink : c.soft} style={s.name}>{g.author.name}</T>
           </Pressable>
@@ -181,10 +187,10 @@ export function StoryViewer({ groups, start, urls, seen, onSeen, onClose, onMenu
               </View>
               <View style={s.head}>
                 <Pressable onPress={() => (onClose(), onPerson(x.author))} accessibilityRole="button" accessibilityLabel={t(`Xem hồ sơ ${x.author.name}`, `See ${x.author.name}’s profile`)} style={s.author}>
-                  <View style={[s.small, { backgroundColor: c.stool[x.author.color] }]}><Pic art={mascotArt[x.author.mascot]} size={26} /></View>
+                  {wornBy(x.author) ? <Face person={x.author} size={38} /> : <View style={[s.small, { backgroundColor: c.stool[x.author.color] }]}><Pic art={mascotArt[x.author.mascot]} size={26} /></View>}
                   <View style={{ flex: 1 }}>
                     <T kind="bold" color={'#FFFFFF'} numberOfLines={1}>{`${x.author.name}  ·  ${ago(x.at, lang)}`}</T>
-                    <T kind="small" color={'#FFFFFF'} numberOfLines={1} style={{ opacity: 0.85 }}>{`${x.table.title} · ${x.table.area}`}</T>
+                    <T kind="small" color={'#FFFFFF'} numberOfLines={1} style={{ opacity: 0.85 }}>{`${t(...dishName[x.table.dish])} · ${x.table.title} · ${x.table.area}`}</T>
                   </View>
                 </Pressable>
                 <Pressable onPress={() => (onClose(), onMenu(x))} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('Tuỳ chọn', 'Options')}>
@@ -223,7 +229,7 @@ const s = sheet(() => ({
   row: { gap: 12, paddingHorizontal: 6, paddingVertical: 4 },
   bubble: { width: 74, alignItems: 'center', gap: 4 },
   ring: { width: 74, height: 74, borderRadius: 26, borderWidth: 3, padding: 3 },
-  face: { flex: 1, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  face: { width: 62, height: 62, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   plus: { position: 'absolute', right: -2, bottom: -2, width: 24, height: 24, borderRadius: 12, backgroundColor: c.ink, borderWidth: 2, borderColor: c.white, alignItems: 'center', justifyContent: 'center' },
   name: { maxWidth: 74, textAlign: 'center' },
   screen: { flex: 1, backgroundColor: '#05070F' },

@@ -4,7 +4,7 @@ import { backToLive } from '../../src/liveMode'
 import { EndMeal } from '../../src/EndMeal'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Pressable, ScrollView, Share, View } from 'react-native'
+import { Pressable, Share, View } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Circle, Path } from 'react-native-svg'
@@ -30,13 +30,13 @@ import type { Pin } from '../../src/Map'
 import { openLink } from '../../src/open'
 import { PayBack } from '../../src/PayBack'
 import { stars } from '../../src/PlacePicker'
-import { PersonCard, PersonGlance, reliable } from '../../src/PersonCard'
+import { PersonCard, PersonGlance } from '../../src/PersonCard'
 import { peekTable, troubleWords, useData, useDo, useStore } from '../../src/store'
 import { Save } from '../../src/Save'
 import { TableMates } from '../../src/TableMates'
 import { c, sheet } from '../../src/theme'
 import { Btn, Chip, Chips, Field, Group, Pic, Round, Row, Sheet, T } from '../../src/ui'
-import { clockTime, gen, long, money, timeLeft, when } from '../../src/when'
+import { clockTime, long, money, timeLeft, when } from '../../src/when'
 import { dishName, forName, forNote, payName, reasonName, removeName, tableLangName, vibeName, vibeNote } from '../../src/words'
 import { forLook, vibeLook } from '../../src/vibes'
 import { useFrame } from '../../src/frame'
@@ -117,7 +117,7 @@ export default function TableScreen() {
   const tryAsk = () => (notForMe ? say('women-only') : Date.now() >= x.at - ASK_CUTOFF ? say('too-late') : (me?.pausedUntil ?? 0) > Date.now() ? say('paused') : clash ? say('clash') : setAsking(true))
   tryIt.current = tryAsk
   const inside = !!x.where
-  const shared = x.mine === 'host' ? [] : x.host.foods.filter((f) => me?.foods.includes(f))
+  const guests = x.people.filter((p) => p.id !== x.host.id)
   const place = x.where && `${x.where.place}, ${x.where.address}, ${x.city}`
   const tell = () =>
     Share.share({
@@ -192,7 +192,7 @@ export default function TableScreen() {
         <StreetHero
           table={x}
           width={width}
-          room={Math.min(270, height * 0.29)}
+          room={x.people.length > 4 ? Math.min(330, height * 0.36) : Math.min(280, height * 0.31)}
           top={top}
           place={far === null ? x.area : `${x.area} · ${howFar(far, !inside || x.where?.lat == null)}`}
           question={x.mine !== 'host' && !inside}
@@ -238,6 +238,7 @@ export default function TableScreen() {
         {x.mine === 'host' && !started && (room > 0 || (x.invites ?? []).length > 0) && (
           <View style={s.box}>
             <T kind="title" style={{ fontSize: 20, lineHeight: 29 }}>{room > 0 ? t(`Còn ${room} ghế trống`, `${room} ${room === 1 ? 'stool' : 'stools'} to fill`) : t('Bạn đã rủ', 'You invited')}</T>
+            {alone && x.at - Date.now() > ASK_CUTOFF && <T kind="small" color={c.soft} style={{ marginTop: -6 }}>{t(`Chưa ai vào trước ${clockTime(x.at - ASK_CUTOFF)} thì bàn tự huỷ.`, `If nobody joins by ${clockTime(x.at - ASK_CUTOFF)}, the table is called off.`)}</T>}
             {(x.invites ?? []).map((i) => (
               <View key={i.person.id} style={s.line}>
                 <View style={{ flex: 1 }}><PersonMini person={i.person} /></View>
@@ -246,39 +247,25 @@ export default function TableScreen() {
             ))}
             {room > 0 && (
               <View style={s.line}>
-                <Btn tone="white" style={[s.half, s.edge]} label={t('Rủ bạn ăn', 'Invite a friend')} onPress={() => setInviting(true)} />
+                <Btn tone="white" style={s.half} label={t('Rủ bạn ăn', 'Invite a friend')} onPress={() => setInviting(true)} />
                 {/* Alone, sharing is the big button below. */}
-                {!alone && <Btn tone="white" style={[s.half, s.edge]} label={t('Chia sẻ', 'Share')} onPress={invite} />}
+                {!alone && <Btn tone="white" style={s.half} label={t('Chia sẻ', 'Share')} onPress={invite} />}
               </View>
             )}
           </View>
         )}
 
-        {x.mine !== 'host' && (
-          <Rise i={1} style={s.box}>
-            <T kind="bold" color={c.soft} style={{ fontSize: 14 }}>{t('Chủ bàn', 'Your host')}</T>
-            <PersonGlance person={x.host} sure={reliable(x.host)} onPress={() => setPerson(x.host)} />
-            {reliable(x.host) && (
-              <View style={s.badge}>
-                <SealCheckIcon size={17} color="#17A86B" weight="fill" />
-                <T kind="bold" style={{ fontSize: 13.5, flexShrink: 1 }}>{t('Chủ bàn uy tín: luôn có mặt, không huỷ sát giờ', 'Reliable host: always shows up, never cancels late')}</T>
-              </View>
-            )}
-          </Rise>
-        )}
         {inside && x.over && <TableMates table={x} onPerson={setPerson} style={s.box} />}
-        {x.people.filter((p) => p.id !== x.host.id).length > 0 && !(inside && x.over) && (
-          <Rise i={2} style={{ gap: 10 }}>
+        {/* Everyone at the table in one card: the host first, then who's sitting with them, a row each. */}
+        {!(inside && x.over) && (x.mine !== 'host' || guests.length > 0) && (
+          <Rise i={1} style={s.box}>
             <T kind="bold">{t(`Ai đang ngồi (${x.people.length}/${x.seats})`, `Who’s going (${x.people.length}/${x.seats})`)}</T>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
-              {x.people.map((p) => (
-                <Pressable key={p.id} onPress={() => setPerson(p)} accessibilityRole="button" accessibilityLabel={t(`Xem hồ sơ ${p.name}`, `See ${p.name}’s profile`)} style={({ pressed }) => [s.guest, pressed && { transform: [{ scale: 0.96 }] }]}>
-                  <View style={{ marginTop: 4, marginBottom: 10 }}><Face person={p} size={50} /></View>
-                  <T kind="bold" numberOfLines={1} style={{ fontSize: 14 }}>{p.name}</T>
-                  <T kind="small" color={c.soft} numberOfLines={1}>{p.id === x.host.id ? t('Chủ bàn', 'Host') : gen(p.birthYear, lang)}</T>
-                </Pressable>
-              ))}
-            </ScrollView>
+            {/* The same facts about everyone; only the host has a label. */}
+            {[x.host, ...guests].map((p, i) => (
+              <View key={p.id} style={i > 0 && s.guest}>
+                <PersonGlance brief tag={i ? undefined : t('Chủ bàn', 'Host')} person={p} onPress={() => setPerson(p)} />
+              </View>
+            ))}
           </Rise>
         )}
 
@@ -291,7 +278,7 @@ export default function TableScreen() {
               </View>
               <T color={c.soft}>{t('Bạn sẽ duyệt người xin ghế, sửa bàn và lo chuyện tới quán.', 'You’d answer requests, edit the table and look after the meal.')}{x.pay === 'treat' ? t(' Bàn này chủ bàn mời, nên bạn sẽ trả tiền cho cả bàn.', ' The host is paying at this table, so the bill would be yours.') : ''}</T>
               <View style={s.line}>
-                <Btn tone="white" label={t('Không được', 'No, sorry')} disabled={busy} style={[s.half, s.edge]} onPress={() => go(() => call('takeHost', { id, yes: false }))} />
+                <Btn tone="white" label={t('Không được', 'No, sorry')} disabled={busy} style={s.half} onPress={() => go(() => call('takeHost', { id, yes: false }))} />
                 <Btn label={t('Để mình lo', 'I’ll host')} disabled={busy} style={s.half} onPress={() => go(async () => (await call('takeHost', { id, yes: true }), buzz('success')))} />
               </View>
             </View>
@@ -322,7 +309,7 @@ export default function TableScreen() {
             <View style={s.box}>
               <T kind="title" style={{ fontSize: 21, lineHeight: 31 }}>{t('Tới quán rồi?', 'Made it to the table?')}</T>
               <T color={c.soft}>{t('Điểm danh để cả bàn biết bạn đã tới. Ai đã điểm danh thì không bị tính là bùng kèo.', 'Check in so the table knows you’re here. Nobody who checked in can be marked as a no-show.')}</T>
-              <SignButton label={t('Tôi tới rồi', 'I’m here')} size={54} wide="100%" paint="#17A86B" rim="#FFFFFF" disabled={busy} onPress={() => void checkIn()}>
+              <SignButton label={t('Tôi tới rồi', 'I’m here')} size={54} wide="100%" paint="#0E8A57" rim="#FFFFFF" disabled={busy} onPress={() => void checkIn()}>
                 <MapPinIcon size={19} color="#FFFFFF" weight="fill" /><T kind="bold" color="#FFFFFF">{t('Tôi tới rồi', 'I’m here')}</T>
               </SignButton>
             </View>
@@ -353,7 +340,7 @@ export default function TableScreen() {
               <View key={p.id} style={s.line}>
                 <Face person={p} size={34} still />
                 <T style={{ flex: 1 }}>{p.name}</T>
-                <Btn tone="white" style={[s.edge, { minHeight: 40, paddingHorizontal: 14 }]} label={t('Đã tới', 'Check in')} disabled={busy} onPress={() => void checkIn(p.id)} accessibilityLabel={t(`Điểm danh ${p.name}`, `Check in ${p.name}`)} />
+                <Btn tone="white" style={{ minHeight: 40, paddingHorizontal: 14 }} label={t('Đã tới', 'Check in')} disabled={busy} onPress={() => void checkIn(p.id)} accessibilityLabel={t(`Điểm danh ${p.name}`, `Check in ${p.name}`)} />
               </View>
             ))}
           </View>
@@ -363,7 +350,7 @@ export default function TableScreen() {
             <T kind="bold">{told ? t(`Cả bàn đã biết bạn trễ khoảng ${told} phút`, `The table knows you’re about ${told} min late`) : t('Tới trễ? Báo cả bàn một tiếng', 'Running late? Tell the table')}</T>
             {told > 0 && <T kind="small" color={c.soft}>{t('Đổi giờ? Chọn số khác.', 'Changed? Pick another time.')}</T>}
             <View style={s.line}>
-              {[10, 20, 30].map((m) => <Btn key={m} tone={told === m ? 'ink' : 'white'} label={`${told === m ? '✓ ' : ''}${t(`${m} phút`, `${m} min`)}`} disabled={busy} accessibilityState={{ selected: told === m }} style={[s.half, s.edge]} onPress={() => told !== m && go(async () => (await call('late', { id, minutes: m }), buzz('success')))} />)}
+              {[10, 20, 30].map((m) => <Btn key={m} tone={told === m ? 'ink' : 'white'} label={`${told === m ? '✓ ' : ''}${t(`${m} phút`, `${m} min`)}`} disabled={busy} accessibilityState={{ selected: told === m }} style={s.half} onPress={() => told !== m && go(async () => (await call('late', { id, minutes: m }), buzz('success')))} />)}
             </View>
           </View>
         )}
@@ -375,16 +362,15 @@ export default function TableScreen() {
             <T kind="bold">{t('An toàn là trên hết', 'Safety first')}</T>
             <T color={c.soft}>{t('Thấy không ổn thì cứ về. Gặp chuyện khẩn cấp:', 'If something feels off, just leave. In an emergency:')}</T>
             <View style={s.line}>
-              <Btn tone="white" style={[s.half, s.edge]} label={t('113 Công an', '113 Police')} onPress={() => openLink('tel:113')} />
-              <Btn tone="white" style={[s.half, s.edge]} label={t('115 Cấp cứu', '115 Ambulance')} onPress={() => openLink('tel:115')} />
+              <Btn tone="white" style={s.half} label={t('113 Công an', '113 Police')} onPress={() => openLink('tel:113')} />
+              <Btn tone="white" style={s.half} label={t('115 Cấp cứu', '115 Ambulance')} onPress={() => openLink('tel:115')} />
             </View>
-            <Btn tone="white" style={s.edge} icon={<ShareNetworkIcon size={19} color={c.ink} weight="bold" />} label={t('Gửi bàn này cho người thân', 'Send this table to someone you trust')} onPress={tell} />
           </View>
         )}
         {canPost && (
           <View style={s.line}>
             <Btn style={s.half} label={t('Đăng bài', 'Post')} onPress={() => router.push(`/post/${id}`)} />
-            <Btn tone="white" style={[s.half, s.edge]} label={t('Thêm tin', 'Add story')} onPress={() => router.push(`/post/${id}?as=story`)} />
+            <Btn tone="white" style={s.half} label={t('Thêm tin', 'Add story')} onPress={() => router.push(`/post/${id}?as=story`)} />
           </View>
         )}
 
@@ -424,20 +410,15 @@ export default function TableScreen() {
           </View>
         )}
 
-        {(shared.length > 0 || x.friends.length > 0) && (
-          <View style={{ gap: 4 }}>
-            {x.friends.length > 0 && !inside && <T kind="bold">{t(`Bạn ăn của bạn ở bàn này: ${x.people.filter((p) => x.friends.includes(p.id)).map((p) => p.name).join(', ')}`, `Your food friends at this table: ${x.people.filter((p) => x.friends.includes(p.id)).map((p) => p.name).join(', ')}`)}</T>}
-            {shared.length > 0 && <T kind="bold">{t(`Bạn và ${x.host.name} cùng mê ${shared.map((f) => dishName[f][0].toLowerCase()).join(', ')}`, `You and ${x.host.name} both love ${shared.map((f) => dishName[f][1].toLowerCase()).join(', ')}`)}</T>}
-          </View>
-        )}
+        {x.friends.length > 0 && !inside && <T kind="bold">{t(`Bạn ăn của bạn ở bàn này: ${x.people.filter((p) => x.friends.includes(p.id)).map((p) => p.name).join(', ')}`, `Your food friends at this table: ${x.people.filter((p) => x.friends.includes(p.id)).map((p) => p.name).join(', ')}`)}</T>}
         {x.mine === 'host' && !started && (
-          <Group title={t('Quản lý bàn', 'Manage your table')} style={s.outline}>
+          <Group title={t('Quản lý bàn', 'Manage your table')}>
             <Row icon={<PencilSimpleIcon size={20} color={c.ink} weight="bold" />} label={t('Sửa bàn', 'Edit table')} onPress={() => setEditing(true)} />
             {x.people.length > 1 && <Row icon={<CrownIcon size={20} color={c.ink} weight="bold" />} label={t('Nhờ người khác làm chủ', 'Make someone else host')} value={heir ? t(`Chờ ${heir.name}`, `Asked ${heir.name}`) : undefined} onPress={() => setHanding(true)} />}
             <Row danger icon={<TrashIcon size={20} color={c.danger} weight="bold" />} label={t('Huỷ bàn', 'Cancel table')} value={noCancel ? t('Đã quá hạn', 'Too late') : undefined} onPress={() => (noCancel ? say('too-late-cancel') : setLeaving(true))} />
           </Group>
         )}
-        {x.mine === 'seated' && !started && <Btn tone="plain" label={t('Nhường ghế lại', 'Give up my seat')} onPress={() => setLeaving(true)} />}
+        {x.mine === 'seated' && !started && <Btn tone="danger" label={t('Nhường ghế lại', 'Give up my seat')} onPress={() => setLeaving(true)} />}
         </View>
       </Animated.ScrollView>
       <Confetti play={cheered || null} />
@@ -448,7 +429,7 @@ export default function TableScreen() {
         color={c.ground[x.dish]}
         from={100}
         left={<Round label={t('Quay lại', 'Back')} onPress={back}><ArrowLeftIcon size={22} color={c.ink} weight="bold" /></Round>}
-        right={x.mine === 'none' && !started ? <Save id={x.id} style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: c.white }} /> : <View style={{ width: 48 }} />}
+        right={x.mine === 'none' && !started ? <Save id={x.id} style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: c.white }} /> : <View style={{ width: 48 }} />}
       />
 
       <View style={[s.bottom, { paddingBottom: bottom + 14, backgroundColor: pavement(x.area) }]}>
@@ -517,7 +498,7 @@ export default function TableScreen() {
           </View>
         ))}
         {/* The sheet slides away first: iPhones won't open the share sheet over one that's closing. */}
-        <Btn tone={canInvite.length ? 'white' : undefined} style={canInvite.length ? s.edge : undefined} label={t('Chia sẻ qua Zalo, Messenger…', 'Share it somewhere else')} onPress={() => (setInviting(false), setTimeout(() => void invite(), 400))} />
+        <Btn tone={canInvite.length ? 'white' : undefined} label={t('Chia sẻ qua Zalo, Messenger…', 'Share it somewhere else')} onPress={() => (setInviting(false), setTimeout(() => void invite(), 400))} />
       </Sheet>
       <Sheet open={handing && x.mine === 'host'} onClose={() => setHanding(false)}>
         <T kind="title">{t('Ai làm chủ bàn?', 'Who should host?')}</T>
@@ -638,16 +619,13 @@ const s = sheet(() => ({
   board: { paddingVertical: 14, gap: 14 },
   gone: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18, padding: 28 },
   warn: { backgroundColor: '#FDECEA', borderRadius: 16, padding: 12, gap: 2 },
-  box: { backgroundColor: c.white, borderRadius: 16, borderWidth: 2.4, borderColor: INK, padding: 16, gap: 14 },
-  outline: { borderRadius: 16, borderWidth: 2.4, borderColor: INK },
+  box: { backgroundColor: c.white, borderRadius: 16, padding: 16, gap: 14 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 13 },
   half: { flex: 1, paddingHorizontal: 8, minHeight: 50 },
-  edge: { borderWidth: 2, borderColor: c.ink },
   here: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 12, padding: 3, borderRadius: 14, backgroundColor: c.paper },
-  guest: { width: 84, alignItems: 'center', gap: 2, backgroundColor: c.white, borderRadius: 14, borderWidth: 2.4, borderColor: INK, paddingVertical: 10, paddingHorizontal: 6 },
-  badge: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: c.goodFill, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6 },
+  guest: { borderTopWidth: 1, borderColor: c.line, paddingTop: 12 },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  tile: { flexGrow: 1, flexBasis: 76, alignItems: 'center', gap: 6, backgroundColor: c.white, borderRadius: 14, borderWidth: 2.4, borderColor: INK, paddingVertical: 12, paddingHorizontal: 4 },
-  tileIcon: { width: 44, height: 44, borderRadius: 22, borderWidth: 2.2, borderColor: INK, backgroundColor: '#FFC21A', alignItems: 'center', justifyContent: 'center' },
+  tile: { flexGrow: 1, flexBasis: 76, alignItems: 'center', gap: 6, backgroundColor: c.white, borderRadius: 14, paddingVertical: 12, paddingHorizontal: 4 },
+  tileIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#FFC21A', alignItems: 'center', justifyContent: 'center' },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 12 },
 }))

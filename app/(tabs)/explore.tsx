@@ -14,13 +14,13 @@ import { Head, useScrolled } from '../../src/Head'
 import { useTop } from '../../src/top'
 import { c, sheet } from '../../src/theme'
 import { Bone } from '../../src/motion'
-import { Btn, Pic, Round, Stuck, T } from '../../src/ui'
+import { Btn, Pic, Round, Sheet, Stuck, T } from '../../src/ui'
 import { StoryRow, StoryViewer, groupStories, onlyPosts, onlyStories, useSeen } from '../../src/Stories'
 import { PersonSheet } from '../../src/PersonSheet'
 import { StoryMenu } from '../../src/PostMenu'
 import { Post } from '../../src/Post'
 
-/** What people ate this week, posted by people who were at the table. */
+/** What people have been eating, posted by people who were at the table. */
 export default function Explore() {
   const { me, t } = useStore()
   const { top } = useSafeAreaInsets()
@@ -31,6 +31,7 @@ export default function Explore() {
   const [menu, setMenu] = useState<StoryView | null>(null)
   const [person, setPerson] = useState<Person | null>(null)
   const [watching, setWatching] = useState<number | null>(null)
+  const [locked, setLocked] = useState(false)
   const { seen, mark } = useSeen()
   const { pulling, pull } = usePull()
   // Grouped once when the viewer opens, so the order doesn't shift while you watch.
@@ -63,31 +64,32 @@ export default function Explore() {
         maxToRenderPerBatch={3}
         windowSize={5}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} tintColor={c.ink} progressViewOffset={top} />}
-        style={{ backgroundColor: c.white }}
+        style={{ backgroundColor: c.paper }}
         contentContainerStyle={{ paddingTop: top + 12, paddingBottom: 24, flexGrow: 1, maxWidth: 620, width: '100%', alignSelf: 'center' }}
         ListHeaderComponent={
           <View style={{ paddingHorizontal: 16, gap: 10, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: c.line }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <View style={{ flex: 1, gap: 2 }}>
-                <T kind="big">{t('Ăn gì tuần này', 'Eaten this week')}</T>
+                <T kind="big">{t('Mọi người ăn gì', 'What people ate')}</T>
                 <T color={c.soft}>{t(`Ảnh thật từ những bàn ở ${me!.city}`, `Real photos from tables in ${me!.city}`)}</T>
               </View>
               <Round label={t('Tìm kiếm', 'Search')} onPress={() => router.push('/search')}><MagnifyingGlassIcon size={22} color={c.ink} weight="bold" /></Round>
             </View>
-            {(live.length > 0 || canTell) && <StoryRow groups={live} seen={seen} canAdd={canTell} onAdd={canTell ? () => router.push(`/post/${eating!.id}?as=story`) : undefined} onOpen={(i) => (setGroups(live), setWatching(i))} />}
+            {/* Your own spot is always there, so people know stories exist even when nobody has posted one. */}
+            {data && <StoryRow groups={live} seen={seen} canAdd={canTell} hint={live.length ? undefined : canTell ? t('Đăng ảnh bàn ăn, 24 giờ là hết.', 'Share your table. Gone in 24 hours.') : t('Ngồi vào bàn là đăng được tin 24 giờ.', 'Sit down at a table to post a 24-hour story.')} onAdd={() => (canTell ? router.push(`/post/${eating!.id}?as=story`) : setLocked(true))} onOpen={(i) => (setGroups(live), setWatching(i))} />}
           </View>
         }
         renderItem={({ item }) => <Post story={item} url={urls[item.photo]} onMenu={() => setMenu(item)} onPerson={setPerson} />}
         ListEmptyComponent={
           !data ? (problem ? <Stuck problem={problem} /> : <View style={{ gap: 16, padding: 16 }}><Bone style={{ height: 420 }} /><Bone style={{ height: 420 }} /></View>) : <View style={s.empty}>
             <Pic art={extra.party} size={96} />
-            <T kind="title" style={{ textAlign: 'center' }}>{t('Chưa có ảnh nào tuần này', 'No photos this week yet')}</T>
+            <T kind="title" style={{ textAlign: 'center' }}>{t('Chưa có ảnh nào', 'No photos yet')}</T>
             <T color={c.soft} style={{ textAlign: 'center' }}>{t('Ảnh được đăng từ bàn ăn, khi bữa ăn đã bắt đầu.', 'Photos are posted from the table, once the meal has started.')}</T>
             <Btn label={t('Tìm một bàn', 'Find a table')} onPress={() => router.navigate('/')} />
           </View>
         }
       />
-      <Head y={y} title={t('Ăn gì tuần này', 'Eaten this week')} />
+      <Head y={y} title={t('Mọi người ăn gì', 'What people ate')} />
       <StoryViewer
         key={watching ?? 'shut'}
         groups={watching === null ? live : groups.map((g) => ({ ...g, stories: g.stories.map((x) => data?.find((y) => y.id === x.id) ?? x) }))}
@@ -99,6 +101,11 @@ export default function Explore() {
         onMenu={(x) => setTimeout(() => setMenu(x), 400)}
         onPerson={(p) => setTimeout(() => setPerson(p), 400)}
       />
+      <Sheet open={locked} onClose={() => setLocked(false)}>
+        <T kind="title">{t('Tin của bạn', 'Your story')}</T>
+        <T color={c.soft}>{eating ? t('Bạn đã đăng đủ tin cho bàn này rồi.', 'You’ve posted all your stories for this table.') : t('Tới giờ ăn, chụp một tấm ở bàn. Cả thành phố thấy trong 24 giờ.', 'When the meal starts, snap a photo at the table. The whole city sees it for 24 hours.')}</T>
+        {!eating && <Btn label={t('Tìm một bàn', 'Find a table')} onPress={() => (setLocked(false), router.navigate('/'))} />}
+      </Sheet>
       <PersonSheet person={person} onClose={() => setPerson(null)} />
       <StoryMenu story={menu} onClose={() => setMenu(null)} />
     </View>

@@ -31,18 +31,9 @@ export type Badge = {
 /** The facts badges are counted from, for the signed-in person. */
 export const factsOf = (me: Me): Facts => ({ city: me.city, passport: me.passport, stickers: me.stickers, friends: me.friends.length, absent: me.absent, lateCancels: me.lateCancels })
 
-/**
- * What trying dishes unlocks, by food level. Perks show who you are or let you host more:
- * never a head start on someone else's stool, and nothing to do with safety.
- */
-export const foodPerks: Badge['perks'] = {
-  1: ['Khoe một món tủ trên hồ sơ', 'Show a signature dish on your profile'],
-  3: ['Viền vàng quanh linh vật của bạn', 'A gold ring around your mascot'],
-}
-
 /** How each badge looks and reads: its sticker (drawn in badgeArt.tsx), its frame (drawn in frameArt.tsx) and what `more` the frame gets at tier 2 or 3. What earns it is in shared/badges.ts. */
 export const badgeLook: Record<BadgeId, { icon: string; to: string; frame: Two; more?: Partial<Record<2 | 3, Two>>; name: Two; how: Badge['how']; perks?: Badge['perks']; secret?: true }> = {
-  dishes: { icon: '🍽️', to: '#E8552D', frame: ['khung đĩa men xanh', 'a blue enamel plate frame'], more: { 2: ['Thêm lát chanh và viền hoa', 'A slice of lime and more painted flowers'], 3: ['Viền vàng, rau thơm và ớt', 'A gold rim, herbs and chilli'] }, name: ['Thợ săn món', 'Dish hunter'], how: (n) => [`Ăn ${n} món khác nhau`, `Eat ${n} different dishes`], perks: { 1: foodPerks[1] } },
+  dishes: { icon: '🍽️', to: '#E8552D', frame: ['khung đĩa men xanh', 'a blue enamel plate frame'], more: { 2: ['Thêm lát chanh và viền hoa', 'A slice of lime and more painted flowers'], 3: ['Viền vàng, rau thơm và ớt', 'A gold rim, herbs and chilli'] }, name: ['Thợ săn món', 'Dish hunter'], how: (n) => [`Ăn ${n} món khác nhau`, `Eat ${n} different dishes`] },
   areas: { icon: '🗺️', to: '#15936A', frame: ['khung chợ Bến Thành', 'a Bến Thành market frame'], more: { 2: ['Thêm nhà phố hai bên', 'Shophouses on both sides'], 3: ['Mái vàng, ngôi sao và thêm nhà phố', 'A gold roof, a star and more shophouses'] }, name: ['Dân sành phố', 'City local'], how: (n) => [`Ăn ở ${n} phường trong thành phố của bạn`, `Eat in ${n} wards of your city`] },
   cities: { icon: '🛵', to: '#1F6FD6', frame: ['khung đường phượt', 'an open road frame'], more: { 3: ['Vạch đường vàng và cây dừa', 'Gold road lines and a palm tree'] }, name: ['Đi đâu cũng ăn', 'On the road'], how: (n) => [`Ăn chung ở ${n} thành phố`, `Share a table in ${n} cities`] },
   people: { icon: '👋', to: '#E08A1E', frame: ['khung bàn ghế nhựa', 'a plastic stools frame'], more: { 2: ['Thêm bốn ghế quanh bàn', 'Four more stools round the table'], 3: ['Mặt bàn vàng', 'A gold table'] }, name: ['Hết là người lạ', 'Strangers no more'], how: (n) => [`Gặp ${n} người mới`, `Meet ${n} new people`] },
@@ -101,31 +92,32 @@ export const nextUps = (all: Badge[], n = 3) =>
 
 const WEEK = 7 * 24 * 3600_000
 /** Weeks counted from a Monday, in the phone's own time. */
-const weekOf = (at: number) => {
+export const weekOf = (at: number) => {
   const d = new Date(at)
   const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7)).getTime()
   return Math.round(monday / WEEK)
 }
 
+/** The first and last week of the run that's still alive, or nothing. One quiet week inside it, or just before now, is forgiven. */
+export function streakRun(history: Eaten[], now: number) {
+  const weeks = new Set(history.map((e) => weekOf(e.at)))
+  // This week isn't over, and one quiet week is forgiven: find where the run ends.
+  const last = [0, 1, 2].map((n) => weekOf(now) - n).find((w) => weeks.has(w))
+  if (last === undefined) return null
+  let first = last
+  while (weeks.has(first - 1) || weeks.has(first - 2)) first -= weeks.has(first - 1) ? 1 : 2
+  return { first, last }
+}
+
 /**
  * Weeks with a shared meal, in a row. One quiet week never breaks it, two do.
- * "due" means last week had a meal and this one hasn't yet: a gentle nudge, not a threat.
+ * "due" means the run is alive and this week hasn't had a meal yet: a gentle nudge, not a threat.
  */
 export function streak(history: Eaten[], now: number) {
-  const weeks = new Set(history.map((e) => weekOf(e.at)))
-  const thisWeek = weekOf(now)
-  // This week isn't over, and one quiet week is forgiven: find where the run ends.
-  let w = thisWeek
-  if (!weeks.has(w)) w--
-  if (!weeks.has(w)) w--
-  if (!weeks.has(w)) return { weeks: 0, due: false }
-  let n = 0
-  for (;;) {
-    if (weeks.has(w)) n++
-    else if (!weeks.has(w - 1)) break
-    w--
-  }
-  return { weeks: n, due: !weeks.has(thisWeek) }
+  const run = streakRun(history, now)
+  if (!run) return { weeks: 0, due: false }
+  const weeks = new Set(history.map((e) => weekOf(e.at)).filter((w) => w >= run.first && w <= run.last))
+  return { weeks: weeks.size, due: run.last !== weekOf(now) }
 }
 
 /** A month or a year, or everything, on the phone's calendar. `to` is where the next one starts. */

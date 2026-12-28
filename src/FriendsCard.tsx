@@ -53,7 +53,7 @@ export function FriendsCard({ onPress }: { onPress: () => void }) {
 }
 
 const s = sheet(() => ({
-  box: { backgroundColor: c.white, borderRadius: 26, padding: 18, gap: 14 },
+  box: { backgroundColor: c.white, borderRadius: 16, padding: 18, gap: 14 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   asks: { alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFC21A', borderRadius: 19, paddingLeft: 6, paddingRight: 14, paddingVertical: 4 },
   friend: { width: '25%', alignItems: 'center', gap: 10, paddingTop: 4 },

@@ -1,11 +1,13 @@
 import type { ReactNode } from 'react'
-import { View } from 'react-native'
+import { Animated, Platform, View } from 'react-native'
 import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg'
-import type { Person } from '../shared/core'
+import type { PathProps } from 'react-native-svg'
+import type { Dish, Person } from '../shared/core'
 import { INK, box } from './badgeArt'
 import { Face } from './Face'
 import type { Worn } from './Face'
-import { Pop } from './motion'
+import { Pop, useLoop } from './motion'
+import { Sides } from './sides'
 import { scheme, sheet } from './theme'
 import { T } from './ui'
 
@@ -55,10 +57,27 @@ const Gecko = () => (
   </Svg>
 )
 
+/** Browsers don't know a phone-only setting that animation adds, and complain about it. */
+function WebPath({ collapsable: _, ...rest }: PathProps & { collapsable?: boolean }) {
+  return <Path {...rest} />
+}
+/** A dotted outline whose dashes keep walking round it: asked for, waiting on an answer. `gap` is one dash and one space, and goes evenly into the outline so there's no seam. */
+const Walking = Animated.createAnimatedComponent(Platform.OS === 'web' ? WebPath : Path)
+export function Waiting({ d, dash, gap, fill, fade, width }: { d: string; dash: number; gap: number; fill: string; fade: number; width: number }) {
+  const { t } = useLoop(900)
+  return <Walking d={d} fill={fill} fillOpacity={fade} stroke={INK} strokeWidth={width} strokeLinejoin="round" strokeDasharray={`${dash} ${gap - dash}`} strokeDashoffset={t.interpolate({ inputRange: [0, 1], outputRange: [0, -gap] })} />
+}
+
+const LEGS = 'M11 12H43L49 42H40L37 24H17L14 42H5Z'
+const SEAT = box(6, 3, 42, 11, 4)
 export const Stool = ({ color = '#F2402F', size = 54, dotted }: { color?: string; size?: number; /** Asked for, not given yet. */ dotted?: boolean }) => (
   <Svg width={size} height={(size * 46) / 54} viewBox="0 0 54 46">
     <Ellipse cx={27} cy={43} rx={25} ry={3} fill={INK} opacity={0.18} />
-    <Path d="M11 12H43L49 42H40L37 24H17L14 42H5Z" fill={color} fillOpacity={dotted ? 0.7 : 1} strokeDasharray={dotted ? '4.5 3.5' : undefined} stroke={INK} strokeWidth={2.6} strokeLinejoin="round" /><Path d={box(6, 3, 42, 11, 4)} fill={color} fillOpacity={dotted ? 0.7 : 1} strokeDasharray={dotted ? '4.5 3.5' : undefined} stroke={INK} strokeWidth={2.6} />
+    {dotted ? (
+      <><Waiting d={LEGS} dash={4.5} gap={7.985} fill={color} fade={0.7} width={2.6} /><Waiting d={SEAT} dash={4.6} gap={8.331} fill={color} fade={0.7} width={2.6} /></>
+    ) : (
+      <><Path d={LEGS} fill={color} stroke={INK} strokeWidth={2.6} strokeLinejoin="round" /><Path d={SEAT} fill={color} stroke={INK} strokeWidth={2.6} /></>
+    )}
     <Path d="M12 7.5H26" stroke="#FFFFFF" opacity={0.5} strokeWidth={2.8} strokeLinecap="round" />
   </Svg>
 )
@@ -66,7 +85,7 @@ export const Stool = ({ color = '#F2402F', size = 54, dotted }: { color?: string
 type Seated = Pick<Person, 'mascot' | 'color' | 'pins' | 'tasted'>
 
 /** Your mascot at a pavement table in a badge's frame, next to a painted sign about it. */
-export function StreetCorner({ person, worn, over, title, line, count }: { person: Seated; worn: Worn; over: string; title: string; line: string; count?: string }) {
+export function StreetCorner({ person, worn, over, title, line, count, stuck }: { person: Seated; worn: Worn; over: string; title: string; line?: string; count?: string; /** Stickers on the wall, where the gecko sits otherwise. */ stuck?: ReactNode }) {
   return (
     <View style={s.corner}>
       <Wall height={272} />
@@ -76,13 +95,13 @@ export function StreetCorner({ person, worn, over, title, line, count }: { perso
       </View>
       {/* Behind the sign, which grows with what it has to say. */}
       <View style={{ position: 'absolute', right: 18, bottom: 6 }}><Stool /></View>
-      <View style={{ position: 'absolute', right: 88, bottom: 50, transform: [{ rotate: '-20deg' }] }}><Gecko /></View>
+      {stuck ? <View style={s.stuck}>{stuck}</View> : <View style={{ position: 'absolute', right: 88, bottom: 50, transform: [{ rotate: '-20deg' }] }}><Gecko /></View>}
       <View style={s.right}>
         <View style={s.sign}>
           <View style={s.edge}>
             <T kind="bold" color="#C42A1C" style={{ fontSize: 12.5, lineHeight: 17 }}>{over}</T>
             <T kind="title" color={INK} style={{ fontSize: 19, lineHeight: 27 }}>{title}</T>
-            <T color={INK} style={{ fontSize: 13.5, lineHeight: 19 }}>{line}</T>
+            {line && <T color={INK} style={{ fontSize: 13.5, lineHeight: 19 }}>{line}</T>}
             {count && <T kind="title" color="#2459BE" style={{ fontSize: 17, lineHeight: 25 }}>{count}</T>}
           </View>
           {[{ left: 9 }, { right: 9 }].map((x, i) => <View key={i} style={[s.nail, x]} />)}
@@ -92,14 +111,16 @@ export function StreetCorner({ person, worn, over, title, line, count }: { perso
   )
 }
 
-/** The same table seen from a little higher, with a plate in the middle for what you're eating. */
-export const DEEP = 96 / 190
-export const DeepTable = ({ width }: { width: number }) => (
-  <Svg width={width} height={width * DEEP} viewBox="0 0 190 96">
-    <Path d="M30 42L20 92M160 42L170 92M36 68H154" stroke={INK} strokeWidth={9} strokeLinecap="round" /><Path d="M30 42L20 92M160 42L170 92M36 68H154" stroke="#A9B5D3" strokeWidth={4.4} strokeLinecap="round" />
-    <Path d="M24 3H166L186 40H4Z" fill="#E3E9F6" stroke={INK} strokeWidth={2.8} strokeLinejoin="round" /><Path d={box(3, 39, 184, 10, 3)} fill="#B9C6E0" stroke={INK} strokeWidth={2.8} />
-    <Path d="M29 10H62M25 17H40" stroke="#FFFFFF" strokeWidth={3} strokeLinecap="round" />
-    <Ellipse cx={95} cy={26} rx={36} ry={9.5} fill={INK} opacity={0.16} /><Ellipse cx={95} cy={23.5} rx={35} ry={9.5} fill="#FFFFFF" stroke={INK} strokeWidth={2.4} /><Ellipse cx={95} cy={23} rx={26} ry={6} fill="none" stroke="#2F6BFF" strokeWidth={1.6} />
+/** The same table seen from a little higher and laid for a meal, so the food can be the biggest thing on it. The plate lies flat, and what's around it goes with the dish. */
+export const FEAST = 122 / 190
+export const FeastTable = ({ width, dish }: { width: number; dish: Dish }) => (
+  <Svg width={width} height={width * FEAST} viewBox="0 0 190 122">
+    <Path d="M30 72L20 117M160 72L170 117M36 95H154" stroke={INK} strokeWidth={9} strokeLinecap="round" /><Path d="M30 72L20 117M160 72L170 117M36 95H154" stroke="#A9B5D3" strokeWidth={4.4} strokeLinecap="round" />
+    <Path d="M26 3H164L186 66H4Z" fill="#E3E9F6" stroke={INK} strokeWidth={2.8} strokeLinejoin="round" /><Path d={box(3, 65, 184, 10, 3)} fill="#B9C6E0" stroke={INK} strokeWidth={2.8} />
+    <Ellipse cx={95} cy={45} rx={51} ry={18} fill={INK} opacity={0.16} /><Ellipse cx={95} cy={42} rx={50} ry={18} fill="#FFFFFF" stroke={INK} strokeWidth={2.4} /><Ellipse cx={95} cy={42} rx={42} ry={14} fill="none" stroke="#2F6BFF" strokeWidth={1.8} />
+    {/* The shadow of what stands on it. */}
+    <Ellipse cx={95} cy={49} rx={28} ry={4.6} fill={INK} opacity={0.18} />
+    <Sides dish={dish} />
   </Svg>
 )
 
@@ -117,8 +138,9 @@ export function TwoAtATable({ people, children }: { people: [Seated, Seated]; ch
 }
 
 const s = sheet(() => ({
+  stuck: { position: 'absolute', right: 14, bottom: 52, flexDirection: 'row', alignItems: 'center', gap: 4 },
   pair: { position: 'absolute', bottom: 74, flexDirection: 'row', gap: 40 },
-  corner: { height: 272, overflow: 'hidden', borderRadius: 26, flexDirection: 'row' },
+  corner: { height: 272, overflow: 'hidden', borderRadius: 16, borderWidth: 2.4, borderColor: INK, flexDirection: 'row' },
   left: { width: '53%', alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 6 },
   right: { flex: 1, paddingTop: 28, paddingRight: 14 },
   sign: { backgroundColor: '#FFF9E8', borderWidth: 2.6, borderColor: INK, borderRadius: 6, padding: 4, transform: [{ rotate: '1.5deg' }] },

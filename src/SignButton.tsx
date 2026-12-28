@@ -13,8 +13,8 @@ export function SignButton({ label, size, wide = size, paint, rim, disabled, onP
       {({ pressed }) => (
         <>
           <View style={{ position: 'absolute', left: 0, right: 0, top: EDGE, height: size, borderRadius: round, backgroundColor: INK }} />
-          <View style={{ height: size, borderRadius: round, borderWidth: 2.6, borderColor: INK, backgroundColor: paint, padding: 3, transform: [{ translateY: pressed ? EDGE - 1 : 0 }] }}>
-            <View style={{ flex: 1, flexDirection: 'row', gap: 8, borderRadius: round - 5.6, borderWidth: 2, borderColor: rim, alignItems: 'center', justifyContent: 'center' }}>{children}</View>
+          <View style={{ height: size, borderRadius: round, backgroundColor: paint, padding: 4, transform: [{ translateY: pressed ? EDGE - 1 : 0 }] }}>
+            <View style={{ flex: 1, flexDirection: 'row', gap: 8, borderRadius: round - 4, borderWidth: 2, borderColor: rim, alignItems: 'center', justifyContent: 'center' }}>{children}</View>
           </View>
         </>
       )}

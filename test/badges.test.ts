@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Eaten } from '../shared/core.ts'
-import { badgeLook, badges, nextUps, recap, rewards, spanOf, streak, tierOf, unseenBadges } from '../src/badges.ts'
+import { badgeLook, badges, nextUps, recap, rewards, spanOf, streak, streakRun, tierOf, weekOf, unseenBadges } from '../src/badges.ts'
 
 const DAY = 24 * 3600_000
 // A Wednesday evening.
@@ -25,6 +25,11 @@ test('streaks count weeks with a meal, forgive one quiet week, and break on two'
   // Two quiet weeks end it.
   assert.equal(streak([meal(0), meal(21), meal(28)], now).weeks, 1)
   assert.equal(streak([meal(21)], now).weeks, 0)
+  // Where it runs on the calendar, the quiet week included.
+  const w = weekOf(now)
+  assert.deepEqual(streakRun([meal(0), meal(14), meal(21), meal(42)], now), { first: w - 3, last: w })
+  assert.deepEqual(streakRun([meal(7)], now), { first: w - 1, last: w - 1 })
+  assert.equal(streakRun([meal(21)], now), null)
 })
 
 test('badges level up, secrets stay secret, and no-shows cost "Always there"', () => {
