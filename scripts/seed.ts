@@ -18,6 +18,11 @@
  *                                                  sit a real account at past meals hosted by test people, so its Plans has an Eaten list
  *                                                  (add --dry to try it and roll back; --remove takes these meals out with the test people)
  *
+ *   node --env-file=.env scripts/seed.ts --fill <username>
+ *                                                  the same past meals, plus stickers, food friends, chats, seats at tables ahead and an invite,
+ *                                                  so someone new sees every page with something on it. Sends no notifications. Once per account
+ *                                                  (add --dry to try it and roll back; --remove takes it all out with the test people)
+ *
  * (Not npm scripts: package.json scripts count towards the app's native fingerprint.)
  *
  * Every test person is tagged scooch_seed in auth.users, so removing them is exact:
@@ -26,11 +31,11 @@
  */
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
-import { mbtis, signs, PAIRS } from '../shared/core.ts'
+import { mbtis, signs, stickers, PAIRS } from '../shared/core.ts'
 import { demoPlace, demoPlaceId } from '../src/demoPlaces.ts'
 import { sampleData } from '../src/demo.ts'
 
-const { people, seeds, memories, samplePrompts, homes, jobs } = sampleData
+const { people, seeds, memories, answersFor, homes, jobs } = sampleData
 const ref = 'dqdnetkmeqokfjeilazd'
 const HOUR = 3600_000
 const TAG = `raw_app_meta_data->>'scooch_seed' = 'true'`
@@ -208,15 +213,40 @@ const eatenFor: [string, string, string, string[], number, number][] = [
   ['che', 'Chè khuya Xuân Hòa', 'Xuân Hòa', ['trang', 'vy'], 16, 21],
 ]
 
+/** Tables ahead for a real account to sit at: the same shape as aheadTables, with what's been said in the chat. */
+const fillAhead: { table: Ahead; said: [string, string][]; invite?: boolean }[] = [
+  { table: ['matcha', 'Matcha và chuyện nghề', 'Tân Định', ['quynh', 'vy'], 1, 15, 4, 'each', 75_000, { vibe: 'chill', question: 'Công việc mơ ước của bạn?' }], said: [['quynh', 'Mình tới sớm giữ bàn cạnh cửa sổ nha'], ['vy', 'Tuyệt, mình mang theo sổ vẽ 🎨']] },
+  { table: ['oc', 'Ốc tối cuối năm', 'Chợ Lớn', ['duy', 'kiet'], 2, 19, 5, 'split', 150_000, { vibe: 'lively', question: 'Món ốc bạn mê nhất?' }], said: [['duy', 'Quán này ốc hương trứng muối ngon lắm'], ['kiet', 'Đói từ giờ luôn 😂']] },
+  { table: ['banhmi', 'Bánh mì sáng và đi dạo', 'Bến Thành', ['son', 'ngan'], 4, 9, 4, 'each', 40_000, { vibe: 'chill', question: 'Góc phố Sài Gòn bạn thích nhất?' }], said: [['son', 'Ăn xong mình đi dạo một vòng nha']] },
+  { table: ['caphe', 'Cà phê luyện tiếng Anh', 'An Khánh', ['thao'], 5, 10, 4, 'each', 60_000, { vibe: 'chill', lang: 'both', question: 'What do you want to get better at in English?' }], said: [], invite: true },
+]
+/** Test people who become food friends, and what they write. The last one only asks, so there's a request to answer. */
+const fillFriends: [string, string[]][] = [
+  ['thao', ['Hôm bữa cà phê vui ghê!', 'Cuối tuần này mình mở bàn luyện tiếng Anh, qua chơi nha ☕']],
+  ['quynh', ['Mình vừa tìm được quán matcha mới ở Tân Định 🍵']],
+  ['trang', ['Chè hôm đó ngon thiệt, bữa nào đi nữa nha']],
+  ['minh', []],
+]
+
 /** Seats a real account at past meals hosted by test people: hosted ahead, asked for and let in by the rules, then moved back in time. */
 async function eatenOnly() {
-  const username = process.argv[process.argv.indexOf('--eaten') + 1]
-  if (!username || username.startsWith('--')) throw new Error('Say whose: --eaten <username>')
+  const fill = process.argv.includes('--fill')
+  const username = process.argv[process.argv.indexOf(fill ? '--fill' : '--eaten') + 1]
+  if (!username || username.startsWith('--')) throw new Error('Say whose: --eaten <username> or --fill <username>')
   await known()
   const { rows: who } = await db.query(`select id from public.profiles where username = $1`, [username])
   if (!who.length) throw new Error(`No one called @${username}.`)
   ids['@me'] = who[0].id
   await db.query('begin')
+  const { rows: before } = await db.query('select coalesce(max(id), 0) as id from net.http_request_queue')
+  if (fill) {
+    const { rows: had } = await db.query(
+      `select 1 from public.seats s join public.meals m on m.id = s.meal where s.person = $1 and m.host = any($2) and m.title = any($3)`,
+      [ids['@me'], Object.entries(ids).filter(([k]) => k !== '@me').map(([, v]) => v), eatenFor.map((x) => x[1])],
+    )
+    if (had.length) throw new Error(`@${username} already has these meals.`)
+  }
+  const made4me: string[] = []
   const vn = new Date(Date.now() + 7 * HOUR)
   const midnight = Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate()) - 7 * HOUR
   let eaten = 0
@@ -239,6 +269,43 @@ async function eatenOnly() {
     if (!ok) continue
     await db.query('update public.meals set at = $2 where id = $1', [made.id, new Date(midnight - daysAgo * 24 * HOUR + hour * HOUR)])
     eaten++
+    made4me.push(made.id)
+    if (fill) {
+      await db.query('update public.seats set confirmed_at = $2, arrived_at = $2 where meal = $1', [made.id, new Date(midnight - daysAgo * 24 * HOUR + hour * HOUR)])
+      for (const [j, w] of people.entries()) await as(w, 'thank', { id: made.id, person: ids['@me'], sticker: stickers[(i + j) % stickers.length] })
+    }
+  }
+  if (fill) {
+    for (const [friend, words] of fillFriends) {
+      await as(friend, 'befriend', { person: ids['@me'], yes: true })
+      if (!words.length) continue
+      await as('@me', 'befriend', { person: ids[friend], yes: true })
+      for (const text of words) await as(friend, 'tell', { person: ids['@me'], text })
+    }
+    let seated = 0
+    for (const [i, { table: [dish, title, area, who, day, hour, seats, pay, amount, extra = {}], said, invite }] of fillAhead.entries()) {
+      const spot = demoPlace(demoPlaceId(dish as never, area, 900 + i), dish as never, area, 'vi')
+      const made = await as(who[0], 'host', {
+        dish, title, city: 'Sài Gòn', area, place: spot.name, address: spot.address, at: midnight + (day * 24 + hour) * HOUR, seats, pay, amount,
+        womenOnly: false, question: extra.question, lang: extra.lang ?? 'vi', mins: 120, vibe: extra.vibe ?? null,
+      })
+      if (!made?.id) continue
+      made4me.push(made.id)
+      if (invite) { await as(who[0], 'invite', { id: made.id, person: ids['@me'] }); continue }
+      for (const guest of [...who.slice(1), '@me']) if (await asked(guest, made.id)) await as(who[0], 'decide', { id: made.id, person: ids[guest], yes: true })
+      for (const [w, text] of said) await as(w, 'say', { id: made.id, text })
+      const { rows } = await db.query('select 1 from public.seats where meal = $1 and person = $2', [made.id, ids['@me']])
+      seated += rows.length
+    }
+    console.log(`Seated at ${seated} tables ahead, with ${fillFriends.length} friends or requests.`)
+    // Nobody's phone should buzz for sample data: drop what these rules queued, before it can leave.
+    const { rows: tokens } = await db.query('select token from public.push_tokens where person = $1', [ids['@me']])
+    const { rowCount } = await db.query(
+      `delete from net.http_request_queue where id > $1 and exists (select 1 from unnest($2::text[]) x where position(x in convert_from(body, 'utf8')) > 0)`,
+      [before[0].id, [...made4me, ...tokens.map((x) => x.token)]],
+    )
+    const { rows: left } = await db.query('select count(*)::int n from net.http_request_queue where id > $1', [before[0].id])
+    console.log(`Cancelled ${rowCount} notifications (${left[0].n} others waiting).`)
   }
   const dry = process.argv.includes('--dry')
   await db.query(dry ? 'rollback' : 'commit')
@@ -392,7 +459,7 @@ async function seed() {
       name, mascot, color, birthYear, gender, talk, city: 'Sài Gòn', diets: [], agreed: true,
       foods: [...new Set(seeds.filter((s) => s[9].includes(id)).map((s) => s[0]))].slice(0, 6),
       languages: i % 3 === 0 ? ['vi', 'en'] : i % 4 === 1 ? ['vi', 'en', 'ko'] : ['vi'],
-      prompts: [0, 3, 6].map((k) => { const [q, vi] = samplePrompts[(i + k) % samplePrompts.length]; return { q, a: vi } }),
+      prompts: answersFor(i).map(([q, vi]) => ({ q, a: vi })),
       work: jobs[i % jobs.length][0], home: homes[i % homes.length], sign: signs[(i * 5) % 12], mbti: mbtis[(i * 7) % 16],
       spice: (i % 3) + 1, drinks: ((i + 1) % 3) + 1,
       picks: Array.from({ length: 5 }, (_, k) => ({ q: (i + k) % PAIRS, a: (i + k) % 2 })),
@@ -461,7 +528,7 @@ async function seed() {
 
 await db.connect()
 try {
-  await (process.argv.includes('--remove') ? remove() : process.argv.includes('--eaten') ? eatenOnly() : process.argv.includes('--daily') ? daily() : process.argv.includes('--more') ? moreEverything() : process.argv.includes('--posts') ? morePostsOnly() : seed())
+  await (process.argv.includes('--remove') ? remove() : process.argv.includes('--eaten') || process.argv.includes('--fill') ? eatenOnly() : process.argv.includes('--daily') ? daily() : process.argv.includes('--more') ? moreEverything() : process.argv.includes('--posts') ? morePostsOnly() : seed())
 } catch (e) {
   await db.query('rollback').catch(() => {})
   console.error((e as Error).message)

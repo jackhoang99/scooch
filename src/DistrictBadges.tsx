@@ -2,11 +2,13 @@ import { Pressable, View } from 'react-native'
 import type { Eaten } from '../shared/core'
 import { areas, cities } from '../shared/places'
 import type { City } from '../shared/places'
+import { ClockIcon, MapPinIcon, StarIcon } from './icons'
 import { Decal, tilt } from './Medal'
 import { useStore } from './store'
-import { sheet } from './theme'
+import { c, sheet } from './theme'
 import { T } from './ui'
 import { anywhere, wardStickers } from './wardArt'
+import { wardInfo } from './wards'
 
 /** Eat in a ward once, three times and five times for a white, silver and gold edge on its sticker. */
 const TIERS = [1, 3, 5] as const
@@ -43,6 +45,31 @@ export function DistrictBadges({ city, history, onOpen }: { city: City; history:
   )
 }
 
+/** A ward's own story, in three short parts. Nothing for wards we haven't written up. */
+export function WardInfo({ area }: { area: string }) {
+  const { t } = useStore()
+  const x = wardInfo[area]
+  if (!x) return null
+  const rows = [
+    { icon: <MapPinIcon size={20} color="#17734F" weight="fill" />, tint: '#D5F2E1', head: t('Ở đâu', 'Where it is'), text: t(...x.about) },
+    { icon: <ClockIcon size={20} color="#2459BE" weight="fill" />, tint: '#DCE7FF', head: t('Lịch sử', 'History'), text: t(...x.history) },
+    { icon: <StarIcon size={20} color="#8A5A00" weight="fill" />, tint: '#FFEDB8', head: t('Nổi tiếng với', 'Known for'), text: t(...x.known) },
+  ]
+  return (
+    <View style={s.info}>
+      {rows.map((r) => (
+        <View key={r.head} style={{ flexDirection: 'row', gap: 12 }}>
+          <View style={[s.icon, { backgroundColor: r.tint }]}>{r.icon}</View>
+          <View style={{ flex: 1, gap: 1 }}>
+            <T kind="bold">{r.head}</T>
+            <T>{r.text}</T>
+          </View>
+        </View>
+      ))}
+    </View>
+  )
+}
+
 /** How far you are with a ward, for its detail sheet. */
 export const districtStory = (area: string, history: Eaten[], t: (vi: string, en: string) => string) => {
   const { meals = 0, tier = 0 } = districtTiers(history)[area] ?? {}
@@ -52,6 +79,8 @@ export const districtStory = (area: string, history: Eaten[], t: (vi: string, en
 }
 
 const s = sheet(() => ({
+  info: { alignSelf: 'stretch', backgroundColor: c.white, borderRadius: 26, padding: 18, gap: 18, marginTop: 8 },
+  icon: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -8 },
   cell: { width: '33.33%', alignItems: 'center', gap: 1, paddingBottom: 14 },
 }))

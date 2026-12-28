@@ -25,6 +25,8 @@ export type Bond = {
   first: Eaten | null
   /** The dish you've had most together, once it's happened twice. */
   dish: { what: Dish; times: number } | null
+  /** Every dish you've had together, the latest first. */
+  dishes: Dish[]
   /** Different wards you've eaten in together, and the one you go to most. */
   wards: number
   ward: string | null
@@ -47,6 +49,7 @@ export function bondWith(friend: string, me: string, history: Eaten[], tables: T
     goal: BONDS[level] ?? null,
     first: meals.at(-1) ?? null,
     dish: dish && dish.times > 1 ? dish : null,
+    dishes: [...new Set(meals.map((e) => e.dish))],
     wards: new Set(meals.map((e) => e.area)).size,
     ward: most(meals.map((e) => e.area))?.what ?? null,
     mine: meals.filter((e) => e.hosted).length,

@@ -125,7 +125,7 @@ export default function Inbox() {
           <>
             {notices.map((n, i) => (
               <Rise key={n.key} i={Math.min(i, 8)}>
-                <Pressable onPress={() => router.push(n.to as never)} accessibilityRole="button" style={({ pressed }) => [s.row, pressed && { backgroundColor: c.frost }]}>
+                <Pressable onPress={() => router.push(n.to as never)} disabled={!n.to} accessibilityRole={n.to ? 'button' : undefined} style={({ pressed }) => [s.row, pressed && { backgroundColor: c.frost }]}>
                   {n.who ? (
                     <View style={[s.face, { backgroundColor: c.stool[n.who.color] }]}><Pic art={mascotArt[n.who.mascot]} size={36} /></View>
                   ) : (

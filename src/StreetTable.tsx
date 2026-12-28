@@ -271,6 +271,27 @@ export function StreetHero({ table: x, width, room, top, head = 68, scene, place
   )
 }
 
+/** The table to send to someone who isn't here yet: its sign, who's sitting there (faces, no names) and the stools left. The ward, never the address, and nothing about who your friends are. */
+export function TablePicture({ table: x, width }: { table: TableView; width: number }) {
+  const { t, lang } = useStore()
+  const free = x.seats - x.people.length
+  const [height, setHeight] = useState(0)
+  const room = x.people.length > 4 ? 250 : 210
+  return (
+    <View onLayout={(e: LayoutChangeEvent) => setHeight(e.nativeEvent.layout.height)} style={{ width, padding: 16, backgroundColor: dayGround[x.dish] }}>
+      {/* The pavement starts under the table's legs, above the line with the ward on it. */}
+      {height > 0 && <Backdrop bright width={width} height={height} floor={height - 106} deep={40} dish={x.dish} area={x.area} color={stringColor(x)} />}
+      <View style={{ zIndex: 1, marginBottom: -7, marginLeft: 6, alignSelf: 'flex-start' }}><DishSign dish={x.dish} size={18} /></View>
+      <Sign table={x} size={x.title.length > 40 ? 20 : 24} over={`${day(x.at, lang)} ${clockTime(x.at)}  ·  ${price(x, t)}`}><Tags table={{ ...x, friends: [] }} /></Sign>
+      <View pointerEvents="none" style={{ marginTop: 18, height: room }}><Scene table={x} width={width - 32} room={room} /></View>
+      <View style={[s.foot, { paddingTop: 12 }]}>
+        <StreetPlate area={x.area} text={x.area} />
+        <T kind="title" color={INK} maxFontSizeMultiplier={1} style={{ fontSize: 18, lineHeight: 26 }}>{free > 0 ? t(`Còn ${free} ghế`, free === 1 ? '1 stool left' : `${free} stools left`) : t('Kín bàn', 'Full table')}</T>
+      </View>
+    </View>
+  )
+}
+
 /** One table, as a corner of the street: its name on a painted sign, the host asking their question, and the stools still free. */
 export function StreetTable({ table: x, height, width, far }: { table: TableView; height: number; width: number; far: number | null }) {
   const { t, lang, me } = useStore()

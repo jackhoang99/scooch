@@ -5,6 +5,7 @@ import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleS
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { HERE_FROM, endOf, SHARE_FROM, looksLikeContact } from '../../shared/core'
 import type { ChatSticker, Message, Person, Reaction, TableView } from '../../shared/core'
+import { FriendMark } from '../../src/FriendMark'
 import { Gestures, MessageMenu, PinnedBar, QuoteBox, ReactionList, ReactionPill, ReplyBar, SeenBy, quoteWords } from '../../src/ChatKit'
 import { dishArt, extra, mascotArt } from '../../src/art'
 import { Face, wornBy } from '../../src/Face'
@@ -247,7 +248,7 @@ export default function Chat() {
             <Pressable key={p.id} onPress={() => setText(putTag(text, p, x.people))} accessibilityRole="button" accessibilityLabel={t(`Tag ${p.name}`, `Tag ${p.name}`)} style={({ pressed }) => [s.offer, pressed && { transform: [{ scale: 0.96 }] }]}>
               <View style={[s.mini, { backgroundColor: c.stool[p.color], borderWidth: 0 }]}><Pic art={mascotArt[p.mascot]} size={24} still /></View>
               <View>
-                <T kind="bold" numberOfLines={1} style={{ fontSize: 14.5, lineHeight: 19 }}>{p.name}</T>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><T kind="bold" numberOfLines={1} style={{ fontSize: 14.5, lineHeight: 19 }}>{p.name}</T><FriendMark id={p.id} words /></View>
                 <T kind="small" color={c.soft} numberOfLines={1} style={{ fontSize: 12, lineHeight: 16 }}>{`@${p.username}`}</T>
               </View>
             </Pressable>
@@ -294,7 +295,7 @@ export default function Chat() {
       </Sheet>
       {/* One sheet with two pages: closing someone goes back to the table. */}
       <Sheet open={about} page={who?.id ?? 'table'} onClose={() => (who ? setWho(null) : setAbout(false))}>
-        {who ? <PersonCard person={who} /> : (
+        {who ? <PersonCard person={who} leave={() => (setAbout(false), setTimeout(() => setWho(null), 400))} /> : (
           <>
             <T kind="title" accessibilityRole="header" style={{ paddingRight: 8 }}>{x.title}</T>
             <View style={{ gap: 10 }}>
@@ -445,7 +446,7 @@ function Bubble({ table, onStop, message: m, from, mine, first, last, onWorry, q
       <View style={[s.said, mine && { flexDirection: 'row-reverse' }, { marginTop: 8 }]}>
         {!mine && (from ? <Face person={from} size={38} /> : <View style={s.face} />)}
         <View accessibilityLabel={t(`${from?.name ?? '…'} gửi một sticker`, `${from?.name ?? '…'} sent a sticker`)} style={{ alignItems: mine ? 'flex-end' : 'flex-start', maxWidth: '76%' }}>
-          {!mine && <T kind="bold" style={{ fontSize: 13, lineHeight: 18 }}>{from?.name ?? t('Đã rời bàn', 'Left the table')}</T>}
+          {!mine && <Name of={from} />}
           {quote}
           <Pic art={art} size={104} />
           <T kind="small" color={c.soft} style={{ fontSize: 11.5, lineHeight: 15 }}>{clockTime(m.at)}</T>
@@ -461,7 +462,7 @@ function Bubble({ table, onStop, message: m, from, mine, first, last, onWorry, q
         accessibilityHint={t('Vuốt phải để trả lời, nhấn giữ để bày tỏ cảm xúc', 'Swipe right to reply, touch and hold to react')}
         style={[s.bubble, mine && s.mineBubble, !last && (mine ? { borderBottomRightRadius: 20 } : { borderBottomLeftRadius: 20 })]}
       >
-        {!mine && first && <T kind="bold" style={{ fontSize: 13, lineHeight: 18 }}>{from?.name ?? t('Đã rời bàn', 'Left the table')}</T>}
+        {!mine && first && <Name of={from} />}
         {quote}
         <T color={mine ? c.white : c.ink}>
           {tagParts(m.text, table.people).map((x, i) => (x.person ? <T key={i} kind="bold" color={x.person.id === me?.id ? paint.ink : mine ? c.white : c.link} style={x.person.id === me?.id && { backgroundColor: paint.picked }}>{x.text}</T> : x.text))}
@@ -473,6 +474,12 @@ function Bubble({ table, onStop, message: m, from, mine, first, last, onWorry, q
       </View>
     </View>
   )
+}
+
+/** Who sent it, over what they said. */
+function Name({ of: p }: { of?: Person }) {
+  const { t } = useStore()
+  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><T kind="bold" style={{ fontSize: 13, lineHeight: 18 }}>{p?.name ?? t('Đã rời bàn', 'Left the table')}</T><FriendMark id={p?.id} words /></View>
 }
 
 const s = sheet(() => ({

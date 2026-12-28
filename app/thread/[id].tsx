@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Person, Reaction, StoryView } from '../../shared/core'
+import { FriendMark } from '../../src/FriendMark'
 import { buzz } from '../../src/AskSheet'
 import { ArrowLeftIcon, AtIcon, DotsThreeIcon, PaperPlaneRightIcon } from '../../src/icons'
 import { Loading } from '../../src/motion'
@@ -85,6 +86,7 @@ export default function Thread() {
             <View style={{ flex: 1, gap: 2 }}>
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 <Pressable onPress={() => setPerson(r.author)} hitSlop={6}><T kind="bold">{userOf(r.author)}</T></Pressable>
+                <View style={{ justifyContent: 'center', marginLeft: -3 }}><FriendMark id={r.author.id} words /></View>
                 <T color={c.soft} style={{ flex: 1 }}>{ago(r.at, lang)}</T>
                 <Pressable onPress={() => setHeld(r.id)} hitSlop={12} accessibilityRole="button" accessibilityLabel={t(`Tuỳ chọn cho bình luận của ${r.author.name}`, `Options for ${r.author.name}’s comment`)}><DotsThreeIcon size={20} color={c.soft} weight="bold" /></Pressable>
               </View>
@@ -107,7 +109,7 @@ export default function Thread() {
             <Pressable key={p.id} onPress={() => mention(p)} accessibilityRole="button" style={({ pressed }) => [s.person, pressed && { backgroundColor: c.well }]}>
               <Face person={p} size={30} />
               <View>
-                <T kind="bold">{userOf(p)}</T>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><T kind="bold">{userOf(p)}</T><FriendMark id={p.id} words /></View>
                 <T kind="small" color={c.soft}>{p.name}{p.id === x.story.author.id ? t(' · người đăng', ' · posted this') : ''}</T>
               </View>
             </Pressable>

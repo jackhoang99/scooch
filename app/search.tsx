@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react'
 import { FlatList, Pressable, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Person, StoryView } from '../shared/core'
+import type { City } from '../shared/places'
+import { FriendMark } from '../src/FriendMark'
 import { ArrowLeftIcon, MagnifyingGlassIcon, XIcon } from '../src/icons'
 import { Bone } from '../src/motion'
 import { PersonSheet } from '../src/PersonSheet'
@@ -23,8 +25,9 @@ const buzzOf = (x: StoryView) => Object.values(x.reactions).reduce((n, k) => n +
  * Top posts, Recent posts and Profiles.
  */
 export default function Search() {
-  const { q: start, tab: first } = useLocalSearchParams<{ q?: string; tab?: Tab }>()
+  const { q: start, tab: first, city: where } = useLocalSearchParams<{ q?: string; tab?: Tab; city?: City }>()
   const { me, t } = useStore()
+  const city = where ?? me!.city
   const { top, bottom } = useSafeAreaInsets()
   const [text, setText] = useState(start ?? '')
   const [q, setQ] = useState(start ?? '')
@@ -36,14 +39,16 @@ export default function Search() {
     const k = setTimeout(() => setQ(text.trim()), 300)
     return () => clearTimeout(k)
   }, [text])
-  const { data: shown, fresh, problem } = useData('search', { city: me!.city, q })
+  const { data: shown, fresh, problem } = useData('search', { city, q })
   // Results from an earlier search never sit under the new words.
   const data = fresh ? shown : undefined
   const urls = usePhotoUrls(data?.posts.map((x) => x.photo) ?? [])
   const go = (next: string, to?: Tab) => (setText(next), setQ(next), setTab(to ?? (next.startsWith('@') ? 'profiles' : 'top')))
   const back = () => (router.canGoBack() ? router.back() : router.replace('/explore'))
   const empty = !q || q === '#' || q === '@'
-  const found = data?.posts ?? []
+  // A whole @username means that one person, not everyone whose name starts the same.
+  const theirs = q.startsWith('@') ? (data?.posts ?? []).filter((x) => `@${userOf(x.author)}`.toLowerCase() === q.toLowerCase()) : []
+  const found = theirs.length ? theirs : (data?.posts ?? [])
   const posts = tab === 'top' ? [...found].sort((a, b) => buzzOf(b) - buzzOf(a) || b.at - a.at) : found
 
   return (
@@ -80,7 +85,7 @@ export default function Search() {
           ListHeaderComponent={
             <View style={{ gap: 4, paddingBottom: 8 }}>
               <T kind="title" style={{ alignSelf: 'flex-start', backgroundColor: c.stool.yellow, paddingHorizontal: 6, borderRadius: 6, color: '#101A3A' }}>{t('Đang hot', 'Trending now')}</T>
-              <T color={c.soft}>{t(`Những gì mọi người ở ${me!.city} đang đăng tuần này`, `What people in ${me!.city} are posting about this week`)}</T>
+              <T color={c.soft}>{t(`Những gì mọi người ở ${city} đang đăng tuần này`, `What people in ${city} are posting about this week`)}</T>
             </View>
           }
           renderItem={({ item, index }) => (
@@ -116,7 +121,7 @@ export default function Search() {
                   <Pressable onPress={() => setPerson(p)} accessibilityRole="button" style={({ pressed }) => [s.who, pressed && { opacity: 0.6 }]}>
                     <Face person={p} size={44} />
                     <View style={{ flex: 1 }}>
-                      <T kind="bold">{userOf(p)}</T>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><T kind="bold" numberOfLines={1} style={{ flexShrink: 1 }}>{userOf(p)}</T><FriendMark id={p.id} words /></View>
                       <T color={c.soft} numberOfLines={1}>{`${p.name} · ${t(`${p.meals} bữa`, p.meals === 1 ? '1 meal' : `${p.meals} meals`)}`}</T>
                     </View>
                   </Pressable>

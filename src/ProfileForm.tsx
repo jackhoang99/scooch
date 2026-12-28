@@ -25,14 +25,14 @@ import { useDo, useStore } from './store'
 import { c, sheet } from './theme'
 import { dismissMode, useKeepInView, useKeyboardOpen } from './keyboard'
 import { Field, Pic, Round, Sheet, T } from './ui'
-import { avoids, drinkName, languageName, promptGroups, prompts, signName, speaksOf, spiceName, talkName } from './words'
+import { avoids, drinkName, languageName, onePerTopic, promptGroups, prompts, signName, speaksOf, spiceName, talkName, topicOf } from './words'
 
 const flip = <X,>(list: X[], x: X) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x])
 const STEPS = 5
 /** Nearly everyone speaks one of these. */
 const MAIN: Language[] = ['vi', 'en']
-/** Like Hinge: three written prompts make a profile people can start a chat from. */
-const PROMPT_SLOTS = 3
+/** One written answer for each topic makes a profile people can start a chat from. */
+const PROMPT_SLOTS = promptGroups.length
 type Draft = Omit<Profile, 'gender' | 'username'> & { gender?: Gender }
 const blank: Draft = {
   name: '', mascot: 'cat', color: 'red', birthYear: 0, city: 'Sài Gòn', foods: [], diets: [], avoid: '', talk: 2, languages: ['vi'], prompts: [], work: '',
@@ -85,7 +85,8 @@ export function ProfileForm({ onBack, onSaved, only, from = 0, scenes }: { /** O
   const [picking, setPicking] = useState<number | null>(null)
   // The slot whose prompt was just chosen: its answer box opens the keyboard straight away.
   const [fresh, setFresh] = useState<number | null>(null)
-  const answered = p.prompts.filter((x) => x.a.trim()).length
+  const inSlot = (i: number) => p.prompts.find((x) => topicOf(x.q) === i)
+  const answered = promptGroups.filter((_, i) => inSlot(i)?.a.trim()).length
   // The first thing still needed on this step, said above the grey button. Nothing missing means you can go on.
   const missing = [
     !p.name.trim() ? t('Ghi tên của bạn nữa nhé.', 'Add your name to go on.')
@@ -119,7 +120,7 @@ export function ProfileForm({ onBack, onSaved, only, from = 0, scenes }: { /** O
     const { name, mascot, color, city, foods, diets: d, avoid, talk, gender, languages: l, prompts: pr, work, home, sign, mbti, spice, drinks, picks } = p
     const saved = {
       name, mascot, color, city, foods, diets: d, avoid: avoid.trim(), talk, gender: gender!, birthYear: Number(year), languages: l,
-      prompts: pr.map((x) => ({ ...x, a: x.a.trim() })).filter((x) => x.a), work: work.trim(), home: home.trim(), sign, mbti, spice, drinks, picks,
+      prompts: onePerTopic(pr.map((x) => ({ ...x, a: x.a.trim() })).filter((x) => x.a)), work: work.trim(), home: home.trim(), sign, mbti, spice, drinks, picks,
       agreed: me ? undefined : agreed,
       // Left out when it hasn't changed, so saving something else never trips over it.
       username: username === me?.username ? undefined : username,
@@ -137,9 +138,8 @@ export function ProfileForm({ onBack, onSaved, only, from = 0, scenes }: { /** O
 
   const choose = (q: number) => {
     if (picking === null) return
-    const list = [...p.prompts]
-    if (picking < list.length) list[picking] = { q, a: list[picking].a }
-    else list.push({ q, a: '' })
+    // Changing the question keeps what you wrote.
+    const list = [...p.prompts.filter((x) => topicOf(x.q) !== picking), { q, a: inSlot(picking)?.a ?? '' }]
     setPicking(null)
     // Once the list has slid away, the answer box appears and opens the keyboard: one movement at a time.
     setTimeout(() => {
@@ -294,31 +294,30 @@ export function ProfileForm({ onBack, onSaved, only, from = 0, scenes }: { /** O
           <>
             <View style={{ gap: 6 }}>
               <T kind="big">{t('Trả lời 3 câu', '3 questions')}</T>
-              <T style={{ minHeight: width < 370 ? 72 : 48 }}>{t('Chạm vào một ô, chọn câu hỏi, rồi viết câu trả lời. Chủ bàn đọc phần này trước tiên.', 'Tap a box, pick a question, then write your answer. Hosts read these first.')}</T>
+              <T style={{ minHeight: width < 370 ? 72 : 48 }}>{t('Mỗi chủ đề chọn một câu hỏi rồi viết câu trả lời. Chủ bàn đọc phần này trước tiên.', 'Pick one question for each topic, then write your answer. Hosts read these first.')}</T>
             </View>
-            {Array.from({ length: PROMPT_SLOTS }, (_, i) => {
-              const x = p.prompts[i]
-              if (!x)
-                return (
-                  <Pressable key={i} onPress={() => setPicking(i)} disabled={i > p.prompts.length} accessibilityRole="button" style={({ pressed }) => [s.empty, i > p.prompts.length && { opacity: 0.45 }, pressed && { transform: [{ scale: 0.98 }] }]}>
+            {promptGroups.map(([topic], i) => {
+              const x = inSlot(i)
+              const card = !x ? (
+                  <Pressable onPress={() => (Keyboard.dismiss(), setPicking(i))} accessibilityRole="button" accessibilityLabel={`${t(...topic)}: ${t('Chọn một câu hỏi', 'Select a prompt')}`} style={({ pressed }) => [s.empty, pressed && { transform: [{ scale: 0.98 }] }]}>
                     <View style={{ flex: 1 }}>
                       <T kind="bold">{t('Chọn một câu hỏi', 'Select a prompt')}</T>
                       <T kind="small" color={c.soft}>{t('Và trả lời theo cách của bạn', 'And answer it your way')}</T>
                     </View>
                     <View style={s.plus}><PlusIcon size={20} color="#FFFFFF" weight="bold" /></View>
                   </Pressable>
-                )
-              return (
-                <View key={i} style={s.prompt}>
+              ) : (
+                <View style={s.prompt}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <Pressable onPress={() => setPicking(i)} accessibilityRole="button" accessibilityHint={t('Đổi câu hỏi', 'Change the prompt')} style={{ flex: 1 }}>
                       <T kind="bold" color={c.soft} style={{ fontSize: 15 }}>{t(...prompts[x.q])}</T>
                     </Pressable>
-                    <Round label={t('Bỏ câu này', 'Remove this prompt')} onPress={() => set({ prompts: p.prompts.filter((_, j) => j !== i) })} style={{ width: 36, height: 36, backgroundColor: c.well }}><XIcon size={16} color={c.ink} weight="bold" /></Round>
+                    <Round label={t('Bỏ câu này', 'Remove this prompt')} onPress={() => set({ prompts: p.prompts.filter((y) => topicOf(y.q) !== i) })} style={{ width: 36, height: 36, backgroundColor: c.well }}><XIcon size={16} color={c.ink} weight="bold" /></Round>
                   </View>
-                  <Field label={t('Câu trả lời của bạn', 'Your answer')} value={x.a} onChangeText={(a) => set({ prompts: p.prompts.map((y, j) => (j === i ? { ...y, a } : y)) })} autoFocus={fresh === i && !x.a} maxLength={120} multiline style={s.answer} note={`${x.a.length}/120`} />
+                  <Field label={t('Câu trả lời của bạn', 'Your answer')} value={x.a} onChangeText={(a) => set({ prompts: p.prompts.map((y) => (y.q === x.q ? { ...y, a } : y)) })} autoFocus={fresh === i && !x.a} maxLength={120} multiline style={s.answer} note={`${x.a.length}/120`} />
                 </View>
               )
+              return <View key={i} style={{ gap: 8 }}><T kind="bold" accessibilityRole="header">{t(...topic)}</T>{card}</View>
             })}
             <View style={s.strength}><Strength person={{ ...p, prompts: p.prompts.filter((x) => x.a.trim()) }} /></View>
             {!me && (
@@ -349,7 +348,7 @@ export function ProfileForm({ onBack, onSaved, only, from = 0, scenes }: { /** O
         </View>
         </View>
       </View>
-      <PromptPicker open={picking !== null} taken={p.prompts.filter((_, j) => j !== picking).map((x) => x.q)} onPick={choose} onClose={() => setPicking(null)} />
+      <PromptPicker topic={picking} now={picking === null ? undefined : inSlot(picking)?.q} onPick={choose} onClose={() => setPicking(null)} />
     </KeyboardAvoidingView>
   )
 }
@@ -362,17 +361,19 @@ const Group = ({ title, note, row, cols = 3, children }: { title: string; note?:
   </View>
 )
 
-/** Prompts in groups, one tap to pick. */
-function PromptPicker({ open, taken, onPick, onClose }: { open: boolean; taken: number[]; onPick: (q: number) => void; onClose: () => void }) {
+/** One topic's prompts, one tap to pick. */
+function PromptPicker({ topic, now, onPick, onClose }: { /** Which topic it's open for, if it is. */ topic: number | null; /** The one picked already. */ now?: number; onPick: (q: number) => void; onClose: () => void }) {
   const { t } = useStore()
-  const [group, setGroup] = useState(0)
+  // Still showing its topic while it slides away.
+  const [last, setLast] = useState(0)
+  if (topic !== null && topic !== last) setLast(topic)
+  const [name, list] = promptGroups[topic ?? last]
   return (
-    <Sheet open={open} onClose={onClose}>
-      <T kind="title">{t('Chọn một câu hỏi', 'Pick a prompt')}</T>
-      <Columns of={2}>{promptGroups.map(([name], i) => <Tag key={i} label={t(...name)} on={group === i} onPress={() => setGroup(i)} />)}</Columns>
+    <Sheet open={topic !== null} onClose={onClose}>
+      <T kind="title">{t(...name)}</T>
       <View style={{ gap: 8 }}>
-        {promptGroups[group][1].map((q) => (
-          <Pressable key={q} onPress={() => onPick(q)} disabled={taken.includes(q)} accessibilityRole="button" style={({ pressed }) => [s.option, taken.includes(q) && { opacity: 0.35 }, pressed && { backgroundColor: PICKED }]}>
+        {list.map((q) => (
+          <Pressable key={q} onPress={() => onPick(q)} accessibilityRole="button" accessibilityState={{ selected: q === now }} style={({ pressed }) => [s.option, (pressed || q === now) && { backgroundColor: PICKED }]}>
             <T kind="bold" color={INK} style={{ fontSize: 17 }}>{t(...prompts[q])}</T>
           </Pressable>
         ))}

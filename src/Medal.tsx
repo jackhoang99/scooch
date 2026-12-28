@@ -17,7 +17,7 @@ export const metal = ['transparent', '#FFFFFF', '#B9C8E6', '#FFC928'] as const
  * One of the drawings as a die-cut sticker. Not earned yet, it's the empty place in the album: its outline,
  * with the drawing faint inside. `live` makes it bob.
  */
-export const Decal = memo(function Decal({ of: { cut, on }, tier, size = 60, live, seed = 0 }: { of: Sticker; tier: number; size?: number; live?: boolean; seed?: string | number }) {
+export const Decal = memo(function Decal({ of: { cut, on }, tier, size = 60, live, blank, seed = 0 }: { of: Sticker; tier: number; size?: number; live?: boolean; /** Not earned: only its grey shape, so it can't be taken for one you have. */ blank?: boolean; seed?: string | number }) {
   /** Every piece again, all in one colour and that much fatter: drawn behind, it's a border round the whole thing. */
   const around = (color: string, w: number) => <G fill={color} stroke={color} strokeWidth={w} strokeLinejoin="round">{cut.map(([d, , transform], i) => <Path key={i} d={d} transform={transform} />)}</G>
   const art = <G>{cut.map(([d, fill, transform], i) => <Path key={i} d={d} fill={fill} transform={transform} stroke={INK} strokeWidth={2.6} strokeLinejoin="round" />)}{on}</G>
@@ -30,6 +30,12 @@ export const Decal = memo(function Decal({ of: { cut, on }, tier, size = 60, liv
           {/* Foil has a white line inside it, so the drawing still sits on paper. */}
           {tier > 1 && around('#FFFFFF', 6)}
           {art}
+        </>
+      ) : blank ? (
+        <>
+          {around(c.soft, 10)}
+          {around(c.line, 6)}
+          <G opacity={0.14}>{art}</G>
         </>
       ) : (
         <>
@@ -44,7 +50,7 @@ export const Decal = memo(function Decal({ of: { cut, on }, tier, size = 60, liv
 })
 
 /** A badge's sticker, or a covered dish for one that's still a secret. */
-export const Medal = ({ id, ...rest }: { id: BadgeId | null; tier: number; size?: number; live?: boolean }) => <Decal of={stickers[id ?? 'secret']} seed={id ?? 0} {...rest} />
+export const Medal = ({ id, ...rest }: { id: BadgeId | null; tier: number; size?: number; live?: boolean; blank?: boolean }) => <Decal of={stickers[id ?? 'secret']} seed={id ?? 0} {...rest} />
 
 /** A sticker that lands face down and turns over. If the animation never runs, the front simply shows. */
 export function FlipMedal({ delay = 0, id, tier, size }: { id: BadgeId; tier: number; size?: number; delay?: number }) {

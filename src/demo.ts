@@ -60,18 +60,27 @@ const sampleVibes: (Vibe | null)[] = [
   'lively', 'chill', 'chill', null, null, 'quiet', 'foodie', null, 'foodie', 'deep', 'lively', null, 'foodie', 'quiet', 'romantic',
 ]
 
-/** Sample answers, each with the prompt it answers (see prompts in src/words.ts). */
-const samplePrompts: [q: number, vi: string, en: string][] = [
-  [1, 'Quán bún bò ở Bình Thạnh, không ai biết, mình sẽ dẫn bạn đi', 'A bún bò spot in Bình Thạnh nobody knows about. I’ll take you'],
-  [16, 'Phở Nam ngon hơn phở Bắc, ai cãi mình cũng chịu', 'Southern phở beats northern phở, fight me'],
-  [10, 'Mình vừa chuyển vào Sài Gòn được 3 tháng, đang tìm bạn ăn', 'I moved to Sài Gòn three months ago and need people to eat with'],
-  [5, 'Tiếng Hàn, để xem phim không cần phụ đề', 'Korean, to watch dramas without subtitles'],
-  [11, 'Gọi món giỏi, mình nghe theo hết', 'Orders well. I’ll follow their lead'],
-  [6, 'Chạy bộ sáng chủ nhật rồi đi ăn sáng', 'Sunday morning runs, then breakfast'],
-  [13, 'Mình từng ăn 9 tô phở một ngày, mình biết nấu ăn, mình chưa từng trễ hẹn', 'I once ate 9 bowls of phở in a day, I can cook, I’ve never been late'],
-  [18, 'Ly cà phê sữa đá đầu tiên trong ngày', 'The first iced coffee of the day'],
+/** Sample answers for each topic in turn, with the prompt each one answers (see promptGroups in src/words.ts). */
+const samplePrompts: [q: number, vi: string, en: string][][] = [
+  [
+    [10, 'Mình vừa chuyển vào Sài Gòn được 3 tháng, đang tìm bạn ăn', 'I moved to Sài Gòn three months ago and need people to eat with'],
+    [6, 'Chạy bộ sáng chủ nhật rồi đi ăn sáng', 'Sunday morning runs, then breakfast'],
+    [13, 'Mình từng ăn 9 tô phở một ngày, mình biết nấu ăn, mình chưa từng trễ hẹn', 'I once ate 9 bowls of phở in a day, I can cook, I’ve never been late'],
+    [18, 'Ly cà phê sữa đá đầu tiên trong ngày', 'The first iced coffee of the day'],
+  ],
+  [
+    [1, 'Quán bún bò ở Bình Thạnh, không ai biết, mình sẽ dẫn bạn đi', 'A bún bò spot in Bình Thạnh nobody knows about. I’ll take you'],
+    [12, 'Thịt kho trứng, công thức của bà ngoại', 'Braised pork and eggs, my grandma’s recipe'],
+    [0, 'Cơm tấm sườn bì, sáng trưa chiều gì cũng được', 'Broken rice with pork, morning, noon or night'],
+  ],
+  [
+    [16, 'Phở Nam ngon hơn phở Bắc, ai cãi mình cũng chịu', 'Southern phở beats northern phở, fight me'],
+    [5, 'Tiếng Hàn, để xem phim không cần phụ đề', 'Korean, to watch dramas without subtitles'],
+    [11, 'Gọi món giỏi, mình nghe theo hết', 'Orders well. I’ll follow their lead'],
+  ],
 ]
-const answer = ([q, vi, en]: (typeof samplePrompts)[number], l: (vi: string, en: string) => string) => ({ q, a: l(vi, en) })
+/** One answer per topic, for the nth sample person. */
+const answersFor = (n: number) => samplePrompts.map((list) => list[n % list.length])
 const homes = ['Huế', 'Hà Nội', 'Cần Thơ', 'Đà Lạt', 'Nha Trang', 'Hải Phòng', 'Vũng Tàu', 'Quy Nhơn']
 const jobs: [string, string][] = [['Thiết kế UI', 'UI designer'], ['Kế toán', 'Accountant'], ['Sinh viên năm cuối', 'Final-year student'], ['Dev ở một startup', 'Developer at a startup'], ['Giáo viên tiếng Anh', 'English teacher'], ['Bán cà phê', 'Runs a coffee cart']]
 type Memory = [dish: Plan['dish'], vi: string, en: string, who: string[], capVi: string, capEn: string]
@@ -84,7 +93,7 @@ const memories: Memory[] = [
 ]
 
 /** The sample people, tables and past meals, also used by scripts/seed.ts to stock a test database. */
-export const sampleData = { people, seeds, memories, samplePrompts, homes, jobs }
+export const sampleData = { people, seeds, memories, answersFor, homes, jobs }
 
 export function makeDemo(saved: string | null, lang: Lang, save: (db: string) => void, changed: () => void) {
   let db: Db = emptyDb()
@@ -103,7 +112,7 @@ export function makeDemo(saved: string | null, lang: Lang, save: (db: string) =>
         ...db.users[id], cancels: db.users[id]?.cancels ?? 0, id, name, username: handle(name), mascot, color, birthYear, gender, talk, city: 'Sài Gòn',
         foods: seeds.filter((s) => s[9].includes(id)).map((s) => s[0]), diets: [], blocked: db.users[id]?.blocked ?? [],
         languages: i % 3 === 0 ? ['vi', 'en'] : i % 4 === 1 ? ['vi', 'en', 'ko'] : ['vi'],
-        prompts: [0, 3, 6].map((k) => answer(samplePrompts[(i + k) % samplePrompts.length], l)),
+        prompts: answersFor(i).map(([q, vi, en]) => ({ q, a: l(vi, en) })),
         work: l(...jobs[i % jobs.length]),
         home: homes[i % homes.length], sign: signs[(i * 5) % 12], mbti: mbtis[(i * 7) % 16], spice: ((i % 3) + 1) as 1 | 2 | 3, drinks: (((i + 1) % 3) + 1) as 1 | 2 | 3,
         picks: Array.from({ length: 5 }, (_, k) => ({ q: (i + k) % PAIRS, a: ((i + k) % 2) as 0 | 1 })),

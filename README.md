@@ -51,7 +51,7 @@ Money is agreed up front: pay for your own, split evenly, a set price, or the ho
 ## Maps, places and your journey
 
 - **Places from Google Maps.** Hosts search Google Maps for the place and see its stars, number of reviews and price, or type it in by hand. Google's terms don't allow copying its places into our database, so the search is live and a table keeps only Google's place id and the coordinates (gone a week after the meal).
-- **Ratings.** Anyone who can see a table sees the place's Google rating. Only people with a seat learn which place it is.
+- **Ratings.** Only people with a seat see the place's Google rating, along with which place it is.
 - **Map and distance.** Browse tables as cards or on a map, or sort them by "Near me". Before you have a seat, pins and distances only point to the neighbourhood.
 - **Sharing where you are.** From an hour before the meal until it ends, people at the table can choose to show each other where they are while the app is open. It stops by itself after an hour.
 - **Food friends.** Your profile opens a page of your food friends, with requests on top and people you've eaten with ready to add (nobody can add someone they haven't shared a table with). Each has a page for the two of you: how close you are by meals shared (new friends, table regulars at 3, close friends at 6, like family at 10), your next table together, small facts like where it began and the dish you share most, and every meal so far. It never ranks friends or takes a level away.

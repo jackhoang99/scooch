@@ -1,6 +1,6 @@
 import { router } from 'expo-router'
 import { useMemo, useState } from 'react'
-import { Share, View } from 'react-native'
+import { View } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { areas } from '../shared/places'
@@ -11,12 +11,13 @@ import { FirstMeal } from '../src/FirstMeal'
 import { ArrowLeftIcon, CaretRightIcon, ShareNetworkIcon } from '../src/icons'
 import { Press } from '../src/motion'
 import { Recap } from '../src/Recap'
+import { ShareJourney } from '../src/ShareJourney'
 import { MonthTile, StreakSheet, StreakTile } from '../src/Streak'
 import { useStore } from '../src/store'
 import { Head, useScrolled } from '../src/Head'
 import { c, sheet } from '../src/theme'
 import { Round, Sheet, T } from '../src/ui'
-import { DistrictBadge, DistrictBadges, districtStory, districtTiers } from '../src/DistrictBadges'
+import { DistrictBadge, DistrictBadges, WardInfo, districtStory, districtTiers } from '../src/DistrictBadges'
 import { plural } from '../src/words'
 
 /** Where you've eaten, who with, and what you've earned along the way. Only you see this page. */
@@ -26,6 +27,7 @@ export default function Journey() {
   const { y, onScroll } = useScrolled()
   const [looking, setLooking] = useState(false)
   const [running, setRunning] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const [wards, setWards] = useState(false)
   const [district, setDistrict] = useState<string | null>(null)
   const all = useMemo(
@@ -40,13 +42,10 @@ export default function Journey() {
   const here = areas[me.city] as readonly string[]
   const been = here.filter((a) => byArea[a]).length
 
-  const share = () =>
-    Share.share({
-      message: t(
-        `Hành trình Scooch của mình: ${h.length} bữa với người lạ, ${me.passport.dishes.length} món, ${Object.keys(byArea).length} phường, ${earned} huy hiệu.${run.weeks > 1 ? ` Chuỗi ${run.weeks} tuần 🔥` : ''} Ngồi ké một bàn đi!`,
-        `My Scooch journey: ${plural(h.length, 'meal')} with strangers, ${plural(me.passport.dishes.length, 'dish', 'dishes')}, ${plural(Object.keys(byArea).length, 'ward')}, ${plural(earned, 'badge')}.${run.weeks > 1 ? ` ${run.weeks}-week streak 🔥` : ''} Come scooch in!`,
-      ),
-    }).catch(() => {})
+  const words = t(
+    `Hành trình Scooch của mình: ${h.length} bữa với người lạ, ${me.passport.dishes.length} món, ${Object.keys(byArea).length} phường, ${earned} huy hiệu.${run.weeks > 1 ? ` Chuỗi ${run.weeks} tuần 🔥` : ''} Ngồi ké một bàn đi!`,
+    `My Scooch journey: ${plural(h.length, 'meal')} with strangers, ${plural(me.passport.dishes.length, 'dish', 'dishes')}, ${plural(Object.keys(byArea).length, 'ward')}, ${plural(earned, 'badge')}.${run.weeks > 1 ? ` ${run.weeks}-week streak 🔥` : ''} Come scooch in!`,
+  )
 
   return (
     <View style={{ flex: 1, backgroundColor: c.paper }}>
@@ -73,7 +72,7 @@ export default function Journey() {
           {h.length === 0 ? (
             <T color={c.soft}>{t('Sau bữa đầu tiên, các phường bạn đã ăn sẽ hiện trên bản đồ.', 'After your first meal, the wards you’ve eaten in show up on the map.')}</T>
           ) : (
-            <EatenMap city={me.city} history={h} />
+            <EatenMap city={me.city} history={h} onAbout={setDistrict} />
           )}
         </View>
       </Animated.ScrollView>
@@ -83,9 +82,10 @@ export default function Journey() {
         title={t('Hành trình của bạn', 'Your journey')}
         from={60}
         left={<Round label={t('Quay lại', 'Back')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/you'))}><ArrowLeftIcon size={22} color={c.ink} weight="bold" /></Round>}
-        right={h.length > 0 ? <Round label={t('Khoe hành trình', 'Share my journey')} onPress={share}><ShareNetworkIcon size={21} color={c.ink} weight="bold" /></Round> : <View style={{ width: 48 }} />}
+        right={h.length > 0 ? <Round label={t('Khoe hành trình', 'Share my journey')} onPress={() => setSharing(true)}><ShareNetworkIcon size={21} color={c.ink} weight="bold" /></Round> : <View style={{ width: 48 }} />}
       />
 
+      <ShareJourney open={sharing} onClose={() => setSharing(false)} me={me} all={all} weeks={run.weeks} words={words} />
       <StreakSheet open={running} history={h} onClose={() => setRunning(false)} />
       <Recap open={looking} history={h} onClose={() => setLooking(false)} />
 
@@ -103,6 +103,7 @@ export default function Journey() {
             <DistrictBadge area={district} tier={districtTiers(h)[district]?.tier ?? 0} size={170} />
             <T kind="title" style={{ textAlign: 'center' }}>{district}</T>
             <T style={{ textAlign: 'center' }}>{districtStory(district, h, t)}</T>
+            <WardInfo area={district} />
           </View>
         )}
       </Sheet>

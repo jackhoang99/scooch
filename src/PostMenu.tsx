@@ -3,12 +3,13 @@ import { useState } from 'react'
 import type { Person, StoryView } from '../shared/core'
 import { FlagIcon, ForkKnifeIcon, PaperPlaneTiltIcon, PencilSimpleIcon, TrashIcon, UserIcon } from './icons'
 import { PersonSheet } from './PersonSheet'
-import { sharePost } from './Post'
+import { postWords, sharePost } from './Post'
+import { SharePost } from './SharePost'
 import { useDo, useStore } from './store'
 import { c } from './theme'
 import { Btn, Chip, Chips, Field, Group, Row, Sheet, T } from './ui'
 
-type Step = 'menu' | 'edit' | 'down' | 'report' | 'reported'
+type Step = 'menu' | 'share' | 'edit' | 'down' | 'report' | 'reported'
 
 /**
  * The three dots on a post. Yours: change the words, share it, take it down.
@@ -34,7 +35,7 @@ export function StoryMenu({ story: x, onClose, onGone }: { story: StoryView | nu
   const icon = (I: typeof FlagIcon, color = c.ink) => <I size={20} color={color} weight="bold" />
   return (
     <>
-      <Sheet open={!!x} onClose={() => done()}>
+      <Sheet open={!!x} page={step} onClose={() => done()}>
         {x && step === 'menu' && (
           <>
             <T kind="title" numberOfLines={2}>{x.kind === 'story' ? (own ? t('Tin của bạn', 'Your story') : t(`Tin của ${x.author.name}`, `${x.author.name}’s story`)) : own ? t('Bài của bạn', 'Your post') : t(`Bài của ${x.author.name}`, `${x.author.name}’s post`)}</T>
@@ -42,7 +43,7 @@ export function StoryMenu({ story: x, onClose, onGone }: { story: StoryView | nu
               {own && <Row icon={icon(PencilSimpleIcon)} label={t('Sửa lời', 'Edit caption')} onPress={() => (setWords(x.caption), setStep('edit'))} />}
               {!own && <Row icon={icon(UserIcon)} label={t(`Xem hồ sơ ${x.author.name}`, `See ${x.author.name}’s profile`)} onPress={() => then(() => setPerson(x.author))} />}
               <Row icon={icon(ForkKnifeIcon)} label={t('Xem bàn này', 'See this table')} onPress={() => then(() => router.push(`/table/${x.table.id}`))} />
-              <Row icon={icon(PaperPlaneTiltIcon)} label={t('Chia sẻ', 'Share')} onPress={() => then(() => sharePost(x, t))} />
+              <Row icon={icon(PaperPlaneTiltIcon)} label={t('Chia sẻ', 'Share')} onPress={() => (own ? setStep('share') : then(() => sharePost(x, t)))} />
             </Group>
             <Group>
               {own && <Row danger icon={icon(TrashIcon, c.danger)} label={t('Gỡ bài này', 'Delete post')} onPress={() => setStep('down')} />}
@@ -50,6 +51,7 @@ export function StoryMenu({ story: x, onClose, onGone }: { story: StoryView | nu
             </Group>
           </>
         )}
+        {x && step === 'share' && <SharePost story={x} words={postWords(x, t)} />}
         {x && step === 'edit' && (
           <>
             <T kind="title">{t('Sửa lời', 'Edit caption')}</T>

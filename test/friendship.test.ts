@@ -20,6 +20,8 @@ test('a friendship counts only meals you both had, and remembers them', () => {
   assert.deepEqual(b.meals.map((e) => e.id), ['a', 'b', 'c'])
   assert.deepEqual([b.level, b.goal, b.first?.id, b.wards, b.ward, b.mine, b.theirs, b.next?.id], [2, 6, 'c', 2, 'Tân Định', 1, 1, 'soon'])
   assert.deepEqual(b.dish, { what: 'oc', times: 2 })
+  // What's laid on your table: each dish once, the latest first.
+  assert.deepEqual(b.dishes, ['oc', 'pho'])
 })
 
 test('friendships start at the first level and stop at the last', () => {

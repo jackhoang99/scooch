@@ -1,5 +1,6 @@
 import * as ExpoLinking from 'expo-linking'
 import { router, useLocalSearchParams } from 'expo-router'
+import { FriendMark } from '../../src/FriendMark'
 import { backToLive } from '../../src/liveMode'
 import { EndMeal } from '../../src/EndMeal'
 import { useEffect, useRef, useState } from 'react'
@@ -40,7 +41,8 @@ import { clockTime, long, money, timeLeft, when } from '../../src/when'
 import { dishName, forName, forNote, payName, reasonName, removeName, tableLangName, vibeName, vibeNote } from '../../src/words'
 import { forLook, vibeLook } from '../../src/vibes'
 import { useFrame } from '../../src/frame'
-import { Board, StreetHero } from '../../src/StreetTable'
+import { SharePicture } from '../../src/SharePicture'
+import { Board, StreetHero, TablePicture } from '../../src/StreetTable'
 import { pavement } from '../../src/wardScene'
 
 export default function TableScreen() {
@@ -69,6 +71,7 @@ export default function TableScreen() {
   // Food friends the host is picking from.
   const [handing, setHanding] = useState(false)
   const [inviting, setInviting] = useState(false)
+  const [sharing, setSharing] = useState(false)
   // The host taking someone off: why, and whether to report them too.
   const [removing, setRemoving] = useState(false)
   const [removeWhy, setRemoveWhy] = useState<RemoveReason | null>(null)
@@ -82,7 +85,8 @@ export default function TableScreen() {
   const [editing, setEditing] = useState(false)
   const here = useHere()
   const { y, onScroll } = useScrolled()
-  const rating = useRating(id, !!x?.rated, lang)
+  // Only once you have a seat, like the place itself. Before that it isn't even asked for.
+  const rating = useRating(id, !!x?.rated && !!x.where, lang)
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'))
   // Check-in opens, cancelling closes and the meal starts by the clock, so look again now and then even when nothing else changes.
   const [, tick] = useState(0)
@@ -178,13 +182,12 @@ export default function TableScreen() {
   const filling = x.mine === 'host' && !started && room > 0
   const alone = x.mine === 'host' && !started && x.people.length === 1
   // Shared to Zalo or Messenger: what, where roughly, when and how many stools. Never the address.
-  const invite = () =>
-    Share.share({
-      message: t(
-        `${x.title}\n${t(...dishName[x.dish])} · ${x.area}, ${x.city} · ${when(x.at, lang)}\nCòn ${free} ghế. Xin ngồi ké trên Scooch: ${ExpoLinking.createURL(`/table/${x.id}`)}`,
-        `${x.title}\n${t(...dishName[x.dish])} · ${x.area}, ${x.city} · ${when(x.at, lang)}\n${free} ${free === 1 ? 'stool' : 'stools'} left. Ask for one on Scooch: ${ExpoLinking.createURL(`/table/${x.id}`)}`,
-      ),
-    }).catch(() => {})
+  const invite = () => setSharing(true)
+  const link = ExpoLinking.createURL(`/table/${x.id}`)
+  const inviteWords = t(
+    `${x.title}\n${t(...dishName[x.dish])} · ${x.area}, ${x.city} · ${when(x.at, lang)}\n${free > 0 ? `Còn ${free} ghế. Xin ngồi ké` : 'Kín bàn rồi. Xin vào hàng chờ'} trên Scooch: ${link}`,
+    `${x.title}\n${t(...dishName[x.dish])} · ${x.area}, ${x.city} · ${when(x.at, lang)}\n${free > 0 ? `${free} ${free === 1 ? 'stool' : 'stools'} left. Ask for one` : 'It’s full. Join the waitlist'} on Scooch: ${link}`,
+  )
 
   return (
     <View style={{ flex: 1, backgroundColor: pavement(x.area) }}>
@@ -330,6 +333,7 @@ export default function TableScreen() {
                       <View style={s.here}>
                         <Face person={p} size={34} />
                         <T kind="small" style={{ fontWeight: '700' }}>{p.name}</T>
+                        <FriendMark id={p.id} />
                       </View>
                     </Pop>
                   </Rise>
@@ -391,7 +395,7 @@ export default function TableScreen() {
               far !== null ? t(`Cách bạn ${howFar(far, !inside || x.where?.lat == null)}`, `${howFar(far, !inside || x.where?.lat == null)} from you`) : null,
             ].filter(Boolean).join('\n')}
           />
-          {rating?.rating != null && (
+          {inside && rating?.rating != null && (
             <Fact icon={<StarIcon size={24} color={INK} weight="fill" />} head={stars(rating.rating, rating.count, rating.price, lang)} text={t('Đánh giá trên Google Maps', 'Rating on Google Maps')} />
           )}
           {/* Until you have a seat it's only the ward, on our own map. With one, it's the real street. */}
@@ -498,7 +502,12 @@ export default function TableScreen() {
           </View>
         ))}
         {/* The sheet slides away first: iPhones won't open the share sheet over one that's closing. */}
-        <Btn tone={canInvite.length ? 'white' : undefined} label={t('Chia sẻ qua Zalo, Messenger…', 'Share it somewhere else')} onPress={() => (setInviting(false), setTimeout(() => void invite(), 400))} />
+        <Btn tone={canInvite.length ? 'white' : undefined} label={t('Chia sẻ qua Zalo, Messenger…', 'Share it somewhere else')} onPress={() => (setInviting(false), setTimeout(invite, 400))} />
+      </Sheet>
+      <Sheet open={sharing} onClose={() => setSharing(false)}>
+        <SharePicture title={t('Rủ bạn tới bàn này', 'Invite people to this table')} words={inviteWords} link={t('Gửi link', 'Send the link')}>
+          <TablePicture table={x} width={Math.min(360, width - 44)} />
+        </SharePicture>
       </Sheet>
       <Sheet open={handing && x.mine === 'host'} onClose={() => setHanding(false)}>
         <T kind="title">{t('Ai làm chủ bàn?', 'Who should host?')}</T>
@@ -567,7 +576,7 @@ export default function TableScreen() {
             <Btn tone="white" label={t('Giữ lại', 'Keep them')} onPress={() => (setRemoving(false), setRemoveWhy(null), setWhy(''))} />
           </>
         )}
-        {person && full && <PersonCard person={person} />}
+        {person && full && <PersonCard person={person} leave={closePerson} />}
         {person && full && person.id !== me?.id && !reporting && (
           <Btn tone="plain" icon={<FlagIcon size={19} color={c.ink} weight="bold" />} label={t('Báo cáo và chặn', 'Report and block')} onPress={() => setReporting(true)} />
         )}
@@ -598,6 +607,7 @@ const PersonMini = ({ person: p }: { person: Person }) => (
   <View style={s.line}>
     <Face person={p} size={42} />
     <T kind="bold" numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>
+    <FriendMark id={p.id} words />
   </View>
 )
 

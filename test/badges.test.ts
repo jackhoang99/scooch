@@ -16,10 +16,12 @@ const facts = (history: Eaten[], more = {}) => ({
 })
 
 test('streaks count weeks with a meal, forgive one quiet week, and break on two', () => {
-  assert.deepEqual(streak([], now), { weeks: 0, due: false })
-  assert.deepEqual(streak([meal(0), meal(7), meal(14)], now), { weeks: 3, due: false })
+  assert.deepEqual(streak([], now), { weeks: 0, due: false, last: false })
+  assert.deepEqual(streak([meal(0), meal(7), meal(14)], now), { weeks: 3, due: false, last: false })
   // Nothing yet this week: still alive, with a nudge.
-  assert.deepEqual(streak([meal(7), meal(14)], now), { weeks: 2, due: true })
+  assert.deepEqual(streak([meal(7), meal(14)], now), { weeks: 2, due: true, last: false })
+  // Last week was quiet too: this is the week that keeps it.
+  assert.deepEqual(streak([meal(14), meal(21)], now), { weeks: 2, due: true, last: true })
   // A quiet week in the middle is forgiven.
   assert.equal(streak([meal(0), meal(14), meal(21)], now).weeks, 3)
   // Two quiet weeks end it.

@@ -59,7 +59,6 @@ export function BadgesEarned({ person: p }: { person: Person }) {
           <T kind="bold">{all ? t('Thu gọn', 'Show fewer') : t(`Xem cả ${list.length} huy hiệu`, `See all ${list.length} badges`)}</T>
         </Pressable>
       )}
-      {!open && <T kind="small" color={c.soft} style={{ textAlign: 'center' }}>{t('Bấm vào huy hiệu để xem cách có được.', 'Tap a badge to see how it’s earned.')}</T>}
     </View>
   )
 }

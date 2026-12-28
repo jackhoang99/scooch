@@ -4,7 +4,11 @@ import { CaretRightIcon } from './icons'
 import { useStore } from './store'
 import { c, sheet } from './theme'
 import { T } from './ui'
+import { topicOf } from './words'
 import type { Two } from './words'
+
+/** How many of the three topics have an answer. */
+const topicsDone = (p: Pick<Profile, 'prompts'>) => new Set(p.prompts.map((x) => topicOf(x.q))).size
 
 type Some = Pick<Profile, 'name' | 'languages' | 'prompts' | 'work'> & Partial<Pick<Profile, 'home' | 'spice' | 'drinks'>>
 
@@ -15,12 +19,12 @@ const basicsDone = (p: Some) => [p.home?.trim(), p.spice, p.drinks].filter(Boole
 export const strength = (p: Some) =>
   Math.round(
     (p.name.trim() ? 5 : 0) + (p.languages.length ? 10 : 0) + (p.work.trim() ? 15 : 0) +
-      Math.min(3, p.prompts.length) * 15 + (basicsDone(p) * 25) / 3,
+      topicsDone(p) * 15 + (basicsDone(p) * 25) / 3,
   )
 
 /** What's missing most, and which page of the profile form fills it. Null once everything is there. */
 const missing = (p: Some): { tip: Two; step: number } | null => {
-  const left = 3 - p.prompts.length
+  const left = 3 - topicsDone(p)
   if (left > 0) return { tip: [`Thêm ${left} câu nữa, chủ bàn dễ gật đầu hơn`, `Add ${left} more ${left === 1 ? 'prompt' : 'prompts'}: hosts like that`], step: 4 }
   if (!p.home?.trim()) return { tip: ['Thêm quê để người khác có chuyện hỏi', 'Add your hometown: an easy opener'], step: 3 }
   if (!p.work.trim()) return { tip: ['Kể bạn làm gì để có chuyện mở lời', 'Say what you do, to give people an opener'], step: 3 }

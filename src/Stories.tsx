@@ -8,6 +8,7 @@ import type { Dish, Person, Reaction, StoryView } from '../shared/core'
 import { buzz } from './AskSheet'
 import { dishArt, mascotArt } from './art'
 import { Face, wornBy } from './Face'
+import { FriendMark } from './FriendMark'
 import { LockSimpleIcon, PlusIcon, XIcon } from './icons'
 import { useDo, useStore } from './store'
 import { c, sheet } from './theme'
@@ -22,6 +23,8 @@ import { Pop, Press } from './motion'
 export type Group = { author: Person; stories: StoryView[] }
 
 const SHOW = 5000
+/** Deep enough for white words on it. */
+const NEW = '#D9301F'
 const SEEN = 'scooch-seen-stories'
 
 /** Stories apart from posts, which only belong in the feed. */
@@ -78,13 +81,19 @@ export function StoryRow({ groups, seen, onOpen, onAdd, canAdd, opens, hint }: {
       )}
       {hint && <T color={c.soft} style={{ width: 210, alignSelf: 'center', marginBottom: 20 }}>{hint}</T>}
       {groups.map((g, i) => {
-        const fresh = g.stories.some((x) => !seen.has(x.id))
+        // Your own is never news to you.
+        const fresh = g.author.id !== me?.id && g.stories.some((x) => !seen.has(x.id))
         return (
-          <Pressable key={g.author.id} onPress={() => onOpen(i)} accessibilityRole="button" accessibilityLabel={`${g.author.name}${fresh ? t(', có ảnh mới', ', new') : ''}`} style={s.bubble}>
-            <View style={[s.ring, { borderColor: fresh ? c.stool[g.author.color] : c.line }]}>
-              <RowFace person={g.author} />
+          <Pressable key={g.author.id} onPress={() => onOpen(i)} accessibilityRole="button" accessibilityLabel={`${g.author.name}${fresh ? t(', có tin mới', ', new') : t(', đã xem', ', seen')}`} style={s.bubble}>
+            {/* New: a red ring and the word. Watched: no ring, and faded back. */}
+            <View style={[s.ring, { borderColor: fresh ? NEW : 'transparent' }]}>
+              <View style={!fresh && { opacity: 0.5 }}><RowFace person={g.author} /></View>
+              {fresh && <View style={s.new}><T kind="bold" color="#FFFFFF" maxFontSizeMultiplier={1.1} style={{ fontSize: 11.5, lineHeight: 15 }}>{t('Mới', 'New')}</T></View>}
             </View>
-            <T kind="small" numberOfLines={1} color={fresh ? c.ink : c.soft} style={s.name}>{g.author.name}</T>
+            <View style={s.who}>
+              <T kind={fresh ? 'bold' : 'small'} numberOfLines={1} color={fresh ? c.ink : c.soft} style={[s.name, { flexShrink: 1 }, fresh && { fontSize: 13.5, lineHeight: 19 }]}>{g.author.name}</T>
+              <FriendMark id={g.author.id} />
+            </View>
           </Pressable>
         )
       })}
@@ -189,7 +198,7 @@ export function StoryViewer({ groups, start, urls, seen, onSeen, onClose, onMenu
                 <Pressable onPress={() => (onClose(), onPerson(x.author))} accessibilityRole="button" accessibilityLabel={t(`Xem hồ sơ ${x.author.name}`, `See ${x.author.name}’s profile`)} style={s.author}>
                   {wornBy(x.author) ? <Face person={x.author} size={38} /> : <View style={[s.small, { backgroundColor: c.stool[x.author.color] }]}><Pic art={mascotArt[x.author.mascot]} size={26} /></View>}
                   <View style={{ flex: 1 }}>
-                    <T kind="bold" color={'#FFFFFF'} numberOfLines={1}>{`${x.author.name}  ·  ${ago(x.at, lang)}`}</T>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><T kind="bold" color={'#FFFFFF'} numberOfLines={1} style={{ flexShrink: 1 }}>{x.author.name}</T><FriendMark id={x.author.id} color="#FFFFFF" /><T kind="bold" color={'#FFFFFF'}>{`·  ${ago(x.at, lang)}`}</T></View>
                     <T kind="small" color={'#FFFFFF'} numberOfLines={1} style={{ opacity: 0.85 }}>{`${t(...dishName[x.table.dish])} · ${x.table.title} · ${x.table.area}`}</T>
                   </View>
                 </Pressable>
@@ -227,10 +236,12 @@ export function StoryViewer({ groups, start, urls, seen, onSeen, onClose, onMenu
 
 const s = sheet(() => ({
   row: { gap: 12, paddingHorizontal: 6, paddingVertical: 4 },
-  bubble: { width: 74, alignItems: 'center', gap: 4 },
+  bubble: { width: 74, alignItems: 'center', gap: 8 },
   ring: { width: 74, height: 74, borderRadius: 26, borderWidth: 3, padding: 3 },
   face: { width: 62, height: 62, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   plus: { position: 'absolute', right: -2, bottom: -2, width: 24, height: 24, borderRadius: 12, backgroundColor: c.ink, borderWidth: 2, borderColor: c.white, alignItems: 'center', justifyContent: 'center' },
+  new: { position: 'absolute', bottom: -10, alignSelf: 'center', backgroundColor: NEW, borderRadius: 10, paddingHorizontal: 7, paddingVertical: 1, borderWidth: 2, borderColor: c.paper },
+  who: { flexDirection: 'row', alignItems: 'center', gap: 3, maxWidth: 78 },
   name: { maxWidth: 74, textAlign: 'center' },
   screen: { flex: 1, backgroundColor: '#05070F' },
   stage: { flex: 1, borderRadius: 22, overflow: 'hidden', backgroundColor: '#1B2340' },

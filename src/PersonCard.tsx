@@ -1,3 +1,4 @@
+import { router } from 'expo-router'
 import { Fragment } from 'react'
 import type { ReactNode } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
@@ -7,17 +8,20 @@ import { alwaysThere } from '../shared/badges'
 import { stickerArt } from './art'
 import { INK } from './badgeArt'
 import { Cover, sceneOf } from './Cover'
-import { BriefcaseIcon, CakeIcon, HouseIcon, SealCheckIcon, SparkleIcon, TranslateIcon } from './icons'
+import { BriefcaseIcon, CakeIcon, ChatCircleDotsIcon, HouseIcon, SealCheckIcon, SparkleIcon, TranslateIcon } from './icons'
 import { useStore } from './store'
 import { Face, wornBy } from './Face'
 import type { Worn } from './Face'
 import { Chatter, Chillies, Glasses, Pass } from './signupArt'
 import { Stagger } from './motion'
 import { BadgeLine, BadgesEarned } from './BadgesEarned'
+import { FriendMark, useIsFriend } from './FriendMark'
 import { c, sheet } from './theme'
-import { Pic, T } from './ui'
+import { searchFor } from './Post'
+import { TheirPosts } from './TheirPosts'
+import { Btn, Pic, T } from './ui'
 import { gen } from './when'
-import { avoids, dishName, drinkName, languageName, prompts, signName, speaksOf, spiceName, stickerName, talkName } from './words'
+import { avoids, dishName, drinkName, inTopics, languageName, promptGroups, prompts, signName, speaksOf, spiceName, stickerName, talkName, topicOf } from './words'
 
 const QUIET = '#5A6284'
 
@@ -53,6 +57,7 @@ export function ProfilePass({ person: p, worn = wornBy(p), height = 214, editing
       </View>
       <View style={{ paddingVertical: 12, gap: 12 }}>
         <View style={{ alignItems: 'center', paddingHorizontal: 14 }}>
+          {!editing && <View style={{ alignItems: 'center' }}><FriendMark id={p.id} badge onWhite /></View>}
           <T kind="big" color={INK} numberOfLines={2} style={{ textAlign: 'center', fontSize: p.name.length > 14 ? 24 : 32, lineHeight: p.name.length > 14 ? 34 : 44 }}>{p.name}</T>
           {!!p.username && <T kind="bold" color={QUIET}>{`@${p.username}`}</T>}
         </View>
@@ -80,16 +85,40 @@ export function ProfilePass({ person: p, worn = wornBy(p), height = 214, editing
 }
 
 /** Everything a host gets to see before saying yes: the pass, then their badges and answers. */
-export function PersonCard({ person: p }: { person: Person }) {
-  const { t } = useStore()
+export function PersonCard({ person: p, leave, from, onAnswer }: { person: Person; /** Closes whatever this is in, before another page opens. */ leave: () => void; /** Opened from your chat with them or the page about the two of you, so there's no need for a way there. */ from?: 'chat' | 'bond'; /** Your own profile: opens the prompts, to answer one that's missing. */ onAnswer?: () => void }) {
+  const { t, me } = useStore()
+  // Let the sheet slide away first: iPhones won't open a page over one that's closing.
+  const then = (go: () => void) => (leave(), setTimeout(go, 400))
   const got = stickers.filter((x) => p.stickers[x])
   return (
     <Stagger style={{ gap: 12 }}>
       <View style={{ paddingTop: 14 }}>
         <ProfilePass person={p} />
       </View>
+      {me?.friends.some((f) => f.id === p.id) && (
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          {from !== 'chat' && <Btn icon={<ChatCircleDotsIcon size={20} color={c.white} weight="fill" />} label={t('Nhắn tin', 'Message')} onPress={() => then(() => router.push(`/friend/${p.id}`))} style={{ flex: 1, minHeight: 50, paddingHorizontal: 8 }} />}
+          {from !== 'bond' && <Btn tone="white" label={t('Xem tình bạn', 'Friendship')} onPress={() => then(() => router.push(`/bond/${p.id}`))} style={{ flex: 1, minHeight: 50, paddingHorizontal: 8 }} />}
+        </View>
+      )}
+      <TheirPosts key={`posts${p.id}`} person={p} onOpen={(q, city) => then(() => searchFor(q, 'recent', city))} />
       <BadgesEarned key={p.id} person={p} />
-      {p.prompts.map((x) => <Prompt key={x.q} q={t(...prompts[x.q])} a={x.a} />)}
+      {/* Under the same headings as when they were written, one answer each. On your own, a topic you haven't answered waits for you; on anyone else's it isn't there. */}
+      {promptGroups.map(([topic], i) => {
+        const x = p.prompts.find((y) => topicOf(y.q) === i)
+        if (!x && !onAnswer) return null
+        return (
+          <View key={topic[0]} style={{ gap: 8, paddingTop: 10 }}>
+            <T kind="title" accessibilityRole="header" style={{ fontSize: 19, lineHeight: 28 }}>{t(...topic)}</T>
+            {x ? <Prompt q={t(...prompts[x.q])} a={x.a} /> : (
+              <Pressable onPress={onAnswer} accessibilityRole="button" accessibilityLabel={`${t(...topic)}: ${t('Chưa trả lời', 'Not answered yet')}`} style={({ pressed }) => [s.unsaid, pressed && { opacity: 0.7 }]}>
+                <T kind="bold" color={c.soft} style={{ flex: 1 }}>{t('Chưa trả lời', 'Not answered yet')}</T>
+                <T kind="bold">{t('Trả lời', 'Answer')}</T>
+              </Pressable>
+            )}
+          </View>
+        )
+      })}
       {got.length > 0 && (
         <View style={s.prompt}>
           <T kind="bold" color={c.soft} style={{ fontSize: 15 }}>{t('Sticker cả bàn tặng', 'Stickers from tables')}</T>
@@ -145,31 +174,39 @@ function Always() {
 }
 
 /** One line on someone, for lists: enough to decide whether to look closer. */
-export function PersonGlance({ person: p, note, asking, brief, tag, onPress }: { person: Person; note?: string; /** A yellow label by their name. */ tag?: string; /** Just who they are, without what they wrote. */ brief?: boolean; /** They're asking for a stool, so say if they always turn up. */ asking?: boolean; onPress?: () => void }) {
+export function PersonGlance({ person: p, note, asking, brief, tag, onPress }: { person: Person; note?: string; /** A yellow label over their name. */ tag?: string; /** Just who they are, without what they wrote. */ brief?: boolean; /** They're asking for a stool, so say if they always turn up. */ asking?: boolean; onPress?: () => void }) {
   const { t, lang, me } = useStore()
   const both = me && me.id !== p.id ? p.foods.filter((f) => me.foods.includes(f)).slice(0, 2) : []
   const rate = showUp(p)
-  const top = stickers.filter((x) => p.stickers[x]).sort((a, b) => (p.stickers[b] ?? 0) - (p.stickers[a] ?? 0))[0]
+  const friend = useIsFriend(p.id)
+  const first = inTopics(p.prompts)[0]
   const facts = [
     gen(p.birthYear, lang),
     speaksOf(p).map((l) => l.toUpperCase()).join('/'),
     rate === null ? t('mới', 'new') : t(`${p.meals} bữa · ${rate}% có mặt`, `${p.meals} ${p.meals === 1 ? 'meal' : 'meals'} · ${rate}% showed up`),
   ].filter(Boolean)
+  // Too long for one line, it breaks between facts and never inside one.
+  const line = facts.join(' · ').split(' · ').map((x) => x.replaceAll(' ', '\u00A0')).join(' · ')
   const inside = (
     <>
       <View style={wornBy(p) && { marginLeft: 6, marginRight: 8 }}><Face person={p} size={wornBy(p) ? 60 : 54} /></View>
       <View style={{ flex: 1, gap: 2 }}>
+        {/* What they are to this table and to you, together over the name, so the name and @ keep a line of their own. */}
+        {(tag || friend) && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+            {tag && <View style={s.tag}><T kind="bold" color={INK} maxFontSizeMultiplier={1.2} style={{ fontSize: 12, lineHeight: 16 }}>{tag}</T></View>}
+            <FriendMark id={p.id} badge />
+          </View>
+        )}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <T kind="bold" numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T>
-          {p.username ? <T kind="small" color={c.soft} numberOfLines={1} style={{ flexShrink: 2 }}>@{p.username}</T> : null}
-          {top && <Pic art={stickerArt[top]} size={20} />}
-          {tag && <View style={s.tag}><T kind="bold" color={INK} style={{ fontSize: 13, lineHeight: 18 }}>{tag}</T></View>}
+          {p.username ? <T kind="small" color={c.soft} numberOfLines={1} style={{ flexShrink: 1 }}>@{p.username}</T> : null}
         </View>
-        <T kind="small" color={rate !== null && rate < 85 ? c.danger : c.soft} numberOfLines={2}>{facts.join(' · ')}</T>
+        <T kind="small" color={rate !== null && rate < 85 ? c.danger : c.soft} numberOfLines={2}>{line}</T>
         <BadgeLine pins={p.pins} bare={brief} />
         {asking && alwaysThere(p) && <Always />}
         {!brief && both.length > 0 && <T kind="small" color={c.good} numberOfLines={1}>{t(`Cùng mê ${both.map((f) => dishName[f][0].toLowerCase()).join(', ')}`, `You both love ${both.map((f) => dishName[f][1].toLowerCase()).join(', ')}`)}</T>}
-        {note ? <T numberOfLines={3}>{note}</T> : !brief && p.prompts[0] && <T kind="small" numberOfLines={2}>{`${t(...prompts[p.prompts[0].q])}: ${p.prompts[0].a}`}</T>}
+        {note ? <T numberOfLines={3}>{note}</T> : !brief && first && <T kind="small" numberOfLines={2}>{`${t(...prompts[first.q])}: ${first.a}`}</T>}
       </View>
     </>
   )
@@ -193,7 +230,8 @@ const s = sheet(() => ({
   fact: { flex: 1, paddingHorizontal: 4, alignItems: 'center' },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   prompt: { backgroundColor: c.white, borderRadius: 26, padding: 22, gap: 10 },
+  unsaid: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 72, borderRadius: 26, borderWidth: 2, borderStyle: 'dashed', borderColor: c.soft, backgroundColor: c.white, paddingHorizontal: 22 },
   sticker: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.well, borderRadius: 14, paddingVertical: 5, paddingLeft: 7, paddingRight: 12 },
-  tag: { marginLeft: 'auto', backgroundColor: '#FFD65C', borderRadius: 9, paddingHorizontal: 9, paddingVertical: 3 },
+  tag: { backgroundColor: '#FFD65C', borderRadius: 7, paddingHorizontal: 7, paddingVertical: 2 },
   glance: { flexDirection: 'row', alignItems: 'center', gap: 12 },
 }))

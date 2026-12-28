@@ -117,7 +117,7 @@ export function PlacePicker({ city, area, dish, picked, onPick, place, setPlace,
       {found && found.length > 0 && !showing && <Btn tone="plain" label={t(`Xem lại ${found.length} quán tìm được`, `See the ${found.length} places found again`)} onPress={() => setShowing(true)} />}
       <PlaceSheet open={showing} onClose={() => setShowing(false)} query={query} setQuery={setQuery} onSearch={search} area={area} found={found} onPick={pick} />
       <Btn tone={down ? 'white' : 'plain'} label={t('Không thấy quán? Tự nhập', 'Not there? Type it in')} onPress={() => setByHand(true)} />
-      <T kind="small" color={c.soft}>{t('Chỉ người bạn cho ngồi mới thấy tên quán và địa chỉ. Người khác chỉ thấy phường và số sao.', 'Only people you let in see the name and address. Others see only the ward and the stars.')}</T>
+      <T kind="small" color={c.soft}>{t('Chỉ người bạn cho ngồi mới thấy tên quán, địa chỉ và số sao. Người khác chỉ thấy phường.', 'Only people you let in see the name, address and rating. Others see only the ward.')}</T>
     </View>
   )
 }

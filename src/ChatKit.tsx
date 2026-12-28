@@ -99,7 +99,8 @@ export function QuoteBox({ quote, name, mine, onPress }: { quote: Quote | null; 
   const art = quote?.kind === 'sticker' ? artOf(quote.text) : undefined
   return (
     <Pressable onPress={quote ? onPress : undefined} accessibilityRole={quote && onPress ? 'button' : undefined} accessibilityLabel={quote ? t(`Trả lời ${name}: ${quoteWords(quote, t)}`, `Replying to ${name}: ${quoteWords(quote, t)}`) : undefined} style={[s.quote, mine ? s.quoteMine : s.quoteTheirs]}>
-      <View style={{ flex: 1, minWidth: 0 }}>
+      {/* Not flex: 1, which counts as no width at all on a phone: a short reply would squeeze the quote into a thin column. */}
+      <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
         <T kind="bold" color={mine ? c.white : c.ink} style={{ fontSize: 12.5, lineHeight: 17 }} numberOfLines={1}>{name}</T>
         <T color={mine ? `${c.white}CC` : c.soft} style={{ fontSize: 13.5, lineHeight: 19 }} numberOfLines={2}>{quote ? quoteWords(quote, t) : t('Tin nhắn không còn nữa', 'Message no longer available')}</T>
       </View>

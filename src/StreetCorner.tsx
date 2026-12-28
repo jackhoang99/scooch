@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import { Animated, Platform, View } from 'react-native'
 import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg'
 import type { PathProps } from 'react-native-svg'
@@ -85,7 +84,7 @@ export const Stool = ({ color = '#F2402F', size = 54, dotted }: { color?: string
 type Seated = Pick<Person, 'mascot' | 'color' | 'pins' | 'tasted'>
 
 /** Your mascot at a pavement table in a badge's frame, next to a painted sign about it. */
-export function StreetCorner({ person, worn, over, title, line, count, stuck }: { person: Seated; worn: Worn; over: string; title: string; line?: string; count?: string; /** Stickers on the wall, where the gecko sits otherwise. */ stuck?: ReactNode }) {
+export function StreetCorner({ person, worn, over, title, line, count }: { person: Seated; worn: Worn; over: string; title: string; line?: string; count?: string }) {
   return (
     <View style={s.corner}>
       <Wall height={272} />
@@ -95,7 +94,7 @@ export function StreetCorner({ person, worn, over, title, line, count, stuck }: 
       </View>
       {/* Behind the sign, which grows with what it has to say. */}
       <View style={{ position: 'absolute', right: 18, bottom: 6 }}><Stool /></View>
-      {stuck ? <View style={s.stuck}>{stuck}</View> : <View style={{ position: 'absolute', right: 88, bottom: 50, transform: [{ rotate: '-20deg' }] }}><Gecko /></View>}
+      <View style={{ position: 'absolute', right: 88, bottom: 50, transform: [{ rotate: '-20deg' }] }}><Gecko /></View>
       <View style={s.right}>
         <View style={s.sign}>
           <View style={s.edge}>
@@ -124,22 +123,7 @@ export const FeastTable = ({ width, dish }: { width: number; dish: Dish }) => (
   </Svg>
 )
 
-/** Two friends at one pavement table, with what's between them on it. */
-export function TwoAtATable({ people, children }: { people: [Seated, Seated]; children: ReactNode }) {
-  return (
-    <View style={[s.corner, { height: 236, justifyContent: 'center' }]}>
-      <Wall height={236} />
-      <View style={{ position: 'absolute', bottom: 6 }}><Table /></View>
-      <View style={s.pair}>{people.map((p, i) => <Face key={i} person={p} size={112} live />)}</View>
-      <View style={{ position: 'absolute', bottom: 58 }}>{children}</View>
-      <View style={{ position: 'absolute', right: 18, bottom: 10, transform: [{ rotate: '-20deg' }] }}><Gecko /></View>
-    </View>
-  )
-}
-
 const s = sheet(() => ({
-  stuck: { position: 'absolute', right: 14, bottom: 52, flexDirection: 'row', alignItems: 'center', gap: 4 },
-  pair: { position: 'absolute', bottom: 74, flexDirection: 'row', gap: 40 },
   corner: { height: 272, overflow: 'hidden', borderRadius: 16, borderWidth: 2.4, borderColor: INK, flexDirection: 'row' },
   left: { width: '53%', alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 6 },
   right: { flex: 1, paddingTop: 28, paddingRight: 14 },

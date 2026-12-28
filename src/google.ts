@@ -48,7 +48,7 @@ export const searchPlaces = async (text: string, city: City, lang: 'vi' | 'en'):
   return found
 }
 
-/** The Google rating of a table's place, for anyone who can see the table. */
+/** The Google rating of a table's place, for people with a seat at it. */
 export const ratingOf = (table: string, lang: 'vi' | 'en'): Promise<Rating | null> =>
   supabase ? ask({ kind: 'rating', table, lang }) : Promise.resolve(demoRating(table))
 

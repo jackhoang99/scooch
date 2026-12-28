@@ -6,7 +6,7 @@ import type { Dish, Eaten } from '../shared/core'
 import { areaMiddle, cities } from '../shared/places'
 import type { City } from '../shared/places'
 import { dishArt } from './art'
-import { XIcon } from './icons'
+import { CaretRightIcon, XIcon } from './icons'
 import { CityMap } from './CityMap'
 import { INK } from './badgeArt'
 import { districtTiers } from './DistrictBadges'
@@ -20,7 +20,7 @@ import { dishName, plural } from './words'
  * Every ward you've eaten in, on one map, a city at a time. Tap one and its restaurants slide in on the right,
  * while the map moves over to keep that ward in view.
  */
-export function EatenMap({ city, history }: { city: City; history: Eaten[] }) {
+export function EatenMap({ city, history, onAbout }: { city: City; history: Eaten[]; /** Open a ward's own page. */ onAbout: (area: string) => void }) {
   const { t } = useStore()
   const been = cities.filter((x) => history.some((e) => e.city === x))
   const [picked, setPicked] = useState<City | null>(null)
@@ -52,7 +52,7 @@ export function EatenMap({ city, history }: { city: City; history: Eaten[] }) {
         />
         {ward && (
           <Animated.View key={ward} entering={SlideInRight.duration(240)} style={s.side}>
-            <Places area={ward} history={history} onClose={() => setWard(null)} />
+            <Places area={ward} history={history} onAbout={() => onAbout(ward)} onClose={() => setWard(null)} />
           </Animated.View>
         )}
       </View>
@@ -67,7 +67,7 @@ const Chip = ({ label, on, onPress }: { label: string; on: boolean; onPress: () 
 )
 
 /** The restaurants you've eaten at in one ward, each once, the latest first. */
-function Places({ area, history, onClose }: { area: string; history: Eaten[]; onClose: () => void }) {
+function Places({ area, history, onAbout, onClose }: { area: string; history: Eaten[]; onAbout: () => void; onClose: () => void }) {
   const { t, lang } = useStore()
   const here = history.filter((e) => e.area === area)
   const by: Record<string, Eaten[]> = {}
@@ -82,6 +82,10 @@ function Places({ area, history, onClose }: { area: string; history: Eaten[]; on
         </View>
         <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('Đóng', 'Close')} style={s.close}><XIcon size={15} color={c.ink} weight="bold" /></Pressable>
       </View>
+      <Pressable onPress={onAbout} hitSlop={6} accessibilityRole="button" style={({ pressed }) => [s.about, pressed && { opacity: 0.7 }]}>
+        <T kind="bold" style={{ flex: 1, fontSize: 13.5, lineHeight: 19 }}>{t('Về phường này', 'About this ward')}</T>
+        <CaretRightIcon size={14} color={c.ink} weight="bold" />
+      </Pressable>
       <ScrollView nestedScrollEnabled style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 12 }}>
         {list.map(([place, ate], i) => {
           const had = dishes.filter((d: Dish) => ate.some((e) => e.dish === d))
@@ -108,6 +112,7 @@ const s = sheet(() => ({
   map: { marginHorizontal: -10, borderRadius: 22, overflow: 'hidden' },
   side: { position: 'absolute', top: 8, right: 8, maxHeight: 264, width: '57%', borderRadius: 14, overflow: 'hidden', backgroundColor: c.white, borderWidth: 2.4, borderColor: INK },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, padding: 12, paddingBottom: 6 },
+  about: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 12, marginBottom: 4, paddingHorizontal: 10, minHeight: 36, borderRadius: 12, backgroundColor: c.well },
   close: { width: 28, height: 28, borderRadius: 14, backgroundColor: c.well, alignItems: 'center', justifyContent: 'center' },
   place: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, paddingVertical: 10 },
 }))

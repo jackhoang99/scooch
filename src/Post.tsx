@@ -1,18 +1,21 @@
 import { Image } from 'expo-image'
 import { router } from 'expo-router'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { Pressable, Share, StyleSheet, View } from 'react-native'
 import type { StyleProp, TextStyle } from 'react-native'
 import { handle, hashtags } from '../shared/core'
 import type { Dish, Person, Reaction, StoryView } from '../shared/core'
+import type { City } from '../shared/places'
 import { buzz } from './AskSheet'
 import { dishArt, mascotArt } from './art'
+import { FriendMark } from './FriendMark'
 import { Face as FramedFace, wornBy } from './Face'
 import { CaretRightIcon, ChatCircleIcon, DotsThreeIcon, MapPinIcon, PaperPlaneTiltIcon } from './icons'
 import { ReactButtons, ReactionChips } from './Reactions'
+import { SharePost } from './SharePost'
 import { useDo, useStore } from './store'
 import { c, sheet } from './theme'
-import { Pic, T } from './ui'
+import { Pic, Sheet, T } from './ui'
 import { ago } from './when'
 import { dishName } from './words'
 
@@ -29,8 +32,8 @@ export const Face = ({ person, size = 40 }: { person: Pick<Person, 'mascot' | 'c
   )
 }
 
-/** Opens search for a #tag or an @name, Threads style. */
-export const searchFor = (q: string, tab?: 'recent') => router.push({ pathname: '/search', params: { q, ...(tab ? { tab } : {}) } })
+/** Opens search for a #tag or an @name, Threads style. `city` when it isn't your own. */
+export const searchFor = (q: string, tab?: 'recent', city?: City) => router.push({ pathname: '/search', params: { q, ...(tab ? { tab } : {}), ...(city ? { city } : {}) } })
 
 /** Text with @mentions and #hashtags in blue, each opening search, Threads style. */
 export function Mentions({ text, style, numberOfLines }: { text: string; style?: StyleProp<TextStyle>; numberOfLines?: number }) {
@@ -48,8 +51,10 @@ export const topicOf = (x: StoryView, t: (vi: string, en: string) => string) => 
   return tag ? { label: tag, q: `#${tag}` } : { label: t(...dishName[x.table.dish]), q: null }
 }
 
-/** The phone's own share sheet, with who and what. */
-export const sharePost = (x: StoryView, t: (vi: string, en: string) => string) => Share.share({ message: t(`${userOf(x.author)} trên Scooch: ${x.caption || x.table.title}`, `${userOf(x.author)} on Scooch: ${x.caption || x.table.title}`) }).catch(() => {})
+/** Who and what, in words. */
+export const postWords = (x: StoryView, t: (vi: string, en: string) => string) => t(`${userOf(x.author)} trên Scooch: ${x.caption || x.table.title}`, `${userOf(x.author)} on Scooch: ${x.caption || x.table.title}`)
+/** The phone's own share sheet, for someone else's post: words only, since the photo is theirs. Your own goes out as a picture (see SharePost). */
+export const sharePost = (x: StoryView, t: (vi: string, en: string) => string) => Share.share({ message: postWords(x, t) }).catch(() => {})
 
 /**
  * A post laid out the way Threads does it: the face on the left with a line
@@ -58,8 +63,9 @@ export const sharePost = (x: StoryView, t: (vi: string, en: string) => string) =
  * share. The face and the name open their profile.
  */
 export function Post({ story: x, url, onMenu, onPerson, open = true, line }: { story: StoryView; url?: string; onMenu: () => void; /** Show whose profile this is. */ onPerson: (p: Person) => void; open?: boolean; line?: boolean }) {
-  const { t, lang, call } = useStore()
+  const { t, lang, call, me } = useStore()
   const { go } = useDo()
+  const [sharing, setSharing] = useState(false)
   const last = useRef(0)
   const react = (r: Reaction | null) => void go(() => call('react', { story: x.id, reaction: r }))
   // Double tap the photo to like it, like everywhere else.
@@ -70,7 +76,8 @@ export function Post({ story: x, url, onMenu, onPerson, open = true, line }: { s
     last.current = now
   }
   const toThread = open ? () => router.push(`/thread/${x.id}`) : undefined
-  const share = () => sharePost(x, t)
+  const own = x.author.id === me?.id
+  const share = () => (own ? setSharing(true) : void sharePost(x, t))
   const dish = x.photo.startsWith('dish:') ? (x.photo.slice(5) as Dish) : null
   const replies = x.replies ?? 0
   const topic = topicOf(x, t)
@@ -83,6 +90,7 @@ export function Post({ story: x, url, onMenu, onPerson, open = true, line }: { s
       <View style={{ flex: 1, gap: 4 }}>
         <View style={s.top}>
           <Pressable onPress={() => onPerson(x.author)} hitSlop={6} style={{ flexShrink: 1 }}><T kind="bold" numberOfLines={1}>{userOf(x.author)}</T></Pressable>
+          <FriendMark id={x.author.id} />
           <CaretRightIcon size={12} color={c.soft} weight="bold" />
           <Pressable onPress={() => topic.q && searchFor(topic.q)} disabled={!topic.q} hitSlop={6} accessibilityRole={topic.q ? 'button' : undefined} accessibilityLabel={t(`Chủ đề ${topic.label}`, `Topic ${topic.label}`)} style={{ flexShrink: 1 }}>
             <T numberOfLines={1} color={c.soft}>{topic.label}</T>
@@ -117,6 +125,7 @@ export function Post({ story: x, url, onMenu, onPerson, open = true, line }: { s
           </Pressable>
         </View>
       </View>
+      {own && <Sheet open={sharing} onClose={() => setSharing(false)}><SharePost story={x} words={postWords(x, t)} /></Sheet>}
     </View>
   )
 }

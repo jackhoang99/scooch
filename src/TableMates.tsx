@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native'
 import type { StyleProp, ViewStyle } from 'react-native'
 import type { Person, TableView } from '../shared/core'
 import { Face } from './Face'
+import { FriendMark } from './FriendMark'
 import { UserPlusIcon } from './icons'
 import { useDo, useStore } from './store'
 import { c, sheet, paint } from './theme'
@@ -22,7 +23,7 @@ export function TableMates({ table: x, onPerson, style }: { table: TableView; on
             <Pressable onPress={() => onPerson?.(p)} disabled={!onPerson} accessibilityRole={onPerson ? 'button' : undefined} accessibilityLabel={onPerson ? t(`Xem hồ sơ ${p.name}`, `See ${p.name}’s profile`) : p.name} style={({ pressed }) => [s.who, pressed && { opacity: 0.7 }]}>
               <Face person={p} size={42} still />
               <View style={{ flex: 1 }}>
-                <T kind="bold" numberOfLines={1}>{p.name}</T>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><T kind="bold" numberOfLines={1} style={{ flexShrink: 1 }}>{p.name}</T><FriendMark id={p.id} words /></View>
                 {p.id === x.host.id && <T kind="small" color={c.soft}>{t('Chủ bàn', 'Host')}</T>}
               </View>
             </Pressable>

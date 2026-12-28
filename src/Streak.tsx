@@ -13,36 +13,36 @@ import { c, sheet } from './theme'
 import { Pic, Round, Sheet, T } from './ui'
 import { dishName } from './words'
 
-const FIRE = '#F2542D'
+export const FIRE = '#F2542D'
 const PALE = '#D5DAEA'
 const line = { stroke: INK, strokeWidth: 3, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const }
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
 /** The weeks in a row, in a flame that flickers. Out, and pale, at none. */
-function Flame({ n, size }: { n: number; size: number }) {
-  const { t } = useLoop(1500, n > 0)
+export function Flame({ n, size, still, bare }: { n: number; size: number; still?: boolean; /** Without the number on it. */ bare?: boolean }) {
+  const { t } = useLoop(1500, n > 0 && !still)
   const sway = { transform: [{ translateY: size * 0.5 }, { scaleY: t.interpolate({ inputRange: [0, 0.3, 0.6, 1], outputRange: [1, 1.05, 0.98, 1] }) }, { skewX: t.interpolate({ inputRange: [0, 0.25, 0.5, 0.75, 1], outputRange: ['0deg', '2deg', '0deg', '-2deg', '0deg'] }) }, { translateY: -size * 0.5 }] }
   return (
     <View style={{ width: size * 0.86, height: size }}>
-      <RNAnimated.View style={n > 0 && sway}>
+      <RNAnimated.View style={n > 0 && !still && sway}>
         <Svg width={size * 0.86} height={size} viewBox="0 0 100 116">
           <Path d="M46 4C50 24 66 32 72 48C76 44 77 38 76 32C88 44 95 58 95 73C95 98 75 113 50 113C25 113 5 98 5 73C5 45 41 35 46 4Z" fill={n ? FIRE : PALE} {...line} strokeWidth={size < 50 ? 6 : 3.4} />
-          {size >= 50 && <Path d="M49 47C53 60 79 66 79 86C79 101 66 108 50 108C34 108 21 101 21 86C21 69 45 65 49 47Z" fill={n ? '#FFC21A' : '#EEF1FA'} />}
+          {(size >= 50 || bare) && <Path d="M49 47C53 60 79 66 79 86C79 101 66 108 50 108C34 108 21 101 21 86C21 69 45 65 49 47Z" fill={n ? '#FFC21A' : '#EEF1FA'} />}
         </Svg>
       </RNAnimated.View>
-      <Count n={n} size={size} at={0.72} color={size < 50 ? '#FFFFFF' : INK} />
+      {!bare && <Count n={n} size={size} at={0.72} color={size < 50 ? '#FFFFFF' : INK} />}
     </View>
   )
 }
 
 /** This month's meals, on a steaming bowl. */
-function Bowl({ n, size }: { n: number; size: number }) {
-  const { t } = useLoop(2600, n > 0)
+export function Bowl({ n, size, still }: { n: number; size: number; still?: boolean }) {
+  const { t } = useLoop(2600, n > 0 && !still)
   const rise = { opacity: t.interpolate({ inputRange: [0, 0.3, 0.7, 1], outputRange: [0, 1, 1, 0] }), transform: [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [size * 0.05, -size * 0.05] }) }] }
   return (
     <View style={{ width: size * 0.96, height: size }}>
       {n > 0 && (
-        <RNAnimated.View style={[{ position: 'absolute' }, rise]}>
+        <RNAnimated.View style={[{ position: 'absolute' }, !still && rise]}>
           <Svg width={size * 0.96} height={size} viewBox="0 0 112 116"><Path d="M34 30Q28 23 34 16T34 4M52 30Q46 23 52 16T52 4" stroke="#AEB7D4" strokeWidth={4.4} strokeLinecap="round" fill="none" /></Svg>
         </RNAnimated.View>
       )}
@@ -64,7 +64,7 @@ const Count = ({ n, size, at, color }: { n: number; size: number; /** How far do
 }
 
 /** One of the two at the top of the journey: a name, a picture with its number, and what it counts. */
-function Tile({ title, unit, label, color, onPress, children }: { title: string; unit: string; label: string; color: string; onPress: () => void; children: ReactNode }) {
+function Tile({ title, unit, note, hot, label, color, onPress, children }: { title: string; unit: string; note: string; /** The note is something to do soon. */ hot?: boolean; label: string; color: string; onPress: () => void; children: ReactNode }) {
   return (
     <Press onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={s.tile}>
       <View style={s.top}>
@@ -73,21 +73,29 @@ function Tile({ title, unit, label, color, onPress, children }: { title: string;
       </View>
       {children}
       <T kind="title" color={color} style={{ fontSize: 20, lineHeight: 28 }}>{unit}</T>
+      <T kind={hot ? 'bold' : 'small'} color={hot ? c.danger : c.soft} numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ fontSize: 13, lineHeight: 18, minHeight: 18, textAlign: 'center' }}>{note}</T>
     </Press>
   )
 }
 
 export function StreakTile({ history, onPress }: { history: Eaten[]; onPress: () => void }) {
   const { t } = useStore()
-  const { weeks } = streak(history, Date.now())
-  return <Tile title={t('Chuỗi', 'Streak')} unit={t('tuần', weeks === 1 ? 'week' : 'weeks')} label={t(`Chuỗi ${weeks} tuần. Xem lịch`, `${weeks}-week streak. See the calendar`)} color={weeks ? FIRE : c.soft} onPress={onPress}><Flame n={weeks} size={104} /></Tile>
+  const { weeks, due, last } = streak(history, Date.now())
+  // Monday to Sunday, today counted.
+  const days = 7 - ((new Date().getDay() + 6) % 7)
+  const note = !weeks ? t('Ăn một bữa là có', 'Share a meal to start')
+    : !due ? t('Tuần này xong rồi', 'This week is done')
+    : last ? (days === 1 ? t('Hôm nay là hạn cuối', 'Last day to keep it') : t(`Còn ${days} ngày giữ chuỗi`, `${days} days to keep it`))
+    : t('Tuần này chưa ăn', 'No meal yet this week')
+  return <Tile note={note} hot={last} title={t('Chuỗi', 'Streak')} unit={t('tuần', weeks === 1 ? 'week' : 'weeks')} label={t(`Chuỗi ${weeks} tuần. ${note}. Xem lịch`, `${weeks}-week streak. ${note}. See the calendar`)} color={weeks ? FIRE : c.soft} onPress={onPress}><Flame n={weeks} size={104} /></Tile>
 }
 
 export function MonthTile({ history, onPress }: { history: Eaten[]; onPress: () => void }) {
   const { t } = useStore()
   const today = new Date()
-  const { meals } = recap(history, spanOf('month', today.getFullYear(), today.getMonth()))
-  return <Tile title={t('Tháng này', 'This month')} unit={t('bữa', meals === 1 ? 'meal' : 'meals')} label={t(`${meals} bữa tháng này. Xem các tháng và năm trước`, `${meals} ${meals === 1 ? 'meal' : 'meals'} this month. See past months and years`)} color={meals ? c.link : c.soft} onPress={onPress}><Bowl n={meals} size={104} /></Tile>
+  const { meals, newDishes: fresh } = recap(history, spanOf('month', today.getFullYear(), today.getMonth()))
+  const newDishes = fresh.length
+  return <Tile note={newDishes ? t(`${newDishes} món mới`, newDishes === 1 ? '1 new dish' : `${newDishes} new dishes`) : ''} title={t('Tháng này', 'This month')} unit={t('bữa', meals === 1 ? 'meal' : 'meals')} label={t(`${meals} bữa tháng này. Xem các tháng và năm trước`, `${meals} ${meals === 1 ? 'meal' : 'meals'} this month. See past months and years`)} color={meals ? c.link : c.soft} onPress={onPress}><Bowl n={meals} size={104} /></Tile>
 }
 
 /** The streak on a calendar: what you ate on which day, and down the side the weeks it runs through. */

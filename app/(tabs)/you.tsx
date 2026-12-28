@@ -10,8 +10,8 @@ import { INK } from '../../src/badgeArt'
 import { Cover, sceneOf } from '../../src/Cover'
 import { SignButton } from '../../src/SignButton'
 import { Face, wornBy } from '../../src/Face'
-import { BadgeCard } from '../../src/BadgeCard'
 import { FriendsCard } from '../../src/FriendsCard'
+import { JourneyCard } from '../../src/JourneyCard'
 import { PersonCard, showUp } from '../../src/PersonCard'
 import { Strength, improve, strength } from '../../src/Strength'
 import { useData, useStore } from '../../src/store'
@@ -23,6 +23,7 @@ import { c, sheet } from '../../src/theme'
 import { noticesFor } from '../../src/notices'
 import { Sheet, T } from '../../src/ui'
 import { day } from '../../src/when'
+import { WornBadges } from '../../src/WornBadges'
 
 export default function You() {
   const { me, t, lang } = useStore()
@@ -82,6 +83,8 @@ export default function You() {
               {me.username ? <T kind="bold" color={c.soft} numberOfLines={1} style={{ fontSize: 14, lineHeight: 20 }}>@{me.username}</T> : null}
             </View>
           </View>
+          {/* What you wear is part of how you look, like the frame. How you're doing with the rest is in your journey. */}
+          <WornBadges size={70} />
           <View style={s.stats}>
             <Stat n={me.meals} small={t('bữa đã ăn', me.meals === 1 ? 'meal' : 'meals')} hint={t('Xem hành trình của bạn', 'See your journey')} onPress={() => router.push('/journey')} />
             {rate === null ? <Stat n={t('Mới', 'New')} small={t('dùng Scooch', 'to Scooch')} /> : <Stat n={rate} unit="%" small={t('có mặt', 'showed up')} />}
@@ -94,13 +97,13 @@ export default function You() {
       {/* Only while something's missing: your picture above opens Edit profile for everything else. */}
       {strength(me) < 100 && <View style={s.card}><Strength person={me} onPress={() => router.push(improve(me))} /></View>}
 
-      <BadgeCard onPress={() => router.push('/journey')} />
+      <JourneyCard onPress={() => router.push('/journey')} />
 
       <FriendsCard onPress={() => router.push('/friends')} />
 
       <Sheet open={preview} onClose={() => setPreview(false)}>
         <T kind="small" color={c.soft} style={{ textAlign: 'center' }}>{t('Chủ bàn thấy hồ sơ của bạn như thế này', 'This is how hosts see you')}</T>
-        <PersonCard person={me} />
+        <PersonCard person={me} leave={() => setPreview(false)} onAnswer={() => { setPreview(false); router.push('/edit?step=4') }} />
       </Sheet>
     </Animated.ScrollView>
     <Head y={y} title={me.name} from={110} />

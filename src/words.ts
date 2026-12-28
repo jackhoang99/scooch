@@ -112,13 +112,17 @@ export const prompts: Two[] = [
   ['Chuyến đi gần nhất của mình', 'My most recent trip'],
 ]
 
-/** Prompts in groups, like a dating app's prompt picker. Every prompt is in exactly one. */
+/** The three topics, in the order a profile answers them: one prompt from each. Every prompt is in exactly one. */
 export const promptGroups: [Two, number[]][] = [
-  [['Về mình', 'About me'], [2, 3, 6, 7, 10, 13, 17, 18, 21, 23]],
+  [['Về mình', 'About me'], [2, 3, 6, 7, 10, 13, 14, 17, 18, 21, 23]],
   [['Ăn uống', 'Food'], [0, 1, 8, 12, 20]],
-  [['Bắt chuyện', 'Let’s chat about'], [4, 5, 9, 16, 22]],
-  [['Bạn ăn', 'Table mates'], [11, 14, 15, 19]],
+  [['Bắt chuyện', 'Let’s chat about'], [4, 5, 9, 11, 15, 16, 19, 22]],
 ]
+export const topicOf = (q: number) => promptGroups.findIndex(([, list]) => list.includes(q))
+/** Answers in topic order. Profiles from before the topics can hold them in any. */
+export const inTopics = <X extends { q: number }>(list: X[]) => [...list].sort((a, b) => topicOf(a.q) - topicOf(b.q))
+/** One answer per topic, the first given. An older profile's second one on a topic no longer counts, so the topic it left out is still to answer. */
+export const onePerTopic = <X extends { q: number }>(list: X[]) => inTopics(list.filter((x, i) => list.findIndex((y) => topicOf(y.q) === topicOf(x.q)) === i))
 
 export const signName: Record<Sign, Two> = {
   aries: ['Bạch Dương', 'Aries'], taurus: ['Kim Ngưu', 'Taurus'], gemini: ['Song Tử', 'Gemini'], cancer: ['Cự Giải', 'Cancer'],

@@ -61,6 +61,20 @@ export function badges(f: Facts): Badge[] {
   })
 }
 
+/** What each badge counts, one and many in English. */
+const units: Record<BadgeId, [string, string, string]> = {
+  dishes: ['món', 'dish', 'dishes'], areas: ['phường', 'ward', 'wards'], cities: ['thành phố', 'city', 'cities'], people: ['người', 'person', 'people'],
+  friends: ['bạn ăn', 'food friend', 'food friends'], host: ['bàn', 'table', 'tables'], weekly: ['lần', 'time', 'times'], reliable: ['bữa', 'meal', 'meals'],
+  early: ['bữa', 'meal', 'meals'], night: ['bữa', 'meal', 'meals'], swap: ['bàn', 'table', 'tables'], big: ['bàn', 'table', 'tables'],
+  stickers: ['loại', 'kind', 'kinds'], again: ['người', 'person', 'people'], sweet: ['món', 'dish', 'dishes'], dawn: ['bữa', 'meal', 'meals'], snails: ['phường', 'ward', 'wards'],
+}
+/** How much is left to the next level: "Còn 1 người nữa". */
+export const leftTo = (b: Badge): Two => {
+  const n = Math.max(1, b.levels[b.level] - b.have)
+  const [vi, one, many] = units[b.id]
+  return [`Còn ${n} ${vi} nữa`, `${n} more ${n === 1 ? one : many}`]
+}
+
 /** Bronze, silver or gold for a level. The last level is always gold, however many come before it. */
 export const tierOf = (level: number, levels: number) => (level === 0 ? 0 : level >= levels ? 3 : level)
 
@@ -112,12 +126,13 @@ export function streakRun(history: Eaten[], now: number) {
 /**
  * Weeks with a shared meal, in a row. One quiet week never breaks it, two do.
  * "due" means the run is alive and this week hasn't had a meal yet: a gentle nudge, not a threat.
+ * "last" means last week was the quiet one, so it ends on Sunday without a meal.
  */
 export function streak(history: Eaten[], now: number) {
   const run = streakRun(history, now)
-  if (!run) return { weeks: 0, due: false }
+  if (!run) return { weeks: 0, due: false, last: false }
   const weeks = new Set(history.map((e) => weekOf(e.at)).filter((w) => w >= run.first && w <= run.last))
-  return { weeks: weeks.size, due: run.last !== weekOf(now) }
+  return { weeks: weeks.size, due: run.last !== weekOf(now), last: run.last === weekOf(now) - 2 }
 }
 
 /** A month or a year, or everything, on the phone's calendar. `to` is where the next one starts. */

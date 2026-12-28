@@ -8,7 +8,8 @@ import { noteName, offWords, softNotes, stickerName } from './words'
 /** One line in the inbox's Scooch tab: what's going on at your tables and with your friends, newest first. */
 export type Notice = {
   key: string
-  to: string
+  /** Where a tap goes. Nowhere for a note from a table of two, since opening it would say who wrote it. */
+  to?: string
   title: string
   body: string
   at: number
@@ -32,7 +33,7 @@ type T = (vi: string, en: string) => string
 export type GotSticker = { meal: string; title: string; sticker: Sticker; at: number }
 
 /** A note someone left about you, as act_got_feedback gives it. */
-export type GotNote = { notes: string[]; text: string; at: number }
+export type GotNote = { notes: string[]; text: string; at: number; meal?: string }
 
 export function noticesFor(mine: TableView[], me: Me, t: T, got: GotSticker[] = [], notes: GotNote[] = []): Notice[] {
   const out: Notice[] = []
@@ -77,7 +78,7 @@ export function noticesFor(mine: TableView[], me: Me, t: T, got: GotSticker[] = 
   for (const n of notes) {
     const ticked = [...n.notes].sort((a, b) => Number(softNotes.has(a)) - Number(softNotes.has(b))).map((x) => two(noteName[x as keyof typeof noteName] ?? [x, x]))
     out.push({
-      key: `note:${n.at}:${n.notes.join(',')}:${n.text.length}`, to: '/inbox?tab=scooch', art: extra.party, at: n.at, long: true, todo: unseen('notes', n.at),
+      key: `note:${n.at}:${n.notes.join(',')}:${n.text.length}`, to: n.meal && `/table/${n.meal}`, art: extra.party, at: n.at, long: true, todo: unseen('notes', n.at),
       title: t('Scooch: một người ăn cùng bạn nhắn', 'Scooch: someone you ate with says'),
       body: [ticked.join(' · '), n.text && `“${n.text}”`].filter(Boolean).join('\n'),
     })

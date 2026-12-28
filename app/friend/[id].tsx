@@ -220,7 +220,7 @@ export default function FriendChat() {
       <Sheet open={!!held} onClose={() => setHeld(null)}>
         {held?.kind === 'person' && (
           <>
-            <PersonCard person={person} />
+            <PersonCard person={person} leave={() => setHeld(null)} from="chat" />
             <Btn tone="plain" icon={<FlagIcon size={19} color={c.ink} weight="bold" />} label={t('Báo cáo và chặn', 'Report and block')} onPress={() => setHeld({ kind: 'report' })} />
           </>
         )}

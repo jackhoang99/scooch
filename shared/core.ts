@@ -1221,14 +1221,14 @@ export const actions = {
     }
     return out.sort((a, b) => b.at - a.at)
   },
-  /** Notes people left about you after meals, newest first: never who, never which meal. Here a note counts from when the meal ended. */
+  /** Notes people left about you after meals, newest first, never who. Which meal only if at least two others sat there, or it would give them away. Here a note counts from when the meal ended. */
   gotFeedback(c: Ctx) {
     me(c)
-    const out: { notes: string[]; text: string; at: number }[] = []
+    const out: { notes: string[]; text: string; at: number; meal?: string }[] = []
     for (const t of Object.values(c.db.tables))
       for (const [from, about] of Object.entries(t.feedback ?? {})) {
         const f = about[c.id]
-        if (f && from !== c.id && !apart(c.db, c.id, from)) out.push({ notes: f.notes, text: f.text, at: overAt(t) })
+        if (f && from !== c.id && !apart(c.db, c.id, from)) out.push({ notes: f.notes, text: f.text, at: overAt(t), ...(t.seated.filter((x) => x !== c.id).length >= 2 ? { meal: t.id } : {}) })
       }
     return out.sort((a, b) => b.at - a.at).slice(0, 30)
   },

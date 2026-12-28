@@ -5,9 +5,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Person } from '../shared/core'
 import { bondStickers } from '../src/bondArt'
 import { Face } from '../src/Face'
-import { BONDS, bondName, bondWith } from '../src/friendship'
+import { bondName, bondWith } from '../src/friendship'
 import { ArrowLeftIcon, ChatCircleDotsIcon } from '../src/icons'
-import { Decal, tilt } from '../src/Medal'
+import { Decal } from '../src/Medal'
 import { Loading, Rise } from '../src/motion'
 import { canAdd, MetRow } from '../src/PeopleMet'
 import { PersonSheet } from '../src/PersonSheet'
@@ -107,22 +107,6 @@ export default function Friends() {
             <Btn label={t('Tìm một bàn', 'Find a table')} onPress={() => router.navigate('/')} />
           </View>
         )}
-
-        <View style={[s.card, { gap: 12, paddingVertical: 18 }]}>
-          <View>
-            <T kind="title" style={{ fontSize: 18, lineHeight: 27 }}>{t('Càng ăn chung càng thân', 'Closer with every meal')}</T>
-            <T kind="small" color={c.soft}>{t('Tính theo số bữa hai bạn ăn cùng nhau. Không bao giờ tụt lại.', 'It counts the meals you share, and never goes back down.')}</T>
-          </View>
-          <View style={{ flexDirection: 'row', marginHorizontal: -8 }}>
-            {BONDS.map((n, i) => (
-              <View key={n} style={{ flex: 1, alignItems: 'center', gap: 1, paddingHorizontal: 2 }}>
-                <View style={{ transform: [{ rotate: tilt(i) }] }}><Decal of={bondStickers[i]} tier={1} size={70} /></View>
-                <T kind="bold" style={{ fontSize: 12.5, lineHeight: 17, textAlign: 'center' }}>{t(...bondName[i])}</T>
-                <T kind="small" color={c.soft} style={{ fontSize: 12, lineHeight: 16 }}>{t(`${n} bữa`, plural(n, 'meal'))}</T>
-              </View>
-            ))}
-          </View>
-        </View>
       </ScrollView>
       <PersonSheet person={person} onClose={() => setPerson(null)} />
     </View>

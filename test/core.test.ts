@@ -144,10 +144,11 @@ test('stickers and no-shows after the meal', () => {
   assert.deepEqual(chi('gotStickers').map((g) => [g.meal, g.sticker]), [[id, 'joy']])
   assert.equal('by' in chi('gotStickers')[0], false)
   assert.deepEqual(binh('gotStickers'), [])
-  // A note about Chi reaches her inbox without who wrote it or where.
+  // A note about Chi reaches her inbox without who wrote it. Two others sat there, so it can say which meal.
   an('feedback', { id, person: 'chi', notes: ['friendly'], text: 'Vui lắm' })
   assert.deepEqual(chi('gotFeedback').map((n) => [n.notes, n.text]), [[['friendly'], 'Vui lắm']])
-  assert.equal(Object.keys(chi('gotFeedback')[0]).sort().join(), 'at,notes,text')
+  assert.equal(Object.keys(chi('gotFeedback')[0]).sort().join(), 'at,meal,notes,text')
+  assert.equal(chi('gotFeedback')[0].meal, id)
   chi('thank', { id, person: 'binh', sticker: 'absent' })
   assert.deepEqual([binh('me').absent, binh('me').meals, binh('me').standing], [1, 0, 'warned'])
   nope(() => an('leave', { id }), 'past')
@@ -1056,4 +1057,12 @@ test('pinned badges are earned ones, three at most, and drop off when lost', () 
   an('pins', { ids: [] })
   assert.deepEqual(an('me').pins, [])
   assert.ok(an('me').earned!.some((x) => x.id === 'host')) // still earned, just not shown off
+})
+
+test('a note from a table of two never says which table', () => {
+  const { id } = an('host', plan())
+  sit(id, an, binh, 'binh')
+  clock = now + 3 * HOUR + MEAL
+  an('feedback', { id, person: 'binh', notes: ['friendly'], text: '' })
+  assert.equal(Object.keys(binh('gotFeedback')[0]).sort().join(), 'at,notes,text')
 })

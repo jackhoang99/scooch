@@ -168,7 +168,8 @@ Deno.serve(async (req) => {
       // The database says whether this person may see the table, and whether they're at it.
       const { data, error } = await admin.rpc('place_of', { who, meal: typeof a.table === 'string' ? a.table : '' })
       if (error) return fromDb(error)
-      if (!data) return json(null)
+      // Which place it is, and how it's rated, are only for people with a seat.
+      if (!data?.inside) return json(null)
       const p = (await google(
         `https://places.googleapis.com/v1/places/${encodeURIComponent(data.placeId)}?languageCode=${lang}`,
         'rating,userRatingCount,priceLevel,googleMapsUri',
@@ -177,8 +178,7 @@ Deno.serve(async (req) => {
         rating: p.rating ?? null,
         count: p.userRatingCount ?? 0,
         price: p.priceLevel ? (PRICES[p.priceLevel] ?? null) : null,
-        // The link would give the place away, so only people at the table get it.
-        url: data.inside ? (p.googleMapsUri ?? null) : null,
+        url: p.googleMapsUri ?? null,
       })
     }
   } catch {
