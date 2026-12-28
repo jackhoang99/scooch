@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { FlatList, Pressable, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import type { Person, StoryView } from '../shared/core'
+import type { Dish, Person, StoryView } from '../shared/core'
 import type { City } from '../shared/places'
 import { FriendMark } from '../src/FriendMark'
 import { ArrowLeftIcon, MagnifyingGlassIcon, XIcon } from '../src/icons'
@@ -22,16 +22,18 @@ const buzzOf = (x: StoryView) => Object.values(x.reactions).reduce((n, k) => n +
 /**
  * Search, the way Threads does it: with nothing typed it shows what's trending
  * (the hashtags used most this week); type "#tag", "@name" or any words for
- * Top posts, Recent posts and Profiles.
+ * Top posts, Recent posts and Profiles. A dish tapped on a post opens it too.
  */
 export default function Search() {
-  const { q: start, tab: first, city: where } = useLocalSearchParams<{ q?: string; tab?: Tab; city?: City }>()
+  const { q: start, tab: first, city: where, dish: from } = useLocalSearchParams<{ q?: string; tab?: Tab; city?: City; dish?: Dish }>()
   const { me, t } = useStore()
   const city = where ?? me!.city
   const { top, bottom } = useSafeAreaInsets()
   const [text, setText] = useState(start ?? '')
   const [q, setQ] = useState(start ?? '')
   const [tab, setTab] = useState<Tab>(first ?? (start?.startsWith('@') ? 'profiles' : 'top'))
+  // Came from a dish's name on a post: everything from tables that had it, until something else is typed.
+  const [dish, setDish] = useState(from)
   const [menu, setMenu] = useState<StoryView | null>(null)
   const [person, setPerson] = useState<Person | null>(null)
   // Ask once typing pauses.
@@ -39,11 +41,11 @@ export default function Search() {
     const k = setTimeout(() => setQ(text.trim()), 300)
     return () => clearTimeout(k)
   }, [text])
-  const { data: shown, fresh, problem } = useData('search', { city, q })
+  const { data: shown, fresh, problem } = useData('search', { city, q, ...(dish ? { dish } : {}) })
   // Results from an earlier search never sit under the new words.
   const data = fresh ? shown : undefined
   const urls = usePhotoUrls(data?.posts.map((x) => x.photo) ?? [])
-  const go = (next: string, to?: Tab) => (setText(next), setQ(next), setTab(to ?? (next.startsWith('@') ? 'profiles' : 'top')))
+  const go = (next: string, to?: Tab) => (setDish(undefined), setText(next), setQ(next), setTab(to ?? (next.startsWith('@') ? 'profiles' : 'top')))
   const back = () => (router.canGoBack() ? router.back() : router.replace('/explore'))
   const empty = !q || q === '#' || q === '@'
   // A whole @username means that one person, not everyone whose name starts the same.
@@ -59,7 +61,7 @@ export default function Search() {
           <MagnifyingGlassIcon size={19} color={c.soft} weight="bold" />
           <TextInput
             value={text}
-            onChangeText={setText}
+            onChangeText={(x) => (setDish(undefined), setText(x))}
             autoFocus={!start}
             autoCapitalize="none"
             autoCorrect={false}
@@ -104,7 +106,7 @@ export default function Search() {
       ) : (
         <>
           <View style={s.tabs} accessibilityRole="tablist">
-            {([['top', t('Nổi bật', 'Top')], ['recent', t('Mới nhất', 'Recent')], ['profiles', t('Mọi người', 'Profiles')]] as const).map(([k, label]) => (
+            {([['top', t('Nổi bật', 'Top')], ['recent', t('Mới nhất', 'Recent')], ['profiles', t('Mọi người', 'Profiles')]] as const).filter(([k]) => !dish || k !== 'profiles').map(([k, label]) => (
               <Pressable key={k} onPress={() => setTab(k)} accessibilityRole="tab" accessibilityState={{ selected: tab === k }} style={[s.tab, tab === k && s.tabOn]}>
                 <T kind="bold" color={tab === k ? c.ink : c.soft}>{label}</T>
               </Pressable>

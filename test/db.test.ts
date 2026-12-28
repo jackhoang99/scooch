@@ -300,6 +300,8 @@ test('waitlist, confirming, running late and the chat filter', async () => {
   await ok('hoa', 'say', { id, text: 'đm traffic' })
   const chat = (await ok('gia', 'table', { id })).chat
   assert.deepEqual([chat[0].flag, chat[1].text, chat[1].flag], ['contact', '** traffic', null])
+  // Your list of tables carries enough of the chat to count what's new.
+  assert.equal((await ok('gia', 'tables', { city: 'Sài Gòn' })).mine.find((x: { id: string }) => x.id === id).chat.length, 2)
   await db.query("update public.meals set at = now() + interval '10 minutes' where id = $1", [id])
   await ok('hoa', 'late', { id, minutes: 15 })
   assert.equal((await ok('gia', 'table', { id })).chat.at(-1).kind, 'late')
@@ -999,6 +1001,10 @@ test('search: #hashtags without accents, @usernames, and the top tags', async ()
   assert.ok(at.posts.every((x: { author: { username: string } }) => x.author.username.startsWith('hai')))
   assert.ok((await ok('gia', 'search', { city: 'Sài Gòn', q: 'hai' })).people.some((p: { username: string }) => p.username === 'hai'))
   assert.equal(await ours('Hà Nội', '#phobo'), 0)
+  // A dish finds every post from its tables, whatever was written.
+  const { dish } = await ok('gia', 'table', { id: meal })
+  const eaten = (await ok('gia', 'search', { city: 'Sài Gòn', q: 'x', dish })).posts as { table: { dish: string }; author: { id: string } }[]
+  assert.ok(eaten.every((x) => x.table.dish === dish) && eaten.some((x) => x.author.id === users.gia))
 })
 
 test('signing in with an email: the profile starts with it confirmed, and one welcome', async () => {

@@ -171,7 +171,7 @@ export function LiveTable({ table: x, onMenu }: { table: TableView; onMenu: (s: 
       </Animated.ScrollView>
 
       {/* Keeps the sign from sliding under the clock and the notch. */}
-      <Head y={y} title={x.title} color={c.ground[x.dish]} from={70} />
+      <Head y={y} title={x.title} color={c.sky} from={70} />
       <StoryViewer key={watching ?? 'shut'} groups={watching === null ? groups : frozen} start={watching} urls={urls} seen={seen} onSeen={mark} onClose={() => setWatching(null)} onMenu={onMenu} onPerson={(p) => setTimeout(() => setWho(p), 400)} />
       <PersonSheet person={who} onClose={() => setWho(null)} />
       <Sheet open={safe} onClose={() => setSafe(false)}>

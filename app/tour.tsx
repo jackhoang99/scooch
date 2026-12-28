@@ -90,7 +90,7 @@ export default function Tour() {
   const scenes: ReactNode[] = [
     null,
     null,
-    <StreetPicture key="yes" dish="pho" area={area} height={Math.min(room, 480)}>
+    <StreetPicture key="yes" area={area} height={Math.min(room, 480)}>
       {(w) => (
         <View style={{ width: w, flex: 1, justifyContent: 'space-between' }}>
           {room > 210 ? <Says text={t(`Ngồi đi ${me.name}, còn ghế!`, `Sit down ${me.name}, there’s room!`)} at={w / 10} /> : <View />}
@@ -100,12 +100,12 @@ export default function Tour() {
     </StreetPicture>,
     <View key="after" style={{ width: inner, alignItems: 'center' }}>
       <View style={{ position: 'absolute', top: 0, left: -20 }}><Rope width={width} /></View>
-      <View style={{ marginTop: 44 }}><Polaroid people={[linh, mine, khoa, mai]} area={area} dish="oc" width={Math.min(inner * 0.72, Math.max(150, (room - 150) * 1.1), 290)} caption={t('Bữa đầu tiên', 'First meal')} by="peg" tilt={-3} /></View>
+      <View style={{ marginTop: 44 }}><Polaroid people={[linh, mine, khoa, mai]} area={area} width={Math.min(inner * 0.72, Math.max(150, (room - 150) * 1.1), 290)} caption={t('Bữa đầu tiên', 'First meal')} by="peg" tilt={-3} /></View>
       <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 8 }}>
         {(['dishes', 'friends', 'snails'] as const).map((b, i) => <View key={b} style={{ transform: [{ rotate: `${[-8, 3, 9][i]}deg` }] }}><Decal live seed={i} of={stickers[b]} tier={3 - i} size={Math.min(88, inner / 4)} /></View>)}
       </View>
     </View>,
-    <StreetPicture key="host" dish="banhmi" area={area} height={Math.min(room, 480)}>
+    <StreetPicture key="host" area={area} height={Math.min(room, 480)}>
       {(w) => <Cart width={Math.min(w, (Math.min(room, 480) - 30) / CART)} sign={t(`Bàn ${me.name}`, `${me.name}’s`)} dish={me.foods[0]} />}
     </StreetPicture>,
   ]

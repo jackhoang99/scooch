@@ -5,7 +5,7 @@ import { FlatList, Keyboard, Pressable, RefreshControl, ScrollView, View } from 
 import Svg, { Circle, Path } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ASK_CUTOFF, allowed } from '../../shared/core'
-import type { Me, StoryView, TableView } from '../../shared/core'
+import type { StoryView, TableView } from '../../shared/core'
 import { cities } from '../../shared/places'
 import { extra } from '../../src/art'
 import { INK } from '../../src/badgeArt'
@@ -39,7 +39,6 @@ const filters = {
   women: ['Chỉ nữ', 'Girls only', (x: TableView) => x.womenOnly],
   lgbtq: ['LGBTQ+', 'LGBTQ+', (x: TableView) => !!x.lgbtq],
   friends: ['Có bạn ăn', 'Food friends', (x: TableView) => x.friends.length > 0],
-  likes: ['Món mình thích', 'Food I like', (x: TableView, me: Me) => me.foods.includes(x.dish)],
   today: ['Hôm nay', 'Today', (x: TableView) => new Date(x.at).toDateString() === new Date().toDateString()],
   weekend: ['Cuối tuần', 'This weekend', (x: TableView) => {
     // The coming Saturday and Sunday, or today and tomorrow when it already is the weekend.
@@ -103,7 +102,7 @@ function Discover() {
   const clear = () => (setOn([]), setSavedOnly(false), setQuery(''), setSearching(false))
   // Only tables you can still ask for (asks close an hour before), plus ones you're waiting on.
   // An ask that ran out or was turned down is done with; it doesn't come back round.
-  const filtered = data?.open.filter((x) => (x.mine === 'none' ? x.at - ASK_CUTOFF > Date.now() : x.mine === 'waiting' || x.mine === 'standby') && on.every((f) => filters[f][2](x, me!)) && (!savedOnly || isSaved(x.id)) && matches(x, looking))
+  const filtered = data?.open.filter((x) => (x.mine === 'none' ? x.at - ASK_CUTOFF > Date.now() : x.mine === 'waiting' || x.mine === 'standby') && on.every((f) => filters[f][2](x)) && (!savedOnly || isSaved(x.id)) && matches(x, looking))
   // Nearest first, by neighbourhood: the real place stays hidden until you have a seat.
   const shown = near && here && filtered ? [...filtered].sort((a, b) => (distanceTo(here, a) ?? Infinity) - (distanceTo(here, b) ?? Infinity)) : filtered
   const inDistrict = district ? (shown ?? []).filter((x) => x.area === district) : []
@@ -193,7 +192,7 @@ function Discover() {
         <Chip label={t('Gần tôi', 'Near me')} on={near && !!here} onPress={nearMe} />
         {(savedOnly || data?.open.some((x) => isSaved(x.id))) && <Chip label={t('Đã lưu', 'Saved')} on={savedOnly} onPress={() => setSavedOnly(!savedOnly)} />}
         {(Object.keys(filters) as Filter[])
-          .filter((f) => (f !== 'friends' || me!.friends.length > 0) && (f !== 'likes' || me!.foods.length > 0))
+          .filter((f) => f !== 'friends' || me!.friends.length > 0)
           .map((f) => <Chip key={f} label={t(filters[f][0], filters[f][1])} look={f === 'women' || f === 'lgbtq' ? forLook[f] : undefined} on={on.includes(f)} onPress={() => setOn(on.includes(f) ? on.filter((x) => x !== f) : [...on.filter((x) => !(f in apart && x === apart[f as keyof typeof apart])), f])} />)}
       </ScrollView>
       <View style={{ flex: 1 }} onLayout={(e) => e.nativeEvent.layout.height > 0 && setHeight(e.nativeEvent.layout.height)}>

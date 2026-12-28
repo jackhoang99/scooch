@@ -124,8 +124,8 @@ function NextUp({ table: x }: { table: TableView }) {
   const d = Math.floor(left / 86_400_000), h = Math.floor((left % 86_400_000) / 3_600_000), m = Math.max(1, Math.floor((left % 3_600_000) / 60_000))
   const big = left <= 0 ? t('Đang ăn!', 'Now!') : d ? t(`${d} ngày ${h} giờ`, `${d}d ${h}h`) : h ? `${h}h ${m}m` : `${m}m`
   const sure = !!me && (x.mine === 'host' || x.confirmed.includes(me.id))
-  const { unread } = useReadMarks()
-  const fresh = unread(x, me?.id)
+  const { unreadCount } = useReadMarks()
+  const fresh = unreadCount(x, me?.id)
   // Someone waiting for an answer comes first: that's what the red number on the tab is about.
   const asks = x.asks.length
   const go = isLive ? t('Vào bàn đang diễn ra', 'Go to your live table') : asks ? t(`${asks} người xin ngồi ké`, asks === 1 ? '1 person wants a seat' : `${asks} people want a seat`) : x.chat ? (fresh ? t('Có tin nhắn mới', 'New messages') : t('Vào nhóm chat', 'Open the chat')) : t('Xem bàn', 'See the table')
@@ -138,6 +138,7 @@ function NextUp({ table: x }: { table: TableView }) {
       place={x.where?.place}
       stamp={standing(x, t)}
       note={sure ? null : { text: t('Chưa chốt kèo', 'Not confirmed yet'), loud: true }}
+      fresh={fresh}
       onOpen={() => router.push(`/table/${x.id}`)}
     >
       <SignButton label={go} size={46} wide="100%" paint={asks || fresh ? '#D42A1A' : '#0E8A57'} rim="#FFFFFF" onPress={() => (isLive ? (backToLive(), router.navigate('/')) : router.push(x.chat && !asks ? `/chat/${x.id}` : `/table/${x.id}`))}>
@@ -151,7 +152,7 @@ function NextUp({ table: x }: { table: TableView }) {
 /** Where you stand with a table, as the stamp on its ticket. One you've only saved has none. */
 const standing = (x: TableView, t: (vi: string, en: string) => string): Stamp | undefined =>
   x.over ? { text: t('Đã ăn', 'Eaten'), ink: '#C42A1C' }
-  : x.mine === 'host' ? { text: t('Chủ bàn', 'Hosting'), ink: '#A85A00' }
+  : x.mine === 'host' ? { text: t('Chủ bàn', 'Hosting'), ink: '#8A5A00', crown: true }
   : x.mine === 'seated' ? { text: t('Có ghế', 'Going'), ink: '#0B7A4B' }
   : x.mine === 'waiting' || x.mine === 'standby' ? { text: t('Đang chờ', 'Asked'), ink: '#2459BE' }
   : undefined
@@ -159,19 +160,16 @@ const standing = (x: TableView, t: (vi: string, en: string) => string): Stamp | 
 /** One plan as a ticket, stamped with where you stand, and saying the one thing it needs from you, if anything. */
 function Row({ table: x }: { table: TableView }) {
   const { t, lang, me } = useStore()
-  const { unread } = useReadMarks()
-  const fresh = !x.over && unread(x, me?.id)
-  const last = x.chat?.at(-1)
-  // Something to do comes first, then the last thing said. A quiet table says nothing.
+  const { unreadCount } = useReadMarks()
+  const fresh = x.over ? 0 : unreadCount(x, me?.id)
   const todo = x.toThank.length ? t('Dán sticker', 'Hand out stickers') : x.asks.length ? t(`${x.asks.length} người xin ngồi ké`, x.asks.length === 1 ? '1 person wants a seat' : `${x.asks.length} people want a seat`) : null
-  const said = !todo && !x.over && last?.kind === 'text' ? `${x.people.find((p) => p.id === last.from)?.name ?? '…'}: ${last.text}` : null
   return (
     <StreetRow
       past={x.over}
       table={x}
       over={when(x.at, lang)}
       stamp={standing(x, t)}
-      note={todo ? { text: todo, loud: true } : said ? { text: said } : null}
+      note={todo ? { text: todo, loud: true } : null}
       asked={x.mine === 'waiting' || x.mine === 'standby'}
       fresh={fresh}
       onOpen={() => router.push(x.toThank.length ? `/thanks/${x.id}` : fresh ? `/chat/${x.id}` : `/table/${x.id}`)}

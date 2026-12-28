@@ -123,7 +123,7 @@ function WrapCard({ x: brief, onClose }: { x: TableView; onClose: () => void }) 
   const shot = x.album?.length ?? 0
   return (
     <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={close}>
-      <View style={[s.back, { backgroundColor: c.ground[x.dish] }]}>
+      <View style={[s.back, { backgroundColor: c.sky }]}>
         <View style={{ flex: 1, width }}>
           <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 20 }} showsVerticalScrollIndicator={false}>
             <View style={{ paddingTop: top + 18, paddingHorizontal: 20 }}>
@@ -134,7 +134,7 @@ function WrapCard({ x: brief, onClose }: { x: TableView; onClose: () => void }) 
               <Rope width={width} />
               <Appear delay={150} rise={-40} style={{ marginTop: -14 }}>
                 <View>
-                  <Polaroid by="peg" tilt={-2.4} people={x.people} area={x.area} dish={x.dish} width={Math.min(width - 72, 330, height * (fresh.length ? 0.32 : 0.4))} caption={x.title} />
+                  <Polaroid by="peg" tilt={-2.4} people={x.people} area={x.area} width={Math.min(width - 72, 330, height * (fresh.length ? 0.32 : 0.4))} caption={x.title} />
                   <Flash when={boom} />
                 </View>
               </Appear>

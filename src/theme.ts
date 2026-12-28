@@ -1,6 +1,6 @@
 import { StyleSheet } from 'react-native'
 import type { ImageStyle, TextStyle, ViewStyle } from 'react-native'
-import type { Color, Dish } from '../shared/core'
+import type { Color } from '../shared/core'
 
 export type Scheme = 'light' | 'dark'
 
@@ -50,16 +50,13 @@ const light = {
   /** What shadows are made of. Add an alpha: `${c.shade}24`. */
   shade: '#101A3A',
   stool: stools,
-  /** Each dish paints its table's whole card. Ink text passes contrast on all of them. */
-  ground: {
-    pho: '#FF8067', comtam: '#FFC928', bundau: '#B9A5FF', lau: '#FF9A3D', nuong: '#FF9BC8', oc: '#5FD9B0', haisan: '#7FB2FF',
-    banhxeo: '#FFD84D', banhmi: '#8FD4FF', xien: '#FFA58F', chay: '#8EDB6B', caphe: '#E3B58F', trasua: '#F5B3E6', matcha: '#BFE3A1', che: '#9BE5E8',
-  } as Record<Dish, string>,
+  /** The wall and sky behind every table, whatever it's eating: one quiet colour, so the food and the people stand out. */
+  sky: '#D3E3FC',
 }
 
 /**
- * Night: a deep navy page, raised navy cards, and each dish's colour turned
- * into a deep tint of itself, so light text reads on every card.
+ * Night: a deep navy page, raised navy cards and a deep blue sky, so light
+ * text reads on every card.
  */
 const dark: typeof light = {
   ink: '#EEF2FF',
@@ -82,10 +79,7 @@ const dark: typeof light = {
   glassEdge: '#FFFFFF14',
   shade: '#000000',
   stool: stools,
-  ground: {
-    pho: '#5A2A24', comtam: '#4E4119', bundau: '#3A3166', lau: '#55331A', nuong: '#552C40', oc: '#1C4A3E', haisan: '#22385E',
-    banhxeo: '#4D441A', banhmi: '#1D4357', xien: '#55302A', chay: '#2C4A22', caphe: '#4A3828', trasua: '#4D2C47', matcha: '#33472A', che: '#1D4A4C',
-  },
+  sky: '#1D2C4F',
 }
 
 /**
@@ -93,8 +87,8 @@ const dark: typeof light = {
  * them into a constant, so a switch between light and dark reaches every screen.
  */
 export const c = { ...light }
-/** The dishes' daytime colours, for pictures that stay bright in dark mode. */
-export const dayGround = light.ground
+/** The daytime sky, for pictures that stay bright in dark mode. */
+export const daySky = light.sky
 export let scheme: Scheme = 'light'
 
 export function applyScheme(next: Scheme) {

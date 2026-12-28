@@ -291,7 +291,7 @@ function Invite({ message: m, mine, friend, busy, onAnswer }: { message: FriendM
     over: t('Lời mời đã hết hiệu lực', 'This invite is no longer open'),
   }[x.state]
   return (
-    <View style={[s.invite, { alignSelf: mine ? 'flex-end' : 'flex-start' }, x.dish && { backgroundColor: c.ground[x.dish] }]}>
+    <View style={[s.invite, { alignSelf: mine ? 'flex-end' : 'flex-start' }, x.dish && { backgroundColor: c.sky }]}>
       <T kind="small">{mine ? t(`Bạn rủ ${friend.name} đi ăn`, `You invited ${friend.name}`) : t(`${friend.name} rủ bạn đi ăn`, `${friend.name} invited you`)}</T>
       <Pressable onPress={open} disabled={!open} accessibilityRole="button" accessibilityHint={t('Xem bàn', 'See the table')} style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12 }, pressed && { opacity: 0.8 }]}>
         {x.dish && <Pic art={dishArt[x.dish]} size={50} />}

@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect, useState } from 'react'
 import type { FriendMessage, TableView } from '../shared/core'
+import { newSince } from './count'
 
 /**
  * When each table's chat was last read on this phone, so Plans and the tab bar
@@ -51,11 +52,12 @@ export function useReadMarks() {
     listeners.add(f)
     return () => void listeners.delete(f)
   }, [])
-  return { ready: loaded, unread: (x: TableView, me: string | undefined) => unread(x, me), unreadFriend }
+  return { ready: loaded, unread, unreadCount, unreadFriend }
 }
 
-/** Someone else wrote after you last opened the chat. */
-export const unread = (x: TableView, me: string | undefined) => {
-  const last = x.chat?.at(-1)
-  return !!loaded && !!last && last.from !== me && last.at > (marks[x.id] ?? 0)
-}
+/**
+ * How many messages others wrote after you last opened the chat, or last wrote in it.
+ * Your list of tables only carries the newest few (CHAT_TAIL), so this stops there.
+ */
+export const unreadCount = (x: TableView, me: string | undefined) => (loaded ? newSince(x.chat ?? [], me, marks[x.id] ?? 0) : 0)
+export const unread = (x: TableView, me: string | undefined) => unreadCount(x, me) > 0

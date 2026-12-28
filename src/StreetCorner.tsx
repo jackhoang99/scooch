@@ -113,7 +113,7 @@ export function StreetCorner({ person, worn, over, title, line, count }: { perso
 /** The same table seen from a little higher and laid for a meal, so the food can be the biggest thing on it. The plate lies flat, and what's around it goes with the dish. */
 export const FEAST = 122 / 190
 export const FeastTable = ({ width, dish }: { width: number; dish: Dish }) => (
-  <Svg width={width} height={width * FEAST} viewBox="0 0 190 122">
+  <Svg key={dish} width={width} height={width * FEAST} viewBox="0 0 190 122">
     <Path d="M30 72L20 117M160 72L170 117M36 95H154" stroke={INK} strokeWidth={9} strokeLinecap="round" /><Path d="M30 72L20 117M160 72L170 117M36 95H154" stroke="#A9B5D3" strokeWidth={4.4} strokeLinecap="round" />
     <Path d="M26 3H164L186 66H4Z" fill="#E3E9F6" stroke={INK} strokeWidth={2.8} strokeLinejoin="round" /><Path d={box(3, 65, 184, 10, 3)} fill="#B9C6E0" stroke={INK} strokeWidth={2.8} />
     <Ellipse cx={95} cy={45} rx={51} ry={18} fill={INK} opacity={0.16} /><Ellipse cx={95} cy={42} rx={50} ry={18} fill="#FFFFFF" stroke={INK} strokeWidth={2.4} /><Ellipse cx={95} cy={42} rx={42} ry={14} fill="none" stroke="#2F6BFF" strokeWidth={1.8} />

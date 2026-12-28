@@ -181,7 +181,7 @@ export function StoryViewer({ groups, start, urls, seen, onSeen, onClose, onMenu
           <View style={{ width: w, flex: 1, alignSelf: 'center' }}>
             <Pressable accessible={false} onPressIn={pressIn} onPressOut={(e) => pressOut(e.nativeEvent?.pageX ?? width)} style={s.stage}>
               {dish ? (
-                <View style={[StyleSheet.absoluteFill, s.center, { backgroundColor: c.ground[dish] }]}><Pic art={dishArt[dish]} size={w * 0.6} /></View>
+                <View style={[StyleSheet.absoluteFill, s.center, { backgroundColor: c.sky }]}><Pic art={dishArt[dish]} size={w * 0.6} /></View>
               ) : (
                 <Image source={urls[x.photo] ? { uri: urls[x.photo], cacheKey: x.photo } : undefined} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} />
               )}

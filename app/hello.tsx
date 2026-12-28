@@ -52,7 +52,7 @@ export default function Hello() {
   const cart = Math.min(inner, (room.height - stools * 0.72) / CART)
   return (
     <View style={[s.page, { backgroundColor: pavement(STREET), paddingBottom: bottom + 16 }]}>
-      {room.height > 0 && <Backdrop width={width} height={height} floor={room.y + room.height - stools * 0.72 - 12} deep={stools * 0.72 + 16} drop={top} dish="pho" area={STREET} color="#FFE27A" />}
+      {room.height > 0 && <Backdrop width={width} height={height} floor={room.y + room.height - stools * 0.72 - 12} deep={stools * 0.72 + 16} drop={top} area={STREET} color="#FFE27A" />}
       <View style={[s.middle, { marginTop: top + 44 }]} onLayout={(e) => e.nativeEvent.layout.height > 0 && setRoom(e.nativeEvent.layout)}>
         {room.height > 0 && (
           <>

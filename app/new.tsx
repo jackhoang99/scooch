@@ -155,7 +155,8 @@ function Form({ onRestart }: { onRestart: () => void }) {
             {dishes.map((d) => (
               <Pressable key={d} onPress={() => setDish(d)} accessibilityRole="button" accessibilityState={{ selected: d === dish }} style={({ pressed }) => [s.dish, d === dish && { backgroundColor: '#FFD65C', borderColor: INK }, pressed && { transform: [{ scale: 0.95 }] }]}>
                 <Decal of={foodStickers[d]} tier={1} size={50} />
-                <T kind={d === dish ? 'bold' : 'small'} color={INK} style={{ textAlign: 'center', fontSize: 13, letterSpacing: -0.2 }}>{t(...dishName[d])}</T>
+                {/* Always room for two lines, so picking one doesn't push the rest around. */}
+                <T kind={d === dish ? 'bold' : 'small'} color={INK} numberOfLines={2} maxFontSizeMultiplier={1.15} style={{ textAlign: 'center', fontSize: 13, lineHeight: 18, letterSpacing: -0.2 }}>{t(...dishName[d])}</T>
               </Pressable>
             ))}
           </View>
@@ -229,7 +230,7 @@ const s = sheet(() => ({
   top: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 18, paddingBottom: 6 },
   in: { padding: 20, gap: 20 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
-  dish: { width: 80, minHeight: 96, borderRadius: 16, borderWidth: 2.2, borderColor: 'transparent', backgroundColor: paint.paper, alignItems: 'center', justifyContent: 'center', paddingVertical: 6, paddingHorizontal: 2, gap: 2 },
+  dish: { width: 80, height: 106, borderRadius: 16, borderWidth: 2.2, borderColor: 'transparent', backgroundColor: paint.paper, alignItems: 'center', justifyContent: 'center', paddingVertical: 6, paddingHorizontal: 2, gap: 2 },
   resume: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: c.white, borderRadius: 16, paddingLeft: 14, paddingVertical: 4 },
   count: { flexDirection: 'row', alignItems: 'center', gap: 10 },
 }))

@@ -24,7 +24,7 @@ export const Cover = memo(function Cover({ area, color, zoom = 0.8, foot = 30, m
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill} onLayout={(e) => setBox(e.nativeEvent.layout)}>
       {w > 0 && (
-        <Svg width={box.width} height={box.height} viewBox={`0 0 ${w} ${h}`}>
+        <Svg key={area} width={box.width} height={box.height} viewBox={`0 0 ${w} ${h}`}>
           <Rect width={w} height={h} fill={tint[color]} />
           <WardScene bright area={area} width={w} height={h} floor={h - foot} deep={foot} color="#FFC21A" markAt={mark === undefined ? undefined : mark * w} low />
         </Svg>

@@ -67,7 +67,7 @@ const many = (n: number) => Array.from({ length: Math.max(0, Math.ceil(n)) }, (_
 /** Thin outlines, so what's behind stays behind. */
 const edge = { stroke: INK, strokeWidth: 2, strokeLinejoin: 'round' as const }
 
-/** The skyline: white and ink over the wall's own paint, so it suits any dish. */
+/** The skyline: white and ink over the wall's own paint, so it suits day and night. */
 function Skyline({ kind, w }: { kind: Far; w: number }) {
   if (kind === 'wall') return <Path d={`M${w - 44} -112Q${w - 36} -120 ${w - 24} -114Q${w - 18} -104 ${w - 32} -102Z`} fill="#FFFFFF" opacity={0.4} />
   if (kind === 'clouds') return <G fill="#FFFFFF" opacity={0.5}>{[[0.1, -168, 1], [0.52, -206, 0.8], [0.9, -132, 1.1]].map(([x, y, k]) => <Path key={x} transform={`translate(${x * w} ${y}) scale(${k})`} d="M-34 10Q-44 10 -42 0Q-38 -8 -28 -6Q-22 -20 -6 -16Q4 -26 16 -14Q32 -16 34 -2Q42 10 28 10Z" />)}</G>

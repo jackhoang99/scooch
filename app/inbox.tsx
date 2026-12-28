@@ -63,7 +63,7 @@ export default function Inbox() {
     }))),
     ...(only === 'friends' ? [] : (data?.mine ?? []).filter((x) => x.chat).map((x) => ({
       key: `t:${x.id}`, to: `/chat/${x.id}`, name: x.title, at: x.chat!.at(-1)?.at ?? Math.min(x.at, Date.now()), said: !!x.chat!.at(-1), fresh: unread(x, me.id), line: said(x),
-      face: <View style={[s.face, s.table, { backgroundColor: c.ground[x.dish] }]}><Pic art={dishArt[x.dish]} size={34} /></View>,
+      face: <View style={[s.face, s.table, { backgroundColor: c.sky }]}><Pic art={dishArt[x.dish]} size={34} /></View>,
       tag: x.over ? t('Đã ăn', 'Eaten') : t(`${x.people.length} người`, x.people.length === 1 ? '1 person' : `${x.people.length} people`),
     }))),
   ].sort((a, b) => Number(isPinned(b.key)) - Number(isPinned(a.key)) || Number(b.fresh) - Number(a.fresh) || b.at - a.at)

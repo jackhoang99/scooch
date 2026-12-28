@@ -29,7 +29,7 @@ export function PlacePhoto({ name, width, height, radius = 14, px }: { name: str
   if (name?.startsWith('dish:')) {
     const dish = name.slice(5) as Dish
     return (
-      <View style={[box, { backgroundColor: c.ground[dish] ?? c.line, alignItems: 'center', justifyContent: 'center' }]}>
+      <View style={[box, { backgroundColor: c.sky, alignItems: 'center', justifyContent: 'center' }]}>
         <Pic still art={dishArt[dish] ?? dishArt.pho} size={Math.min(width, height) * 0.7} />
       </View>
     )

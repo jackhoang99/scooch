@@ -14,15 +14,24 @@ export const tilt = (i: number) => `${[-5, 3, -2, 5, -3, 2, 4][i % 7]}deg`
 export const metal = ['transparent', '#FFFFFF', '#B9C8E6', '#FFC928'] as const
 
 /**
+ * A number of its own for every drawing, to key it by. On iPhones a picture that turns into another one keeps
+ * bits of the first: shapes left where the old ones stood. With a key, the new one is drawn from scratch.
+ */
+const numbers = new WeakMap<Sticker, number>()
+let last = 0
+const numberOf = (x: Sticker) => numbers.get(x) ?? (numbers.set(x, ++last), last)
+
+/**
  * One of the drawings as a die-cut sticker. Not earned yet, it's the empty place in the album: its outline,
  * with the drawing faint inside. `live` makes it bob.
  */
-export const Decal = memo(function Decal({ of: { cut, on }, tier, size = 60, live, blank, seed = 0 }: { of: Sticker; tier: number; size?: number; live?: boolean; /** Not earned: only its grey shape, so it can't be taken for one you have. */ blank?: boolean; seed?: string | number }) {
+export const Decal = memo(function Decal({ of, tier, size = 60, live, blank, seed = 0 }: { of: Sticker; tier: number; size?: number; live?: boolean; /** Not earned: only its grey shape, so it can't be taken for one you have. */ blank?: boolean; seed?: string | number }) {
+  const { cut, on } = of
   /** Every piece again, all in one colour and that much fatter: drawn behind, it's a border round the whole thing. */
   const around = (color: string, w: number) => <G fill={color} stroke={color} strokeWidth={w} strokeLinejoin="round">{cut.map(([d, , transform], i) => <Path key={i} d={d} transform={transform} />)}</G>
   const art = <G>{cut.map(([d, fill, transform], i) => <Path key={i} d={d} fill={fill} transform={transform} stroke={INK} strokeWidth={2.6} strokeLinejoin="round" />)}{on}</G>
   const face = (
-    <Svg width={size} height={size} viewBox="-60 -60 120 120">
+    <Svg key={`${numberOf(of)}${tier}${!!blank}`} width={size} height={size} viewBox="-60 -60 120 120">
       {tier ? (
         <>
           {around(INK, 17)}

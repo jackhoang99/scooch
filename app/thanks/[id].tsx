@@ -88,7 +88,7 @@ export default function Thanks() {
         <ScrollView key={p.id} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: bottom + 18 }}>
           <Appear rise={24} style={s.top}>
             <View>
-              <Polaroid by="tape" tilt={-4} people={[p]} area={x.area} dish={x.dish} width={photo} caption={p.name} />
+              <Polaroid by="tape" tilt={-4} people={[p]} area={x.area} width={photo} caption={p.name} />
               <View style={s.slot} accessible={!!stamped} accessibilityLabel={stamped ? t(...stickerName[stamped]) : undefined}>
                 {stamped ? (
                   <Animated.View style={{ opacity: stamp, transform: [{ scale: stamp.interpolate({ inputRange: [0, 1], outputRange: [2.2, 1] }) }, { rotate: stamp.interpolate({ inputRange: [0, 1], outputRange: ['-30deg', '10deg'] }) }] }}>

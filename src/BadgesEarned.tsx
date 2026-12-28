@@ -92,17 +92,16 @@ function About({ pin, person: p }: { pin: Pin; person: Person }) {
   )
 }
 
-/** The same in one line, for a glance at someone: the badge they wear by name, the others beside it. */
-export function BadgeLine({ pins, bare }: { pins?: Pin[]; /** Pictures only: next to who's hosting, a guest wearing “Host” would read as a second one. */ bare?: boolean }) {
+/** The same in one line, for a glance at someone: pictures only, the one they wear first. */
+export function BadgeLine({ pins }: { pins?: Pin[] }) {
   const { t } = useStore()
   if (!pins?.length) return null
-  const [worn, ...rest] = pins
-  const name = t(...badgeLook[worn.id].name)
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: -3 }}>
-      <View accessibilityLabel={bare ? t(`Huy hiệu ${name}`, `${name} badge`) : undefined}><Medal id={worn.id} tier={pinTier(worn)} size={26} /></View>
-      {!bare && <T kind="bold" numberOfLines={1} style={{ fontSize: 13.5, flexShrink: 1 }}>{name}</T>}
-      {rest.map((x) => <View key={x.id} accessibilityLabel={t(...badgeLook[x.id].name)}><Medal id={x.id} tier={pinTier(x)} size={26} /></View>)}
+      {pins.map((x) => {
+        const name = t(...badgeLook[x.id].name)
+        return <View key={x.id} accessible accessibilityLabel={t(`Huy hiệu ${name}`, `${name} badge`)}><Medal id={x.id} tier={pinTier(x)} size={26} /></View>
+      })}
     </View>
   )
 }

@@ -192,6 +192,8 @@ export type Message = {
   /** When someone pinned it to the top of the chat. */
   pinned?: number | null
 }
+/** How many of a chat's newest messages come with your list of tables: enough to count the unread ones up to "9+". */
+export const CHAT_TAIL = 10
 /** At most this many pinned messages a chat, as on Instagram; pinning another lets the oldest go. */
 export const PINS = 3
 /** A message quoted above a reply, the way Messenger shows it. */
@@ -1098,7 +1100,7 @@ export const actions = {
         .map((t) => view(c, t, rec)),
       mine: all
         .filter((t) => t.seated.includes(c.id) || (t.at > c.now && visible(c, t) && t.asks.some((x) => (x.from === c.id || x.plus === c.id) && x.state !== 'declined')))
-        .map((t) => ({ ...view(c, t, rec), chat: t.seated.includes(c.id) ? t.chat.slice(-1) : null })),
+        .map((t) => ({ ...view(c, t, rec), chat: t.seated.includes(c.id) ? t.chat.slice(-CHAT_TAIL) : null })),
       tonight: { tables: tonight.length, people: tonight.reduce((n, t) => n + t.seated.length, 0) },
       cityOpen,
       /** People in a city that isn't open yet, waiting for it. */
@@ -1634,9 +1636,11 @@ export const actions = {
    * captions, table titles, names and usernames. With nothing typed, it lists
    * the hashtags used most this week.
    */
-  search(c: Ctx, a: { city: City; q: string }): SearchView {
+  /** `dish` instead of looking at the words: every post from a table that had it. */
+  search(c: Ctx, a: { city: City; q: string; dish?: Dish }): SearchView {
     me(c)
     const city = one(a?.city, cities)
+    const dish = a?.dish === undefined ? null : one(a.dish, dishes)
     const q = (typeof a?.q === 'string' ? a.q : '').trim().toLowerCase().slice(0, 60)
     const rec = records(c)
     const seen = c.db.stories.filter((s) => {
@@ -1648,6 +1652,7 @@ export const actions = {
         return false
       }
     })
+    if (dish) return { posts: seen.filter((s) => c.db.tables[s.table].dish === dish).sort((x, y) => y.at - x.at).slice(0, 60).map((s) => storyView(c, s, rec)), people: [], tags: [] }
     const n: Record<string, number> = {}
     // With nothing typed these are this week's topics; a search looks through every post.
     const lately = !q || q === '#' || q === '@'

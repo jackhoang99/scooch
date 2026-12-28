@@ -136,6 +136,8 @@ export default function TableScreen() {
   const bad = !!removeWhy && badReasons.includes(removeWhy)
   const free = x.seats - x.people.length
   // Stools nobody has and nobody has been offered.
+  // Friends you've asked who aren't at the table: whoever said yes is under "Who's going".
+  const invited = (x.invites ?? []).filter((i) => i.state !== 'accepted')
   const room = free - (x.invites ?? []).filter((i) => i.state === 'waiting').length
   const canInvite = (me?.friends ?? []).filter((f) => !x.people.some((p) => p.id === f.id) && !x.invites?.some((i) => i.person.id === f.id))
   const answer = async (yes: boolean) => {
@@ -238,14 +240,14 @@ export default function TableScreen() {
           </View>
         ))}
 
-        {x.mine === 'host' && !started && (room > 0 || (x.invites ?? []).length > 0) && (
+        {x.mine === 'host' && !started && (room > 0 || invited.length > 0) && (
           <View style={s.box}>
             <T kind="title" style={{ fontSize: 20, lineHeight: 29 }}>{room > 0 ? t(`Còn ${room} ghế trống`, `${room} ${room === 1 ? 'stool' : 'stools'} to fill`) : t('Bạn đã rủ', 'You invited')}</T>
             {alone && x.at - Date.now() > ASK_CUTOFF && <T kind="small" color={c.soft} style={{ marginTop: -6 }}>{t(`Chưa ai vào trước ${clockTime(x.at - ASK_CUTOFF)} thì bàn tự huỷ.`, `If nobody joins by ${clockTime(x.at - ASK_CUTOFF)}, the table is called off.`)}</T>}
-            {(x.invites ?? []).map((i) => (
+            {invited.map((i) => (
               <View key={i.person.id} style={s.line}>
                 <View style={{ flex: 1 }}><PersonMini person={i.person} /></View>
-                <T kind="bold" color={i.state === 'accepted' ? '#17A86B' : c.soft} style={{ fontSize: 14 }}>{i.state === 'accepted' ? t('Đi nha!', 'Coming') : i.state === 'declined' ? t('Không đi được', 'Can’t make it') : t('Đang chờ', 'Waiting')}</T>
+                <T kind="bold" color={c.soft} style={{ fontSize: 14 }}>{i.state === 'declined' ? t('Không đi được', 'Can’t make it') : t('Đang chờ', 'Waiting')}</T>
               </View>
             ))}
             {room > 0 && (
@@ -430,7 +432,7 @@ export default function TableScreen() {
       <Head
         y={y}
         title={x.title}
-        color={c.ground[x.dish]}
+        color={c.sky}
         from={100}
         left={<Round label={t('Quay lại', 'Back')} onPress={back}><ArrowLeftIcon size={22} color={c.ink} weight="bold" /></Round>}
         right={x.mine === 'none' && !started ? <Save id={x.id} style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: c.white }} /> : <View style={{ width: 48 }} />}

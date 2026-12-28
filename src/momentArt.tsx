@@ -181,7 +181,7 @@ export function Ride({ driver, rider, width: W, height }: { driver: Rides; rider
 }
 
 /** A photo with a white border: everyone squeezed in, on the street where they ate. Held up by a peg or a strip of tape. */
-export function Polaroid({ people, area, dish, width: w, caption, by, tilt = 0 }: { people: Sitter[]; area: string; dish: Dish; width: number; caption?: string; by: 'peg' | 'tape'; tilt?: number }) {
+export function Polaroid({ people, area, width: w, caption, by, tilt = 0 }: { people: Sitter[]; area: string; width: number; caption?: string; by: 'peg' | 'tape'; tilt?: number }) {
   const pw = w - 20, ph = Math.round(pw * (people.length === 1 ? 0.94 : 0.74))
   const back = people.length > 4 ? Math.floor(people.length / 2) : 0
   const rows = back ? [people.slice(0, back), people.slice(back)] : [people]
@@ -192,7 +192,7 @@ export function Polaroid({ people, area, dish, width: w, caption, by, tilt = 0 }
     <View style={{ width: w, transform: [{ rotate: `${tilt}deg` }] }}>
       <View style={s.photo}>
         <View style={{ width: pw, height: ph, borderWidth: 2.2, borderColor: INK, overflow: 'hidden' }}>
-          <Backdrop bright width={pw} height={ph} floor={ph - 20} deep={20} dish={dish} area={area} color="#FFE27A" />
+          <Backdrop bright width={pw} height={ph} floor={ph - 20} deep={20} area={area} color="#FFE27A" />
           {rows.map((r, j) => r.map((p, i) => (
             <View key={p.id} style={{ position: 'absolute', left: pw / 2 + (i - (r.length - 1) / 2) * f * 0.88 - f / 2 - 2, bottom: (back && j === 0 ? f * 0.74 : 0) + 5 + (i % 2) * 5, transform: [{ rotate: `${((i * 7 + j * 5) % 11) - 5}deg` }] }}><Face still person={face(p)} size={f} /></View>
           )))}

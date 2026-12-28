@@ -9,7 +9,7 @@ import { usePhotoUrls } from './photos'
 import { SharePicture } from './SharePicture'
 import { useStore } from './store'
 import { DishSign } from './StreetTable'
-import { dayGround } from './theme'
+import { daySky } from './theme'
 import { Pic, T } from './ui'
 
 /** Your own post as a picture: the photo with the dish's sign on it, who took it and what you wrote. Goes inside a sheet. */
@@ -20,7 +20,7 @@ export function SharePost({ story: x, words }: { story: StoryView; words: string
   const [state, setState] = useState<'loading' | 'loaded' | 'broken'>(dish ? 'loaded' : 'loading')
   return (
     <SharePicture title={x.kind === 'story' ? t('Chia sẻ tin của bạn', 'Share your story') : t('Chia sẻ bài của bạn', 'Share your post')} words={words} ready={state !== 'loading'} plain={state === 'broken'}>
-      <View style={{ aspectRatio: 1, backgroundColor: dayGround[x.table.dish], alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ aspectRatio: 1, backgroundColor: daySky, alignItems: 'center', justifyContent: 'center' }}>
         {dish ? <Pic still art={dishArt[dish]} size={210} /> : <Image source={url ? { uri: url, cacheKey: x.photo } : undefined} style={{ width: '100%', height: '100%' }} contentFit="cover" onLoad={() => setState('loaded')} onError={() => setState('broken')} />}
         <View style={{ position: 'absolute', left: 14, right: 14, bottom: 14, alignItems: 'flex-start' }}><DishSign dish={x.table.dish} size={18} /></View>
       </View>

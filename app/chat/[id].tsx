@@ -180,7 +180,7 @@ export default function Chat() {
   }
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.paper }}>
-      <View style={[s.top, { paddingTop: top + 10, backgroundColor: c.ground[x.dish] }]}>
+      <View style={[s.top, { paddingTop: top + 10, backgroundColor: c.sky }]}>
         <Round label={t('Quay lại', 'Back')} onPress={() => (router.canGoBack() ? router.back() : router.replace('/plans'))}><ArrowLeftIcon size={22} color={c.ink} weight="bold" /></Round>
         <Pressable onPress={() => router.push(`/table/${id}`)} accessibilityRole="button" accessibilityHint={t('Xem bàn', 'See the table')} style={{ flex: 1 }}>
           <T kind="title" numberOfLines={1} style={{ fontSize: 18, lineHeight: 27 }}>{x.title}</T>
@@ -508,5 +508,5 @@ const s = sheet(() => ({
   live: { width: '86%', backgroundColor: c.white, borderRadius: 16, padding: 14, gap: 10, marginVertical: 6 },
   late: { alignSelf: 'center', marginVertical: 6, backgroundColor: c.dangerFill, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 10 },
   worry: { textDecorationLine: 'underline', color: c.danger, marginTop: 4 },
-  card: { alignSelf: 'center', width: '88%', backgroundColor: c.ground.comtam, borderRadius: 16, padding: 18, alignItems: 'center', gap: 6, marginVertical: 6 },
+  card: { alignSelf: 'center', width: '88%', backgroundColor: c.sky, borderRadius: 16, padding: 18, alignItems: 'center', gap: 6, marginVertical: 6 },
 }))

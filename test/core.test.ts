@@ -2,6 +2,7 @@ import { areas } from '../shared/places.ts'
 import type { City } from '../shared/places.ts'
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
+import { newSince, upToNine } from '../src/count.ts'
 import { MEAL, dishes, emptyDb, hashtags, run, tidy } from '../shared/core.ts'
 import type { Action, Args, Db, Plan, ProfileInput } from '../shared/core.ts'
 
@@ -66,6 +67,23 @@ test('asking, being let in, and only then learning the address', () => {
   assert.equal(binh('table', { id }).where?.address, '1 Example Street')
   binh('say', { id, text: 'hi' })
   assert.equal(an('table', { id }).chat?.length, 1)
+})
+
+test('the list of tables carries enough of a chat to count what is new', () => {
+  const { id } = an('host', plan())
+  sit(id, an, binh, 'binh')
+  for (let i = 0; i < 12; i++) {
+    clock += 60_000
+    binh('say', { id, text: `hi ${i}` })
+  }
+  const chat = an('tables', { city: 'Sài Gòn' }).mine.find((x) => x.id === id)!.chat!
+  assert.deepEqual([chat.length, chat.at(-1)!.text], [10, 'hi 11'])
+  assert.equal(upToNine(newSince(chat, 'an', 0)), '9+')
+  const m = (from: string, at: number) => ({ from, at })
+  assert.equal(newSince([m('binh', 1), m('binh', 2), m('binh', 3)], 'an', 1), 2)
+  // Writing back means you've read what came before.
+  assert.equal(newSince([m('binh', 1), m('an', 2), m('binh', 3)], 'an', 0), 1)
+  assert.equal(newSince([], 'an', 0), 0)
 })
 
 test('a full table takes nobody else, and a declined guest cannot ask again', () => {
@@ -868,6 +886,12 @@ test('search finds #hashtags without accents, @usernames and words', () => {
   assert.deepEqual(chi('search', { city: 'Sài Gòn', q: '@bin' }).posts.map((x) => x.author.id), ['binh'])
   assert.equal(chi('search', { city: 'Sài Gòn', q: 'late' }).posts.length, 1)
   assert.equal(chi('search', { city: 'Hà Nội', q: '#phobo' }).posts.length, 0)
+  // A dish finds every post from its tables, whatever was written.
+  const { dish } = chi('table', { id })
+  const other = dish === 'lau' ? 'oc' : 'lau'
+  assert.equal(chi('search', { city: 'Sài Gòn', q: 'x', dish }).posts.length, 2)
+  assert.equal(chi('search', { city: 'Sài Gòn', q: 'x', dish: other }).posts.length, 0)
+  nope(() => chi('search', { city: 'Sài Gòn', q: 'x', dish: 'nope' as never }), 'bad-input')
 })
 
 test('usernames are unique, made from the name until someone picks one', () => {

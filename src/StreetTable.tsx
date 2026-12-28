@@ -17,7 +17,7 @@ import { mascotArt } from './art'
 import { Save } from './Save'
 import { useStore } from './store'
 import { FEAST, FeastTable, Stool, Waiting } from './StreetCorner'
-import { c, sheet, dayGround } from './theme'
+import { c, sheet, daySky } from './theme'
 import { Pic, T } from './ui'
 import { ForTag, vibeLook } from './vibes'
 import { anywhere, wardStickers } from './wardArt'
@@ -31,10 +31,10 @@ const PAPER = '#FFF9E8'
 const ROOM = 60
 const SEATS = ['#F2402F', '#2F6BFF', '#17A86B', '#FFC21A']
 
-/** The street behind a table: the ward's own corner, on a wall in the dish's colour, with the vibe's colour strung overhead. */
-export const Backdrop = memo(function Backdrop({ width, height, dish, area, bare, ...rest }: { area: string; dish: Dish; width: number; height: number; floor: number; deep: number; color: string; drop?: number; /** Daytime even in dark mode. */ bright?: boolean; /** Already inside a drawing of its own size. */ bare?: boolean }) {
-  const art = <><Rect width={width} height={height} fill={(rest.bright ? dayGround : c.ground)[dish]} /><WardScene area={area} width={width} height={height} {...rest} /></>
-  return bare ? art : <Svg width={width} height={height} style={{ position: 'absolute', left: 0, top: 0 }}>{art}</Svg>
+/** The street behind a table: the ward's own corner, on one quiet sky, with the vibe's colour strung overhead. */
+export const Backdrop = memo(function Backdrop({ width, height, area, bare, ...rest }: { area: string; width: number; height: number; floor: number; deep: number; color: string; drop?: number; /** Daytime even in dark mode. */ bright?: boolean; /** Already inside a drawing of its own size. */ bare?: boolean }) {
+  const art = <><Rect width={width} height={height} fill={rest.bright ? daySky : c.sky} /><WardScene area={area} width={width} height={height} {...rest} /></>
+  return bare ? art : <Svg key={area} width={width} height={height} style={{ position: 'absolute', left: 0, top: 0 }}>{art}</Svg>
 })
 /** What hangs overhead takes the vibe's colour. */
 export const stringColor = (x: TableView) => (x.vibe ? vibeLook[x.vibe].color : '#FFE27A')
@@ -214,7 +214,7 @@ export const Tail = ({ at }: { at: number }) => <Svg width={24} height={15} view
 const StreetPlate = ({ text, area, size = 48, blank }: { text: string; area: string; size?: number; /** Nowhere picked yet: the paint is faded. */ blank?: boolean }) => (
   <View style={{ flexShrink: 1, flexDirection: 'row', alignItems: 'center' }}>
     <View style={{ zIndex: 1, marginRight: -12, marginVertical: -8 }}><Decal of={wardStickers[area] ?? anywhere} tier={1} size={size} /></View>
-    <View style={[s.plate, blank && { backgroundColor: '#8293C6' }]}><View style={s.plateIn}><T kind="bold" color="#FFFFFF" numberOfLines={1} style={{ fontSize: 14, lineHeight: 20, flexShrink: 1 }}>{text}</T></View></View>
+    <View style={[s.plate, blank && { backgroundColor: '#8293C6' }]}><View style={s.plateIn}><T kind="bold" color="#FFFFFF" numberOfLines={1} maxFontSizeMultiplier={1.15} style={{ fontSize: 14, lineHeight: 20, flexShrink: 1 }}>{text}</T></View></View>
   </View>
 )
 
@@ -243,8 +243,8 @@ export function StreetHero({ table: x, width, room, top, head = 68, scene, place
   return (
     <View onLayout={(e: LayoutChangeEvent) => setHeight(e.nativeEvent.layout.height)} style={{ paddingTop: top + head, paddingHorizontal: 16 }}>
       {/* More wall above, for when the page is pulled down. */}
-      <View style={{ position: 'absolute', left: 0, right: 0, top: -700, height: 701, backgroundColor: c.ground[x.dish] }} />
-      {height > 0 && <Backdrop width={width} height={height} floor={area + room - 34} dish={x.dish} area={x.area} color={stringColor(x)} deep={42} drop={top} />}
+      <View style={{ position: 'absolute', left: 0, right: 0, top: -700, height: 701, backgroundColor: c.sky }} />
+      {height > 0 && <Backdrop width={width} height={height} floor={area + room - 34} area={x.area} color={stringColor(x)} deep={42} drop={top} />}
       <Appear skip={!shout} rise={-50} delay={120}>
         {/* On the top left of the sign, as on a card. */}
         <View pointerEvents="none" style={{ zIndex: 1, marginBottom: -7, marginLeft: 6, alignSelf: 'flex-start' }}><DishSign dish={x.dish} size={18} /></View>
@@ -278,9 +278,9 @@ export function TablePicture({ table: x, width }: { table: TableView; width: num
   const [height, setHeight] = useState(0)
   const room = x.people.length > 4 ? 250 : 210
   return (
-    <View onLayout={(e: LayoutChangeEvent) => setHeight(e.nativeEvent.layout.height)} style={{ width, padding: 16, backgroundColor: dayGround[x.dish] }}>
+    <View onLayout={(e: LayoutChangeEvent) => setHeight(e.nativeEvent.layout.height)} style={{ width, padding: 16, backgroundColor: daySky }}>
       {/* The pavement starts under the table's legs, above the line with the ward on it. */}
-      {height > 0 && <Backdrop bright width={width} height={height} floor={height - 106} deep={40} dish={x.dish} area={x.area} color={stringColor(x)} />}
+      {height > 0 && <Backdrop bright width={width} height={height} floor={height - 106} deep={40} area={x.area} color={stringColor(x)} />}
       <View style={{ zIndex: 1, marginBottom: -7, marginLeft: 6, alignSelf: 'flex-start' }}><DishSign dish={x.dish} size={18} /></View>
       <Sign table={x} size={x.title.length > 40 ? 20 : 24} over={`${day(x.at, lang)} ${clockTime(x.at)}  ·  ${price(x, t)}`}><Tags table={{ ...x, friends: [] }} /></Sign>
       <View pointerEvents="none" style={{ marginTop: 18, height: room }}><Scene table={x} width={width - 32} room={room} /></View>
@@ -304,8 +304,8 @@ export function StreetTable({ table: x, height, width, far }: { table: TableView
   const [host, setHost] = useState(inner / 3)
   return (
     // A card is swiped: right to scooch in, left to pass. Only a stool or a face takes a tap: a stool asks for it, a face opens the table.
-    <View accessible accessibilityLabel={`${t(...dishName[x.dish])}. ${x.title}. ${when(x.at, lang)}. ${x.area}`} style={[s.card, { height, backgroundColor: c.ground[x.dish] }]}>
-      {area.height > 0 && <Backdrop width={width} height={height} floor={area.y + area.height - (small ? 20 : 30)} dish={x.dish} area={x.area} color={stringColor(x)} deep={small ? 24 : 34} />}
+    <View accessible accessibilityLabel={`${t(...dishName[x.dish])}. ${x.title}. ${when(x.at, lang)}. ${x.area}`} style={[s.card, { height, backgroundColor: c.sky }]}>
+      {area.height > 0 && <Backdrop width={width} height={height} floor={area.y + area.height - (small ? 20 : 30)} area={x.area} color={stringColor(x)} deep={small ? 24 : 34} />}
       <View pointerEvents="none" style={{ zIndex: 1, marginTop: small ? 8 : 20, marginBottom: -7, marginLeft: 6, alignSelf: 'flex-start' }}><DishSign dish={x.dish} size={small ? 15 : 18} /></View>
       <View pointerEvents="box-none" style={{ transform: [{ rotate: '-0.8deg' }] }}>
         <Sign table={x} size={small ? 20 : 21} lines={small ? 2 : 3} clear={44} over={`${day(x.at, lang)} ${clockTime(x.at)}  ·  ${price(x, t)}`}>{!(small && height < 400) && <Tags table={x} />}</Sign>
@@ -347,10 +347,10 @@ export function TableSetup({ me, dish, area, vibe, title, time, cost, seats, que
   // Beside your head, level with your mouth.
   const { f, top } = sizes(1, W, room, false)
   return (
-    <View pointerEvents="none" style={[s.card, { width, height, padding: 0, borderRadius: 18, backgroundColor: c.ground[dish] }]}>
-      <Backdrop width={width} height={height} floor={height - 34} deep={34} dish={dish} area={area} color={vibe ? vibeLook[vibe].color : '#FFE27A'} />
-      <View style={{ paddingHorizontal: 14, paddingTop: 12 }}>
-        <View style={{ zIndex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, height: 30, marginBottom: -3, paddingLeft: 4 }}>
+    <View pointerEvents="none" style={[s.card, { width, height, padding: 0, borderRadius: 18, backgroundColor: c.sky }]}>
+      <Backdrop width={width} height={height} floor={height - 34} deep={34} area={area} color={vibe ? vibeLook[vibe].color : '#FFE27A'} />
+      <View style={{ paddingHorizontal: 14, paddingTop: 7 }}>
+        <View style={{ zIndex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, height: 40, marginBottom: -8, paddingLeft: 4 }}>
           <Pop when={dish} big={1.14}><DishSign dish={dish} size={15} /></Pop>
           <Pop when={area} big={1.14} style={{ flexShrink: 1 }}><StreetPlate area={area} text={area || t('Ở đâu?', 'Where?')} size={36} blank={!area} /></Pop>
         </View>

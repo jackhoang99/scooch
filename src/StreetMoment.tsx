@@ -56,11 +56,11 @@ function Row({ label, n, strong }: BillRow & { strong?: boolean }) {
 const Count = ({ n }: { n: number }) => <T kind="title" color={INK} style={s.number}>{useCount(n, 900)}</T>
 
 /** A framed picture of a ward's street, with whatever is standing on it. */
-export function StreetPicture({ dish, area, height, children }: { dish: Dish; area: string; height: number; children: (width: number) => ReactNode }) {
+export function StreetPicture({ area, height, children }: { area: string; height: number; children: (width: number) => ReactNode }) {
   const [width, setWidth] = useState(0)
   return (
     <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} pointerEvents="none" style={[s.picture, { height }]}>
-      {width > 0 && <Backdrop width={width} height={height} floor={height - 44} deep={44} dish={dish} area={area} color="#FFE27A" />}
+      {width > 0 && <Backdrop width={width} height={height} floor={height - 44} deep={44} area={area} color="#FFE27A" />}
       {width > 0 && <View style={{ position: 'absolute', left: 14, right: 14, top: 12, bottom: 10, alignItems: 'center', justifyContent: 'flex-end' }}>{children(width - 33)}</View>}
     </View>
   )

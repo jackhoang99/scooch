@@ -203,7 +203,7 @@ export function PersonGlance({ person: p, note, asking, brief, tag, onPress }: {
           {p.username ? <T kind="small" color={c.soft} numberOfLines={1} style={{ flexShrink: 1 }}>@{p.username}</T> : null}
         </View>
         <T kind="small" color={rate !== null && rate < 85 ? c.danger : c.soft} numberOfLines={2}>{line}</T>
-        <BadgeLine pins={p.pins} bare={brief} />
+        <BadgeLine pins={p.pins} />
         {asking && alwaysThere(p) && <Always />}
         {!brief && both.length > 0 && <T kind="small" color={c.good} numberOfLines={1}>{t(`Cùng mê ${both.map((f) => dishName[f][0].toLowerCase()).join(', ')}`, `You both love ${both.map((f) => dishName[f][1].toLowerCase()).join(', ')}`)}</T>}
         {note ? <T numberOfLines={3}>{note}</T> : !brief && first && <T kind="small" numberOfLines={2}>{`${t(...prompts[first.q])}: ${first.a}`}</T>}

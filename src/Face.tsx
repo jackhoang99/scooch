@@ -24,7 +24,8 @@ const Layer = memo(function Layer({ id, tier, size, back }: Worn & { size: numbe
   const art = frameArt(id, tier, key)[back ? 'back' : 'front']
   const out = (size * PAD) / 100
   if (!art) return null
-  return <Svg pointerEvents="none" width={size + out * 2} height={size + out * 2} viewBox={`${-PAD} ${-PAD} ${100 + PAD * 2} ${100 + PAD * 2}`} style={{ position: 'absolute', top: -out, left: -out }}>{art}</Svg>
+  // The key: see numberOf in Medal.
+  return <Svg key={`${id}${tier}`} pointerEvents="none" width={size + out * 2} height={size + out * 2} viewBox={`${-PAD} ${-PAD} ${100 + PAD * 2} ${100 + PAD * 2}`} style={{ position: 'absolute', top: -out, left: -out }}>{art}</Svg>
 })
 
 /** A glint that comes and goes on a top-level frame. */

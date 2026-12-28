@@ -45,10 +45,13 @@ export function Mentions({ text, style, numberOfLines }: { text: string; style?:
   )
 }
 
-/** A post's topic, shown as a pill by the name: its first #hashtag, or else the dish. Only a hashtag can be searched for: search looks at words, not dishes. */
+/** Every post from tables that had this dish, whatever people wrote. */
+const searchDish = (dish: Dish, name: string) => router.push({ pathname: '/search', params: { q: name, dish } })
+
+/** A post's topic, by the name: its first #hashtag, or else the dish. A tap finds the others like it. */
 export const topicOf = (x: StoryView, t: (vi: string, en: string) => string) => {
   const tag = hashtags(x.caption)[0]
-  return tag ? { label: tag, q: `#${tag}` } : { label: t(...dishName[x.table.dish]), q: null }
+  return tag ? { label: tag, open: () => searchFor(`#${tag}`) } : { label: t(...dishName[x.table.dish]), open: () => searchDish(x.table.dish, t(...dishName[x.table.dish])) }
 }
 
 /** Who and what, in words. */
@@ -92,7 +95,7 @@ export function Post({ story: x, url, onMenu, onPerson, open = true, line }: { s
           <Pressable onPress={() => onPerson(x.author)} hitSlop={6} style={{ flexShrink: 1 }}><T kind="bold" numberOfLines={1}>{userOf(x.author)}</T></Pressable>
           <FriendMark id={x.author.id} />
           <CaretRightIcon size={12} color={c.soft} weight="bold" />
-          <Pressable onPress={() => topic.q && searchFor(topic.q)} disabled={!topic.q} hitSlop={6} accessibilityRole={topic.q ? 'button' : undefined} accessibilityLabel={t(`Chủ đề ${topic.label}`, `Topic ${topic.label}`)} style={{ flexShrink: 1 }}>
+          <Pressable onPress={topic.open} hitSlop={6} accessibilityRole="button" accessibilityLabel={t(`Chủ đề ${topic.label}`, `Topic ${topic.label}`)} style={{ flexShrink: 1 }}>
             <T numberOfLines={1} color={c.soft}>{topic.label}</T>
           </Pressable>
           <T color={c.soft} style={{ flexShrink: 0, marginLeft: 4, opacity: 0.8 }}>{ago(x.at, lang)}</T>
@@ -106,7 +109,7 @@ export function Post({ story: x, url, onMenu, onPerson, open = true, line }: { s
         </Pressable>
         <Pressable onPress={tap} accessibilityLabel={x.caption || x.table.title} style={{ marginTop: 4 }}>
           {dish ? (
-            <View style={[s.photo, { aspectRatio: 4 / 5, backgroundColor: c.ground[dish] }]}><Pic art={dishArt[dish]} size={170} /></View>
+            <View style={[s.photo, { aspectRatio: 4 / 5, backgroundColor: c.sky }]}><Pic art={dishArt[dish]} size={170} /></View>
           ) : (
             <Image source={url ? { uri: url, cacheKey: x.photo } : undefined} style={[s.photo, { aspectRatio: 4 / 5, backgroundColor: c.line }]} contentFit="cover" transition={150} />
           )}
