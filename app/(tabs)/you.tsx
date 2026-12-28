@@ -13,6 +13,7 @@ import { Face, wornBy } from '../../src/Face'
 import { FriendsCard } from '../../src/FriendsCard'
 import { JourneyCard } from '../../src/JourneyCard'
 import { PersonCard, showUp } from '../../src/PersonCard'
+import { Recap } from '../../src/Recap'
 import { Strength, improve, strength } from '../../src/Strength'
 import { useData, useStore } from '../../src/store'
 import { useReadMarks } from '../../src/unread'
@@ -31,6 +32,7 @@ export default function You() {
   const { y, onScroll } = useScrolled()
   const list = useTop<ComponentRef<typeof ScrollView>>('you')
   const [preview, setPreview] = useState(false)
+  const [meals, setMeals] = useState(false)
   if (!me) return null
   const rate = showUp(me)
   const worn = wornBy(me)
@@ -51,7 +53,7 @@ export default function You() {
           {me.pauseWhy === 'late' ? (
             <T>{t('Bạn vừa huỷ sát giờ (dưới 4 tiếng trước bữa ăn), nên tạm chưa xin ghế hay mở bàn được. Huỷ sát giờ lần thứ 3 trong tháng sẽ tạm nghỉ 7 ngày.', 'You quit a table less than 4 hours before it started, so joining and hosting are paused for now. A third late cancel in a month means a week off.')}</T>
           ) : (
-            <T>{t('Không đi được thì bấm "Không đi được" trước giờ ăn. Bùng kèo nhiều lần sẽ bị tạm nghỉ, rồi khoá tài khoản.', 'If you can’t go, tap “Can’t make it” before the meal. Missing meals again leads to a break, then a closed account.')}</T>
+            <T>{t('Không đi được thì bấm "Nhường ghế lại" trước giờ ăn. Bùng kèo nhiều lần sẽ bị tạm nghỉ, rồi khoá tài khoản.', 'If you can’t go, tap “Give up my seat” before the meal. Missing meals again leads to a break, then a closed account.')}</T>
           )}
         </View>
       )}
@@ -86,7 +88,7 @@ export default function You() {
           {/* What you wear is part of how you look, like the frame. How you're doing with the rest is in your journey. */}
           <WornBadges size={70} />
           <View style={s.stats}>
-            <Stat n={me.meals} small={t('bữa đã ăn', me.meals === 1 ? 'meal' : 'meals')} hint={t('Xem hành trình của bạn', 'See your journey')} onPress={() => router.push('/journey')} />
+            <Stat n={me.meals} small={t('bữa đã ăn', me.meals === 1 ? 'meal' : 'meals')} hint={t('Xem tất cả bữa đã ăn', 'See every meal')} onPress={() => setMeals(true)} />
             {rate === null ? <Stat n={t('Mới', 'New')} small={t('dùng Scooch', 'to Scooch')} /> : <Stat n={rate} unit="%" small={t('có mặt', 'showed up')} />}
             <Stat n={me.friends.length} small={t('bạn ăn', me.friends.length === 1 ? 'food friend' : 'food friends')} hint={t('Xem bạn ăn', 'See your food friends')} onPress={() => router.push('/friends')} />
           </View>
@@ -101,6 +103,7 @@ export default function You() {
 
       <FriendsCard onPress={() => router.push('/friends')} />
 
+      <Recap open={meals} history={me.passport.history} start="all" onClose={() => setMeals(false)} />
       <Sheet open={preview} onClose={() => setPreview(false)}>
         <T kind="small" color={c.soft} style={{ textAlign: 'center' }}>{t('Chủ bàn thấy hồ sơ của bạn như thế này', 'This is how hosts see you')}</T>
         <PersonCard person={me} leave={() => setPreview(false)} onAnswer={() => { setPreview(false); router.push('/edit?step=4') }} />

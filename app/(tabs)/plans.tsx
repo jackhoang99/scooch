@@ -73,7 +73,8 @@ export default function Plans() {
       {/* Long sections show their first few, newest or soonest first, with "See all" beside the heading. */}
       {groups.map(([name, list]) => {
         if (!list.length) return null
-        const many = list.length > FEW
+        // What's coming up is never folded away: a table you've just opened has to be there.
+        const many = list.length > FEW && list !== groups[0][1]
         const all = !many || open[name]
         const toggle = () => setOpen((o) => ({ ...o, [name]: !o[name] }))
         return (
@@ -123,7 +124,6 @@ function NextUp({ table: x }: { table: TableView }) {
   const left = x.at - now
   const d = Math.floor(left / 86_400_000), h = Math.floor((left % 86_400_000) / 3_600_000), m = Math.max(1, Math.floor((left % 3_600_000) / 60_000))
   const big = left <= 0 ? t('Đang ăn!', 'Now!') : d ? t(`${d} ngày ${h} giờ`, `${d}d ${h}h`) : h ? `${h}h ${m}m` : `${m}m`
-  const sure = !!me && (x.mine === 'host' || x.confirmed.includes(me.id))
   const { unreadCount } = useReadMarks()
   const fresh = unreadCount(x, me?.id)
   // Someone waiting for an answer comes first: that's what the red number on the tab is about.
@@ -137,7 +137,6 @@ function NextUp({ table: x }: { table: TableView }) {
       big={left > 0 ? t(`Còn ${big}`, `In ${big}`) : big}
       place={x.where?.place}
       stamp={standing(x, t)}
-      note={sure ? null : { text: t('Chưa chốt kèo', 'Not confirmed yet'), loud: true }}
       fresh={fresh}
       onOpen={() => router.push(`/table/${x.id}`)}
     >

@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { View } from 'react-native'
+import { DishPic } from './DishPic'
 import { dishes } from '../shared/core'
 import type { Dish } from '../shared/core'
 import { areas } from '../shared/places'
 import type { City } from '../shared/places'
-import { dishArt } from './art'
 import { BellRingingIcon } from './icons'
 import { useDo, useStore } from './store'
 import { c } from './theme'
@@ -41,7 +41,7 @@ export function AlertSheet({ city, open, onClose }: { city: City; open: boolean;
       <T color={c.soft}>{t(`Có bàn mới ở ${city} khớp với lựa chọn này là Scooch báo ngay. Không chọn gì là món nào, phường nào cũng được.`, `The moment a new table in ${city} matches, Scooch lets you know. Leave a row empty for any.`)}</T>
       <View style={{ gap: 8 }}>
         <Label>{t('Món', 'Dishes')}</Label>
-        <Chips>{dishes.map((d) => <Chip key={d} art={dishArt[d]} label={t(...dishName[d])} on={picked.includes(d)} onPress={() => setPicked(flip(picked, d))} />)}</Chips>
+        <Chips>{dishes.map((d) => <Chip key={d} art={<DishPic dish={d} size={32} />} label={t(...dishName[d])} on={picked.includes(d)} onPress={() => setPicked(flip(picked, d))} />)}</Chips>
       </View>
       <View style={{ gap: 8 }}>
         <Label>{t('Phường', 'Wards')}</Label>

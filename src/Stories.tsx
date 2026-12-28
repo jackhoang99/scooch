@@ -3,10 +3,11 @@ import { Image } from 'expo-image'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Animated, Dimensions, Easing, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { DishPic } from './DishPic'
 import { reactions } from '../shared/core'
 import type { Dish, Person, Reaction, StoryView } from '../shared/core'
 import { buzz } from './AskSheet'
-import { dishArt, mascotArt } from './art'
+import { mascotArt } from './art'
 import { Face, wornBy } from './Face'
 import { FriendMark } from './FriendMark'
 import { LockSimpleIcon, PlusIcon, XIcon } from './icons'
@@ -181,7 +182,7 @@ export function StoryViewer({ groups, start, urls, seen, onSeen, onClose, onMenu
           <View style={{ width: w, flex: 1, alignSelf: 'center' }}>
             <Pressable accessible={false} onPressIn={pressIn} onPressOut={(e) => pressOut(e.nativeEvent?.pageX ?? width)} style={s.stage}>
               {dish ? (
-                <View style={[StyleSheet.absoluteFill, s.center, { backgroundColor: c.sky }]}><Pic art={dishArt[dish]} size={w * 0.6} /></View>
+                <View style={[StyleSheet.absoluteFill, s.center, { backgroundColor: c.sky }]}><DishPic dish={dish} size={w * 0.7} live /></View>
               ) : (
                 <Image source={urls[x.photo] ? { uri: urls[x.photo], cacheKey: x.photo } : undefined} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} />
               )}

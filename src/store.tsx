@@ -53,8 +53,8 @@ let version = 0
 const watchers = new Set<() => void>()
 /** Loads going on right now, so screens asking for the same thing share one request. */
 const loads = new Map<string, Promise<{ data: unknown; text: string }>>()
-/** The last good answer to each question, so a screen that asks again has something to show at once. Emptied on signing out. */
-const kept = new Map<string, { data: unknown; text: string }>()
+/** The last good answer to each question and the version it was asked at, so a screen that asks again has something to show at once. Emptied on signing out. */
+const kept = new Map<string, { data: unknown; text: string; at: number }>()
 /** A table as some list already loaded it (Tables, Plans), so its page can open with it at once instead of a placeholder. */
 export function peekTable(id: string): TableView | undefined {
   for (const [k, v] of kept) {
@@ -81,11 +81,12 @@ const load = (call: AnyCall, action: Action, key: string | undefined) => {
   const id = `${action}|${key}`
   const going = loads.get(id)
   if (going) return going
+  const at = version
   const p = call(action, key === undefined ? undefined : JSON.parse(key)).then((data) => ({ data, text: JSON.stringify(data) ?? '' }))
   loads.set(id, p)
   const done = () => void (loads.get(id) === p && loads.delete(id))
   p.then((answer) => {
-    if (loads.get(id) === p) kept.set(id, answer)
+    if (loads.get(id) === p) kept.set(id, { ...answer, at })
     done()
   }, done)
   return p
@@ -328,6 +329,14 @@ export function useData<K extends 'tables' | 'table' | 'reports' | 'stories' | '
           if (passing(p)) again = setTimeout(look, 5000)
         },
       )
+    }
+    // Another screen may have loaded this since (the tab bar does, while a table covers Plans): show that at once rather than
+    // the old list, so a table you've just opened is there the moment you go back, however slow the connection.
+    const newer = kept.get(id)
+    if (newer && (got.current.key !== id || newer.at > got.current.at)) {
+      if (got.current.key !== id || got.current.text !== newer.text) setData(newer.data as Result<K>)
+      got.current = { key: id, at: newer.at, text: newer.text }
+      setProblem(undefined)
     }
     if (got.current.key !== id || (awake && got.current.at !== version)) look()
     if (awake) watchers.add(look)

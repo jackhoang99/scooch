@@ -7,6 +7,8 @@ import type { Two } from './words.ts'
  */
 export const BONDS = [1, 3, 6, 10] as const
 export const bondName: Two[] = [['Mới quen', 'New friends'], ['Bạn quen bàn', 'Table regulars'], ['Bạn thân', 'Close friends'], ['Như người nhà', 'Like family']]
+/** The same, said of one person: the label by their name. */
+export const bondOne: Two[] = [['Mới quen', 'New friend'], ['Bạn quen bàn', 'Table regular'], ['Bạn thân', 'Close friend'], ['Như người nhà', 'Like family']]
 
 const most = <X extends string>(all: X[]) => {
   const n = new Map<X, number>()

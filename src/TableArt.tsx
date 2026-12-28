@@ -2,8 +2,9 @@ import { createContext, useContext, useEffect, useMemo, useRef } from 'react'
 import { Animated, Platform, Pressable, StyleSheet, View } from 'react-native'
 import { useReducedMotion } from 'react-native-reanimated'
 import Svg, { Circle, Ellipse, G, Line, Rect } from 'react-native-svg'
+import { DishPic } from './DishPic'
 import type { Color, Dish, Person, Vibe } from '../shared/core'
-import { dishArt, mascotArt } from './art'
+import { mascotArt } from './art'
 import { Face, wornBy } from './Face'
 import { CheckIcon, ClockIcon } from './icons'
 import { Pop, useLoop } from './motion'
@@ -117,7 +118,7 @@ export function TableArt({ size, dish, people, seats, asking, onEmpty, onPerson,
           )
         })}
       </Svg>
-      <Pic art={dishArt[dish]} size={r * 1.02} style={{ position: 'absolute', left: mid - r * 0.51, top: mid - r * 0.53 }} />
+      <DishPic dish={dish} size={r * 1.02} live style={{ position: 'absolute', left: mid - r * 0.51, top: mid - r * 0.53 }} />
       {spots.map(({ angle, sitter, waits, arrived, missing }, i) => {
         const who = sitter ?? waits
         const tap = who ? (sitter && onPerson ? () => onPerson(sitter.id) : null) : (onEmpty ?? null)

@@ -50,12 +50,12 @@ test('badges level up, secrets stay secret, and no-shows cost "Always there"', (
   assert.ok(next.level < next.levels.length)
 })
 
-test('the month counts meals and first-time dishes', () => {
+test('the month counts meals', () => {
   const start = new Date(2026, 11, 1).getTime()
   const h = [meal(1, { dish: 'oc' }), meal(2), meal((now - start) / DAY + 3)]
   const { list, ...dec } = recap(h, spanOf('month', 2026, 11))
   assert.equal(list.length, 2)
-  assert.deepEqual(dec, { meals: 2, newDishes: ['oc'], areas: 1, hosted: 0 })
+  assert.deepEqual(dec, { meals: 2, areas: 1, hosted: 0 })
   assert.equal(recap(h, spanOf('month', 2026, 10)).meals, 1)
   assert.equal(recap(h, spanOf('year', 2026, 0)).meals, 3)
   assert.equal(recap(h, spanOf('year', 2025, 0)).meals, 0)

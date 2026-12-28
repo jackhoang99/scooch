@@ -3,11 +3,12 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { DishPic } from '../../src/DishPic'
 import { HERE_FROM, endOf, SHARE_FROM, looksLikeContact } from '../../shared/core'
 import type { ChatSticker, Message, Person, Reaction, TableView } from '../../shared/core'
 import { FriendMark } from '../../src/FriendMark'
 import { Gestures, MessageMenu, PinnedBar, QuoteBox, ReactionList, ReactionPill, ReplyBar, SeenBy, quoteWords } from '../../src/ChatKit'
-import { dishArt, extra, mascotArt } from '../../src/art'
+import { extra, mascotArt } from '../../src/art'
 import { Face, wornBy } from '../../src/Face'
 import { buzz } from '../../src/AskSheet'
 import { ArrowBendUpLeftIcon, ArrowLeftIcon, AtIcon, CaretDownIcon, ClockIcon, CopyIcon, FlagIcon, ForkKnifeIcon, MapPinIcon, NavigationArrowIcon, PaperPlaneRightIcon, PlusIcon, PushPinIcon, PushPinSlashIcon, StickerIcon } from '../../src/icons'
@@ -16,12 +17,12 @@ import { Map } from '../../src/Map'
 import { metres } from '../../shared/places'
 import { dismissMode, useKeyboardOpen } from '../../src/keyboard'
 import { Appear, Loading, Pop, Pulse } from '../../src/motion'
-import { PersonCard, PersonGlance } from '../../src/PersonCard'
+import { PersonCard, Seated } from '../../src/PersonCard'
 import { troubleWords, useData, useDo, useLine, useStore } from '../../src/store'
 import { c, sheet, paint } from '../../src/theme'
 import { INPUT, Btn, Group, Input, Pic, Round, Row, Sheet, T } from '../../src/ui'
 import { play } from '../../src/sound'
-import { StickerGrid, artOf } from '../../src/Stickers'
+import { StickerGrid, StickerPic, isSticker } from '../../src/Stickers'
 import { putTag, readTags, sendTags, tagging, tagMatches, tagParts } from '../../src/tags'
 import { markRead } from '../../src/unread'
 import { clockTime, day, when } from '../../src/when'
@@ -226,7 +227,7 @@ export default function Chat() {
         }
         ListEmptyComponent={
           <View style={s.empty}>
-            <Pic art={dishArt[x.dish]} size={90} />
+            <DishPic dish={x.dish} size={110} live />
             <T kind="title" style={{ textAlign: 'center' }}>{t('Chưa ai nói gì', 'It’s quiet in here')}</T>
             <T style={{ textAlign: 'center' }} color={c.soft}>{t('Chào cả bàn một câu đi.', 'Say hi to the table.')}</T>
           </View>
@@ -311,9 +312,7 @@ export default function Chat() {
             </View>
             <View style={s.going}>
               <T kind="bold">{t(`Ai đang ngồi (${x.people.length}/${x.seats})`, `Who’s going (${x.people.length}/${x.seats})`)}</T>
-              {[...x.people].sort((a, b) => Number(b.id === x.host.id) - Number(a.id === x.host.id)).map((p, i) => (
-                <View key={p.id} style={i > 0 && s.next}><PersonGlance brief tag={p.id === x.host.id ? t('Chủ bàn', 'Host') : undefined} person={p} onPress={() => setWho(p)} /></View>
-              ))}
+              <Seated people={[...x.people].sort((a, b) => Number(b.id === x.host.id) - Number(a.id === x.host.id))} host={x.host.id} onPerson={setWho} />
             </View>
             <Btn label={t('Xem bàn', 'View table')} onPress={() => (setAbout(false), router.push(`/table/${id}`))} />
           </>
@@ -337,7 +336,7 @@ export default function Chat() {
         {why && !held.reporting && !held.reacted && (
           <>
             <T kind="bold">{why.from === me?.id ? t('Tin của bạn', 'Your message') : (x.people.find((p) => p.id === why.from)?.name ?? t('Đã rời bàn', 'Left the table'))}</T>
-            {why.kind === 'sticker' ? <Pic art={artOf(why.text) ?? extra.party} size={72} still /> : <T color={c.soft} numberOfLines={6}>{words(why)}</T>}
+            {why.kind === 'sticker' ? <StickerPic k={why.text} size={72} still /> : <T color={c.soft} numberOfLines={6}>{words(why)}</T>}
             {why.kind === 'text' && <Btn icon={<CopyIcon size={19} color={c.white} weight="bold" />} label={t('Chép tin nhắn', 'Copy message')} onPress={() => (void Clipboard.setStringAsync(words(why)), setHeld(null))} />}
             {/* Reports only reach people still at the table. */}
             {why.from !== me?.id && x.people.some((p) => p.id === why.from) && (
@@ -348,7 +347,7 @@ export default function Chat() {
         {why && held.reporting && (
           <>
             <T kind="title">{t('Tin này làm bạn khó chịu?', 'Does this bother you?')}</T>
-            {why.kind === 'sticker' ? <Pic art={artOf(why.text) ?? extra.party} size={72} still /> : <T color={c.soft}>{words(why)}</T>}
+            {why.kind === 'sticker' ? <StickerPic k={why.text} size={72} still /> : <T color={c.soft}>{words(why)}</T>}
             <T>{t('Báo cáo sẽ chặn hai người với nhau và đưa bạn ra khỏi bàn này.', 'Reporting blocks you from each other and takes you off this table.')}</T>
             <Btn tone="danger" label={t('Báo cáo và chặn', 'Report and block')} disabled={busy} onPress={() => reportIt(why)} />
             <Btn tone="white" label={t('Không sao', 'It’s fine')} onPress={() => setHeld(null)} />
@@ -361,7 +360,7 @@ export default function Chat() {
         reacted={menu ? (menu.reactions?.[me?.id ?? ''] ?? null) : null}
         onReact={(r) => (menu && react(menu, r), setMenu(null))}
         onClose={() => setMenu(null)}
-        preview={menu && (menu.kind === 'sticker' && artOf(menu.text) ? <Pic art={artOf(menu.text)!} size={96} still /> : <View style={[s.bubble, menu.from === me?.id && s.mineBubble, { maxWidth: '100%' }]}>{menu.from !== me?.id && <T kind="bold" style={{ fontSize: 13, lineHeight: 18 }}>{nameOf(menu.from)}</T>}<T color={menu.from === me?.id ? c.white : c.ink} numberOfLines={8}>{words(menu)}</T></View>)}
+        preview={menu && (menu.kind === 'sticker' && isSticker(menu.text) ? <StickerPic k={menu.text} size={96} still /> : <View style={[s.bubble, menu.from === me?.id && s.mineBubble, { maxWidth: '100%' }]}>{menu.from !== me?.id && <T kind="bold" style={{ fontSize: 13, lineHeight: 18 }}>{nameOf(menu.from)}</T>}<T color={menu.from === me?.id ? c.white : c.ink} numberOfLines={8}>{words(menu)}</T></View>)}
         items={
           menu
             ? [
@@ -440,15 +439,14 @@ function Bubble({ table, onStop, message: m, from, mine, first, last, onWorry, q
     const newest = table.chat?.findLast((y) => y.kind === 'spot' && y.from === m.from)
     return newest?.id === m.id ? <LiveSpot table={table} from={from} mine={mine} at={m.at} onStop={onStop} /> : null
   }
-  const art = m.kind === 'sticker' ? artOf(m.text) : undefined
-  if (art)
+  if (m.kind === 'sticker' && isSticker(m.text))
     return (
       <View style={[s.said, mine && { flexDirection: 'row-reverse' }, { marginTop: 8 }]}>
         {!mine && (from ? <Face person={from} size={38} /> : <View style={s.face} />)}
         <View accessibilityLabel={t(`${from?.name ?? '…'} gửi một sticker`, `${from?.name ?? '…'} sent a sticker`)} style={{ alignItems: mine ? 'flex-end' : 'flex-start', maxWidth: '76%' }}>
           {!mine && <Name of={from} />}
           {quote}
-          <Pic art={art} size={104} />
+          <StickerPic k={m.text} size={104} />
           <T kind="small" color={c.soft} style={{ fontSize: 11.5, lineHeight: 15 }}>{clockTime(m.at)}</T>
         </View>
       </View>
@@ -487,7 +485,6 @@ const s = sheet(() => ({
   top: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingBottom: 12 },
   fact: { flexDirection: 'row', gap: 10 },
   going: { backgroundColor: c.white, borderRadius: 16, padding: 16, gap: 12 },
-  next: { borderTopWidth: 1, borderColor: c.line, paddingTop: 12 },
   faces: { flexDirection: 'row', alignItems: 'center' },
   mini: { width: 34, height: 34, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: c.white },
   starters: { gap: 8, paddingHorizontal: 12, paddingBottom: 10 },

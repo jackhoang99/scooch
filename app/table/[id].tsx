@@ -17,7 +17,7 @@ import { AskSheet, buzz } from '../../src/AskSheet'
 import { extra } from '../../src/art'
 import { INK, box } from '../../src/badgeArt'
 import { Face } from '../../src/Face'
-import { ArrowLeftIcon, CalendarPlusIcon, ChatCircleDotsIcon, CheckIcon, ClockIcon, CoinsIcon, CrownIcon, FlagIcon, MapPinIcon, NavigationArrowIcon, PencilSimpleIcon, SealCheckIcon, ShareNetworkIcon, StarIcon, TranslateIcon, TrashIcon } from '../../src/icons'
+import { ArrowLeftIcon, CalendarPlusIcon, ChatCircleDotsIcon, ClockIcon, CoinsIcon, CrownIcon, FlagIcon, MapPinIcon, NavigationArrowIcon, PencilSimpleIcon, SealCheckIcon, ShareNetworkIcon, TranslateIcon, TrashIcon } from '../../src/icons'
 import { calendarLink } from '../../src/calendar'
 import { EditTable } from '../../src/EditTable'
 import { useRating } from '../../src/google'
@@ -31,7 +31,7 @@ import type { Pin } from '../../src/Map'
 import { openLink } from '../../src/open'
 import { PayBack } from '../../src/PayBack'
 import { stars } from '../../src/PlacePicker'
-import { PersonCard, PersonGlance } from '../../src/PersonCard'
+import { PersonCard, PersonGlance, Seated } from '../../src/PersonCard'
 import { peekTable, troubleWords, useData, useDo, useStore } from '../../src/store'
 import { Save } from '../../src/Save'
 import { TableMates } from '../../src/TableMates'
@@ -146,7 +146,6 @@ export default function TableScreen() {
   const soon = x.at - Date.now()
   // In the last hour people are on their way, so a table with guests goes ahead.
   const noCancel = x.mine === 'host' && x.people.length > 1 && soon < CANCEL_CUTOFF
-  const iConfirmed = !!me && x.confirmed.includes(me.id)
   // How late you last said you'd be, so the buttons show it and the same thing isn't sent twice.
   const told = Number(x.chat?.findLast((m) => m.kind === 'late' && m.from === me?.id)?.text ?? 0)
   const canLate = inside && !x.over && Math.abs(soon) <= 30 * 60_000
@@ -261,19 +260,6 @@ export default function TableScreen() {
         )}
 
         {inside && x.over && <TableMates table={x} onPerson={setPerson} style={s.box} />}
-        {/* Everyone at the table in one card: the host first, then who's sitting with them, a row each. */}
-        {!(inside && x.over) && (x.mine !== 'host' || guests.length > 0) && (
-          <Rise i={1} style={s.box}>
-            <T kind="bold">{t(`Ai đang ngồi (${x.people.length}/${x.seats})`, `Who’s going (${x.people.length}/${x.seats})`)}</T>
-            {/* The same facts about everyone; only the host has a label. */}
-            {[x.host, ...guests].map((p, i) => (
-              <View key={p.id} style={i > 0 && s.guest}>
-                <PersonGlance brief tag={i ? undefined : t('Chủ bàn', 'Host')} person={p} onPress={() => setPerson(p)} />
-              </View>
-            ))}
-          </Rise>
-        )}
-
         {x.heir === me?.id && !started && (
           <Rise>
             <View style={s.box}>
@@ -298,16 +284,6 @@ export default function TableScreen() {
               onCheckIn={canCheckIn && !iArrived ? () => void checkIn().then((ok) => ok && setTimeout(() => (backToLive(), router.navigate('/')), 1400)) : undefined}
             />
           </Rise>
-        )}
-        {inside && !started && x.mine !== 'host' && !iConfirmed && soon < 48 * 3600_000 && (
-          <View style={[s.box, { backgroundColor: c.ink }]}>
-            <T kind="title" color={c.white} style={{ fontSize: 21, lineHeight: 31 }}>{t('Chốt kèo không?', 'Still coming?')}</T>
-            <T color={c.white}>{t('Chốt để cả bàn yên tâm. Không đi được thì nhường ghế sớm cho người trong hàng chờ.', 'Confirm so the table can count on you. Can’t make it? Give up your stool early for the waitlist.')}</T>
-            <View style={s.line}>
-              <Btn tone="white" label={t('Không đi được', 'Can’t make it')} disabled={busy} style={s.half} onPress={() => setLeaving(true)} />
-              <Btn tone="white" icon={<CheckIcon size={19} color={c.ink} weight="bold" />} label={t('Chốt kèo', 'I’m coming')} disabled={busy} style={s.half} onPress={() => go(async () => (await call('confirm', { id }), buzz('success')))} />
-            </View>
-          </View>
         )}
         {canCheckIn && !iArrived && started && (
           <Rise>
@@ -363,16 +339,6 @@ export default function TableScreen() {
         {inside && started && x.album && <Album table={x} album={x.album} style={s.box} />}
         <EndMeal x={x} />
         {inside && (started || x.pay === 'price') && <PayBack table={x} style={s.box} />}
-        {inside && !x.over && (
-          <View style={[s.box, { gap: 10 }]}>
-            <T kind="bold">{t('An toàn là trên hết', 'Safety first')}</T>
-            <T color={c.soft}>{t('Thấy không ổn thì cứ về. Gặp chuyện khẩn cấp:', 'If something feels off, just leave. In an emergency:')}</T>
-            <View style={s.line}>
-              <Btn tone="white" style={s.half} label={t('113 Công an', '113 Police')} onPress={() => openLink('tel:113')} />
-              <Btn tone="white" style={s.half} label={t('115 Cấp cứu', '115 Ambulance')} onPress={() => openLink('tel:115')} />
-            </View>
-          </View>
-        )}
         {canPost && (
           <View style={s.line}>
             <Btn style={s.half} label={t('Đăng bài', 'Post')} onPress={() => router.push(`/post/${id}`)} />
@@ -380,14 +346,18 @@ export default function TableScreen() {
           </View>
         )}
 
+        {/* Everyone at the table in one card: the host first, then who's sitting with them. */}
+        {!(inside && x.over) && (x.mine !== 'host' || guests.length > 0) && (
+          <Rise i={1} style={s.box}>
+            <T kind="bold">{t(`Ai đang ngồi (${x.people.length}/${x.seats})`, `Who’s going (${x.people.length}/${x.seats})`)}</T>
+            <Seated people={[x.host, ...guests]} host={x.host.id} onPerson={setPerson} />
+          </Rise>
+        )}
         <Board style={s.board}>
           <Fact icon={<ClockIcon size={24} color={INK} weight="fill" />} head={`${when(x.at, lang)} – ${clockTime(x.at + lasts(x))}`} text={t(`${t(...dishName[x.dish])} · khoảng ${long(lasts(x), 'vi')}`, `${t(...dishName[x.dish])} · about ${long(lasts(x), 'en')}`)} />
           {(x.womenOnly || x.lgbtq) && <Fact icon={<View style={[{ width: 24, height: 24, borderRadius: 12 }, forLook[x.womenOnly ? 'women' : 'lgbtq']]} />} head={t(...forName[x.womenOnly ? 'women' : 'lgbtq'])} text={t(...forNote[x.womenOnly ? 'women' : 'lgbtq'])} />}
           {x.vibe && <Fact icon={<Bulb color={vibeLook[x.vibe].color} />} head={t(...vibeName[x.vibe])} text={t(...vibeNote[x.vibe])} />}
           <Fact icon={<TranslateIcon size={24} color={INK} weight="fill" />} head={t(...tableLangName[x.lang])} text={x.lang === 'both' ? t('Nửa Việt nửa Anh, ai cũng tập', 'Half and half, everyone practises') : t('Ngôn ngữ chính của bàn', 'What the table will mostly speak')} />
-          {inside && !x.over && (
-            <Fact icon={<CheckIcon size={24} color={INK} weight="bold" />} head={t(`${x.confirmed.length}/${x.people.length} đã chốt kèo`, `${x.confirmed.length} of ${x.people.length} confirmed`)} text={x.people.filter((p) => x.confirmed.includes(p.id)).map((p) => p.name).join(', ') || '…'} />
-          )}
           <Fact icon={<CoinsIcon size={24} color={INK} weight="fill" />} head={x.amount ? `${x.pay === 'price' ? '' : t('Khoảng ', 'About ')}${money(x.amount)}${t('/người', ' each')}` : t('Miễn phí cho bạn', 'Free for you')} text={`${t(...payName[x.pay])}${x.pay === 'treat' ? '' : t(', trả tại quán', ', paid at the table')}`} />
           <Fact
             icon={<MapPinIcon size={24} color={INK} weight="fill" />}
@@ -395,17 +365,17 @@ export default function TableScreen() {
             text={[
               x.where ? x.where.address || x.area : t('Địa chỉ hiện ra khi bạn có ghế', 'You’ll see the address once you have a seat'),
               far !== null ? t(`Cách bạn ${howFar(far, !inside || x.where?.lat == null)}`, `${howFar(far, !inside || x.where?.lat == null)} from you`) : null,
+              inside && rating?.rating != null ? stars(rating.rating, rating.count, rating.price, lang) : null,
             ].filter(Boolean).join('\n')}
           />
-          {inside && rating?.rating != null && (
-            <Fact icon={<StarIcon size={24} color={INK} weight="fill" />} head={stars(rating.rating, rating.count, rating.price, lang)} text={t('Đánh giá trên Google Maps', 'Rating on Google Maps')} />
-          )}
           {/* Until you have a seat it's only the ward, on our own map. With one, it's the real street. */}
           {!x.over && !(inside && x.where?.lat != null) && <CityMap city={x.city} height={170} focus={x.area} marks={[{ area: x.area, label: x.area }]} label={t(`Bàn này ở phường ${x.area}`, `This table is in ${x.area}`)} />}
           {!x.over && inside && x.where?.lat != null && (settled && spot ? <Map height={220} center={spot} showsMe={!!here} label={t('Bản đồ tới quán', 'Map to the place')} pins={onMap} /> : <View style={{ height: 220 }} />)}
         </Board>
 
-        {!x.over && (
+        {/* Before you have a seat, inviting is the only one of these, so it's a button and not a lone tile. */}
+        {!x.over && !x.where && !inside && <Btn tone="white" icon={<ShareNetworkIcon size={20} color={c.ink} weight="bold" />} label={t('Rủ bạn', 'Invite')} onPress={invite} />}
+        {!x.over && (!!x.where || inside) && (
           <View style={s.tiles}>
             {x.where?.address ? <Tile icon={<NavigationArrowIcon size={22} color={INK} weight="fill" />} label={t('Chỉ đường', 'Directions')} onPress={directions} /> : null}
             {inside && !started && (
@@ -416,7 +386,17 @@ export default function TableScreen() {
           </View>
         )}
 
-        {x.friends.length > 0 && !inside && <T kind="bold">{t(`Bạn ăn của bạn ở bàn này: ${x.people.filter((p) => x.friends.includes(p.id)).map((p) => p.name).join(', ')}`, `Your food friends at this table: ${x.people.filter((p) => x.friends.includes(p.id)).map((p) => p.name).join(', ')}`)}</T>}
+        {/* Always in the same spot, under everything about the meal. */}
+        {inside && !x.over && (
+          <View style={[s.box, { gap: 10 }]}>
+            <T kind="bold">{t('An toàn là trên hết', 'Safety first')}</T>
+            <T color={c.soft}>{t('Thấy không ổn thì cứ về. Gặp chuyện khẩn cấp:', 'If something feels off, just leave. In an emergency:')}</T>
+            <View style={s.line}>
+              <Btn tone="white" style={s.half} label={t('113 Công an', '113 Police')} onPress={() => openLink('tel:113')} />
+              <Btn tone="white" style={s.half} label={t('115 Cấp cứu', '115 Ambulance')} onPress={() => openLink('tel:115')} />
+            </View>
+          </View>
+        )}
         {x.mine === 'host' && !started && (
           <Group title={t('Quản lý bàn', 'Manage your table')}>
             <Row icon={<PencilSimpleIcon size={20} color={c.ink} weight="bold" />} label={t('Sửa bàn', 'Edit table')} onPress={() => setEditing(true)} />
@@ -555,9 +535,15 @@ export default function TableScreen() {
         {x.mine === 'host' && x.people.length > 1 && <Btn tone="plain" label={t('Nhờ người khác làm chủ bàn', 'Make someone else host instead')} onPress={() => (setLeaving(false), setTimeout(() => setHanding(true), 400))} />}
       </Sheet>
       <Sheet open={!!person} onClose={closePerson}>
-        {person && !full && !removing && <PersonGlance person={person} />}
-        {person && !full && !removing && <Btn tone="white" label={t('Xem hồ sơ đầy đủ', 'See full profile')} onPress={() => setFull(true)} />}
-        {canRemove && !full && !removing && <Btn tone="plain" label={t('Mời rời bàn', 'Remove from this table')} onPress={() => setRemoving(true)} />}
+        {person && !full && !removing && <View style={s.box}><PersonGlance person={person} tag={person.id === x.host.id ? t('Chủ bàn', 'Host') : undefined} /></View>}
+        {person && !full && !removing && (
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            {/* The sheet slides away first: iPhones won't open a page over one that's closing. */}
+            {me?.friends.some((f) => f.id === person.id) && <Btn icon={<ChatCircleDotsIcon size={20} color="#FFFFFF" weight="fill" />} label={t('Nhắn tin', 'Message')} style={s.half} onPress={() => (closePerson(), setTimeout(() => router.push(`/friend/${person.id}`), 400))} />}
+            <Btn tone="white" label={t('Xem hồ sơ', 'See profile')} style={s.half} onPress={() => setFull(true)} />
+          </View>
+        )}
+        {canRemove && !full && !removing && <Btn tone="plain" color={c.danger} label={t('Mời rời bàn', 'Remove from this table')} onPress={() => setRemoving(true)} />}
         {person && canRemove && removing && (
           <>
             <View style={{ gap: 4 }}>
@@ -635,7 +621,6 @@ const s = sheet(() => ({
   line: { flexDirection: 'row', alignItems: 'center', gap: 13 },
   half: { flex: 1, paddingHorizontal: 8, minHeight: 50 },
   here: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 12, padding: 3, borderRadius: 14, backgroundColor: c.paper },
-  guest: { borderTopWidth: 1, borderColor: c.line, paddingTop: 12 },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   tile: { flexGrow: 1, flexBasis: 76, alignItems: 'center', gap: 6, backgroundColor: c.white, borderRadius: 14, paddingVertical: 12, paddingHorizontal: 4 },
   tileIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#FFC21A', alignItems: 'center', justifyContent: 'center' },

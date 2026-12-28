@@ -1,9 +1,9 @@
 import { Image } from 'expo-image'
 import { useEffect, useState } from 'react'
 import { ScrollView, View } from 'react-native'
+import { DishPic } from './DishPic'
 import type { Dish } from '../shared/core'
 import { areaMiddle, metres } from '../shared/places'
-import { dishArt } from './art'
 import { placeDetails, usePhotoUrl } from './google'
 import type { Details, Found } from './google'
 import { howFar } from './here'
@@ -13,7 +13,7 @@ import { Appear, Bone, Press, Rise } from './motion'
 import { openLink } from './open'
 import { useStore } from './store'
 import { c, sheet, paint } from './theme'
-import { INPUT, Btn, Input, Pic, Round, Sheet, T } from './ui'
+import { INPUT, Btn, Input, Round, Sheet, T } from './ui'
 import { useFrame } from './frame'
 
 /** "★ 4.6 (1.203) · ₫₫" */
@@ -30,7 +30,7 @@ export function PlacePhoto({ name, width, height, radius = 14, px }: { name: str
     const dish = name.slice(5) as Dish
     return (
       <View style={[box, { backgroundColor: c.sky, alignItems: 'center', justifyContent: 'center' }]}>
-        <Pic still art={dishArt[dish] ?? dishArt.pho} size={Math.min(width, height) * 0.7} />
+        <DishPic dish={dish} size={Math.min(width, height) * 0.82} />
       </View>
     )
   }

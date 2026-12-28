@@ -16,7 +16,7 @@ import { Chatter, Chillies, Glasses, Pass } from './signupArt'
 import { Stagger } from './motion'
 import { BadgeLine, BadgesEarned } from './BadgesEarned'
 import { FriendMark, useIsFriend } from './FriendMark'
-import { c, sheet } from './theme'
+import { c, paint, sheet } from './theme'
 import { searchFor } from './Post'
 import { TheirPosts } from './TheirPosts'
 import { Btn, Pic, T } from './ui'
@@ -173,13 +173,54 @@ function Always() {
   )
 }
 
+/**
+ * Everyone at a table, whoever hosts on a narrow side to the left, their guests on the wider side to the right.
+ * Up to three guests share a line; four sit two and two, and so do more than one friend, whose labels need the room.
+ * Face, name and @ only. A tap opens the rest.
+ */
+export function Seated({ people, host, onPerson }: { people: Person[]; host: string; onPerson: (p: Person) => void }) {
+  const { t, me } = useStore()
+  const isFriend = (p?: Person) => !!p && p.id !== me?.id && !!me?.friends.some((f) => f.id === p.id)
+  const hosting = people.filter((p) => p.id === host)
+  const guests = people.filter((p) => p.id !== host)
+  // The line for "Food friend" is there for a whole row or not at all, so the names in it stay level.
+  // The host sits level with the first line of guests.
+  const across = guests.length === 4 || (guests.length > 2 && guests.filter(isFriend).length > 1) ? 2 : Math.min(3, guests.length)
+  const top = [...hosting, ...guests.slice(0, across)].some(isFriend)
+  const one = (p: Person, width: `${number}%`, friends: boolean) => (
+    <Pressable key={p.id} onPress={() => onPerson(p)} accessibilityRole="button" accessibilityLabel={t(`Xem hồ sơ ${p.name}`, `See ${p.name}’s profile`)} style={({ pressed }) => [s.seated, { width }, pressed && { opacity: 0.7 }]}>
+      <View style={{ height: 80, justifyContent: 'center' }}><Face person={p} size={wornBy(p) ? 60 : 54} /></View>
+      {friends && <View style={{ minHeight: 20, flexDirection: 'row', marginHorizontal: -10 }}><FriendMark id={p.id} badge tight /></View>}
+      <T kind="bold" numberOfLines={1}>{p.name}</T>
+      {p.username ? <T kind="small" color={c.soft} numberOfLines={1}>@{p.username}</T> : null}
+    </Pressable>
+  )
+  return (
+    <View style={{ flexDirection: 'row', marginHorizontal: -10 }}>
+      <View style={s.side}>
+        <View style={s.tag}><T kind="bold" color={INK} maxFontSizeMultiplier={1.2} style={{ fontSize: 12, lineHeight: 16 }}>{t('Chủ bàn', 'Host')}</T></View>
+        {hosting.map((p) => one(p, '100%', top))}
+      </View>
+      <View style={{ width: 1.5, backgroundColor: c.line }} />
+      <View style={[s.side, { flex: 2.5 }]}>
+        <View style={[s.tag, { backgroundColor: c.well }]}><T kind="bold" color={c.soft} maxFontSizeMultiplier={1.2} style={{ fontSize: 12, lineHeight: 16 }}>{t('Khách', guests.length === 1 ? 'Guest' : 'Guests')}</T></View>
+        {guests.length > 0 ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', rowGap: 14, alignSelf: 'stretch' }}>
+            {guests.map((p, i) => one(p, `${100 / across}%`, i < across ? top : guests.slice(i - (i % across), i - (i % across) + across).some(isFriend)))}
+          </View>
+        ) : (
+          <View style={{ flex: 1, justifyContent: 'center' }}><T kind="small" color={c.soft}>{t('Chưa có ai', 'Nobody yet')}</T></View>
+        )}
+      </View>
+    </View>
+  )
+}
+
 /** One line on someone, for lists: enough to decide whether to look closer. */
-export function PersonGlance({ person: p, note, asking, brief, tag, onPress }: { person: Person; note?: string; /** A yellow label over their name. */ tag?: string; /** Just who they are, without what they wrote. */ brief?: boolean; /** They're asking for a stool, so say if they always turn up. */ asking?: boolean; onPress?: () => void }) {
-  const { t, lang, me } = useStore()
-  const both = me && me.id !== p.id ? p.foods.filter((f) => me.foods.includes(f)).slice(0, 2) : []
+export function PersonGlance({ person: p, note, asking, tag, onPress }: { person: Person; note?: string; /** A yellow label over their name. */ tag?: string; /** They're asking for a stool, so say if they always turn up. */ asking?: boolean; onPress?: () => void }) {
+  const { t, lang } = useStore()
   const rate = showUp(p)
   const friend = useIsFriend(p.id)
-  const first = inTopics(p.prompts)[0]
   const facts = [
     gen(p.birthYear, lang),
     speaksOf(p).map((l) => l.toUpperCase()).join('/'),
@@ -205,8 +246,7 @@ export function PersonGlance({ person: p, note, asking, brief, tag, onPress }: {
         <T kind="small" color={rate !== null && rate < 85 ? c.danger : c.soft} numberOfLines={2}>{line}</T>
         <BadgeLine pins={p.pins} />
         {asking && alwaysThere(p) && <Always />}
-        {!brief && both.length > 0 && <T kind="small" color={c.good} numberOfLines={1}>{t(`Cùng mê ${both.map((f) => dishName[f][0].toLowerCase()).join(', ')}`, `You both love ${both.map((f) => dishName[f][1].toLowerCase()).join(', ')}`)}</T>}
-        {note ? <T numberOfLines={3}>{note}</T> : !brief && first && <T kind="small" numberOfLines={2}>{`${t(...prompts[first.q])}: ${first.a}`}</T>}
+        {!!note && <T numberOfLines={3}>{note}</T>}
       </View>
     </>
   )
@@ -232,6 +272,8 @@ const s = sheet(() => ({
   prompt: { backgroundColor: c.white, borderRadius: 26, padding: 22, gap: 10 },
   unsaid: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 72, borderRadius: 26, borderWidth: 2, borderStyle: 'dashed', borderColor: c.soft, backgroundColor: c.white, paddingHorizontal: 22 },
   sticker: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.well, borderRadius: 14, paddingVertical: 5, paddingLeft: 7, paddingRight: 12 },
+  seated: { alignItems: 'center', paddingHorizontal: 1, gap: 2 },
+  side: { flex: 1, alignItems: 'center', gap: 6 },
   tag: { backgroundColor: '#FFD65C', borderRadius: 7, paddingHorizontal: 7, paddingVertical: 2 },
   glance: { flexDirection: 'row', alignItems: 'center', gap: 12 },
 }))

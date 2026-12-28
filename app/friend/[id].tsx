@@ -3,16 +3,18 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { DishPic } from '../../src/DishPic'
 import type { ChatSticker, FriendMessage, Person, Reaction } from '../../shared/core'
 import { Gestures, MessageMenu, PinnedBar, QuoteBox, ReactionList, ReactionPill, ReplyBar, SeenBy, quoteWords } from '../../src/ChatKit'
-import { dishArt, extra, mascotArt } from '../../src/art'
+import { extra, mascotArt } from '../../src/art'
+import { useBondName } from '../../src/FriendMark'
 import { Face } from '../../src/Face'
 import { buzz } from '../../src/AskSheet'
 import { ArrowBendUpLeftIcon, ArrowLeftIcon, CopyIcon, FlagIcon, NavigationArrowIcon, PaperPlaneRightIcon, PlusIcon, PushPinIcon, PushPinSlashIcon, StickerIcon } from '../../src/icons'
 import { findMe } from '../../src/here'
 import { Map } from '../../src/Map'
 import { openLink } from '../../src/open'
-import { StickerGrid, artOf } from '../../src/Stickers'
+import { StickerGrid, StickerPic, isSticker } from '../../src/Stickers'
 import { friendWords } from '../../src/words'
 import { dismissMode, useKeyboardOpen } from '../../src/keyboard'
 import { Appear, Loading } from '../../src/motion'
@@ -35,6 +37,7 @@ export default function FriendChat() {
   const inLine = useLine()
   const { top, bottom } = useSafeAreaInsets()
   const { data, problem } = useData('friendChat', { person: id })
+  const bond = useBondName(id)
   const [text, setText] = useState('')
   const [held, setHeld] = useState<Held | null>(null)
   // The message being held, the one being answered, and which pin the bar shows.
@@ -132,7 +135,7 @@ export default function FriendChat() {
           <View style={[s.face, { backgroundColor: c.stool[person.color] }]}><Pic art={mascotArt[person.mascot]} size={34} /></View>
           <View style={{ flex: 1 }}>
             <T kind="title" numberOfLines={1} style={{ fontSize: 18, lineHeight: 27 }}>{person.name}</T>
-            <T kind="small" color={c.soft} numberOfLines={1}>{t('Bạn ăn', 'Food friend')}{person.username ? ` · @${person.username}` : ''}</T>
+            <T kind="small" color={c.soft} numberOfLines={1}>{bond}{person.username ? ` · @${person.username}` : ''}</T>
           </View>
         </Pressable>
       </View>
@@ -164,9 +167,9 @@ export default function FriendChat() {
                     )}
                     {m.invite ? (
                       <Invite message={m} mine={mine} friend={person} busy={busy} onAnswer={(yes) => void answer(m.invite!.table!, yes)} />
-                    ) : m.kind === 'sticker' && artOf(m.text) ? (
+                    ) : m.kind === 'sticker' && isSticker(m.text) ? (
                       <View accessibilityLabel={mine ? t('Bạn gửi một sticker', 'You sent a sticker') : t(`${person.name} gửi một sticker`, `${person.name} sent a sticker`)} style={{ alignItems: mine ? 'flex-end' : 'flex-start' }}>
-                        <Pic art={artOf(m.text)!} size={104} />
+                        <StickerPic k={m.text} size={104} />
                         <T kind="small" color={c.soft} style={{ fontSize: 11.5, lineHeight: 15 }}>{clockTime(m.at)}</T>
                       </View>
                     ) : m.spot ? (
@@ -246,7 +249,7 @@ export default function FriendChat() {
         reacted={menu ? (menu.reactions[me?.id ?? ''] ?? null) : null}
         onReact={(r) => (menu && react(menu, r), setMenu(null))}
         onClose={() => setMenu(null)}
-        preview={menu && (menu.kind === 'sticker' && artOf(menu.text) ? <Pic art={artOf(menu.text)!} size={96} still /> : <View style={[s.bubble, menu.from === me?.id && s.mine, { maxWidth: '100%' }]}><T color={menu.from === me?.id ? c.white : c.ink} numberOfLines={8}>{t(...friendWords(menu))}</T></View>)}
+        preview={menu && (menu.kind === 'sticker' && isSticker(menu.text) ? <StickerPic k={menu.text} size={96} still /> : <View style={[s.bubble, menu.from === me?.id && s.mine, { maxWidth: '100%' }]}><T color={menu.from === me?.id ? c.white : c.ink} numberOfLines={8}>{t(...friendWords(menu))}</T></View>)}
         items={
           menu
             ? [
@@ -294,7 +297,7 @@ function Invite({ message: m, mine, friend, busy, onAnswer }: { message: FriendM
     <View style={[s.invite, { alignSelf: mine ? 'flex-end' : 'flex-start' }, x.dish && { backgroundColor: c.sky }]}>
       <T kind="small">{mine ? t(`Bạn rủ ${friend.name} đi ăn`, `You invited ${friend.name}`) : t(`${friend.name} rủ bạn đi ăn`, `${friend.name} invited you`)}</T>
       <Pressable onPress={open} disabled={!open} accessibilityRole="button" accessibilityHint={t('Xem bàn', 'See the table')} style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12 }, pressed && { opacity: 0.8 }]}>
-        {x.dish && <Pic art={dishArt[x.dish]} size={50} />}
+        {x.dish && <DishPic dish={x.dish} size={60} />}
         <View style={{ flex: 1 }}>
           <T kind="title" numberOfLines={2} style={{ fontSize: 18, lineHeight: 26 }}>{m.text}</T>
           {x.at && <T kind="small">{when(x.at, lang)} · {x.area}</T>}

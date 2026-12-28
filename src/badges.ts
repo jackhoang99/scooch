@@ -144,14 +144,12 @@ export function spanOf(span: Span, year: number, month: number) {
     : { from: new Date(year, month, 1).getTime(), to: new Date(year, month + 1, 1).getTime() }
 }
 
-/** What happened between two moments: the meals, dishes tried for the first time ever, wards, and meals hosted. */
+/** What happened between two moments: the meals, wards, and meals hosted. */
 export function recap(history: Eaten[], { from, to }: { from: number; to: number }) {
   const list = history.filter((e) => e.at >= from && e.at < to)
-  const before = new Set(history.filter((e) => e.at < from).map((e) => e.dish))
   return {
     list,
     meals: list.length,
-    newDishes: [...new Set(list.map((e) => e.dish))].filter((x) => !before.has(x)),
     areas: new Set(list.map((e) => e.area)).size,
     hosted: list.filter((e) => e.hosted).length,
   }

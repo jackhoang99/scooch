@@ -2,15 +2,15 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { Animated as RNAnimated, View } from 'react-native'
 import Svg, { Circle, Path } from 'react-native-svg'
+import { DishPic } from './DishPic'
 import type { Eaten } from '../shared/core'
-import { dishArt } from './art'
 import { INK } from './badgeArt'
 import { recap, spanOf, streak, streakRun, weekOf } from './badges'
 import { CaretLeftIcon, CaretRightIcon, CheckIcon } from './icons'
 import { Press, useLoop } from './motion'
 import { useStore } from './store'
 import { c, sheet } from './theme'
-import { Pic, Round, Sheet, T } from './ui'
+import { Round, Sheet, T } from './ui'
 import { dishName } from './words'
 
 export const FIRE = '#F2542D'
@@ -73,7 +73,7 @@ function Tile({ title, unit, note, hot, label, color, onPress, children }: { tit
       </View>
       {children}
       <T kind="title" color={color} style={{ fontSize: 20, lineHeight: 28 }}>{unit}</T>
-      <T kind={hot ? 'bold' : 'small'} color={hot ? c.danger : c.soft} numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ fontSize: 13, lineHeight: 18, minHeight: 18, textAlign: 'center' }}>{note}</T>
+      {!!note && <T kind={hot ? 'bold' : 'small'} color={hot ? c.danger : c.soft} numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ fontSize: 13, lineHeight: 18, minHeight: 18, textAlign: 'center' }}>{note}</T>}
     </Press>
   )
 }
@@ -84,18 +84,17 @@ export function StreakTile({ history, onPress }: { history: Eaten[]; onPress: ()
   // Monday to Sunday, today counted.
   const days = 7 - ((new Date().getDay() + 6) % 7)
   const note = !weeks ? t('Ăn một bữa là có', 'Share a meal to start')
-    : !due ? t('Tuần này xong rồi', 'This week is done')
+    : !due ? ''
     : last ? (days === 1 ? t('Hôm nay là hạn cuối', 'Last day to keep it') : t(`Còn ${days} ngày giữ chuỗi`, `${days} days to keep it`))
     : t('Tuần này chưa ăn', 'No meal yet this week')
-  return <Tile note={note} hot={last} title={t('Chuỗi', 'Streak')} unit={t('tuần', weeks === 1 ? 'week' : 'weeks')} label={t(`Chuỗi ${weeks} tuần. ${note}. Xem lịch`, `${weeks}-week streak. ${note}. See the calendar`)} color={weeks ? FIRE : c.soft} onPress={onPress}><Flame n={weeks} size={104} /></Tile>
+  return <Tile note={note} hot={last} title={t('Chuỗi', 'Streak')} unit={t('tuần', weeks === 1 ? 'week' : 'weeks')} label={t(`Chuỗi ${weeks} tuần. ${note && `${note}. `}Xem lịch`, `${weeks}-week streak. ${note && `${note}. `}See the calendar`)} color={weeks ? FIRE : c.soft} onPress={onPress}><Flame n={weeks} size={104} /></Tile>
 }
 
 export function MonthTile({ history, onPress }: { history: Eaten[]; onPress: () => void }) {
   const { t } = useStore()
   const today = new Date()
-  const { meals, newDishes: fresh } = recap(history, spanOf('month', today.getFullYear(), today.getMonth()))
-  const newDishes = fresh.length
-  return <Tile note={newDishes ? t(`${newDishes} món mới`, newDishes === 1 ? '1 new dish' : `${newDishes} new dishes`) : ''} title={t('Tháng này', 'This month')} unit={t('bữa', meals === 1 ? 'meal' : 'meals')} label={t(`${meals} bữa tháng này. Xem các tháng và năm trước`, `${meals} ${meals === 1 ? 'meal' : 'meals'} this month. See past months and years`)} color={meals ? c.link : c.soft} onPress={onPress}><Bowl n={meals} size={104} /></Tile>
+  const { meals } = recap(history, spanOf('month', today.getFullYear(), today.getMonth()))
+  return <Tile note="" title={t('Tháng này', 'This month')} unit={t('bữa', meals === 1 ? 'meal' : 'meals')} label={t(`${meals} bữa tháng này. Xem các tháng và năm trước`, `${meals} ${meals === 1 ? 'meal' : 'meals'} this month. See past months and years`)} color={meals ? c.link : c.soft} onPress={onPress}><Bowl n={meals} size={104} /></Tile>
 }
 
 /** The streak on a calendar: what you ate on which day, and down the side the weeks it runs through. */
@@ -148,7 +147,7 @@ function Calendar({ history }: { history: Eaten[] }) {
                 return (
                   <View key={d.getTime()} accessible accessibilityLabel={`${d.getDate()}/${d.getMonth() + 1}${e ? `, ${t(...dishName[e.dish])}` : ''}`} style={[s.cell, d.getMonth() !== at.getMonth() && { opacity: 0.35 }]}>
                     <View style={[s.day, !!e && { backgroundColor: '#FFE39A' }, now && { borderColor: c.ink }]}>
-                      {e ? <Pic art={dishArt[e.dish]} size={27} still /> : <T kind={now ? 'bold' : undefined} color={d > today ? c.soft : c.ink} style={{ fontSize: 14, lineHeight: 20 }}>{d.getDate()}</T>}
+                      {e ? <DishPic dish={e.dish} size={34} /> : <T kind={now ? 'bold' : undefined} color={d > today ? c.soft : c.ink} style={{ fontSize: 14, lineHeight: 20 }}>{d.getDate()}</T>}
                     </View>
                   </View>
                 )

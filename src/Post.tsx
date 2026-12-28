@@ -3,11 +3,12 @@ import { router } from 'expo-router'
 import { useRef, useState } from 'react'
 import { Pressable, Share, StyleSheet, View } from 'react-native'
 import type { StyleProp, TextStyle } from 'react-native'
+import { DishPic } from './DishPic'
 import { handle, hashtags } from '../shared/core'
 import type { Dish, Person, Reaction, StoryView } from '../shared/core'
 import type { City } from '../shared/places'
 import { buzz } from './AskSheet'
-import { dishArt, mascotArt } from './art'
+import { mascotArt } from './art'
 import { FriendMark } from './FriendMark'
 import { Face as FramedFace, wornBy } from './Face'
 import { CaretRightIcon, ChatCircleIcon, DotsThreeIcon, MapPinIcon, PaperPlaneTiltIcon } from './icons'
@@ -109,7 +110,7 @@ export function Post({ story: x, url, onMenu, onPerson, open = true, line }: { s
         </Pressable>
         <Pressable onPress={tap} accessibilityLabel={x.caption || x.table.title} style={{ marginTop: 4 }}>
           {dish ? (
-            <View style={[s.photo, { aspectRatio: 4 / 5, backgroundColor: c.sky }]}><Pic art={dishArt[dish]} size={170} /></View>
+            <View style={[s.photo, { aspectRatio: 4 / 5, backgroundColor: c.sky }]}><DishPic dish={dish} size={200} live /></View>
           ) : (
             <Image source={url ? { uri: url, cacheKey: x.photo } : undefined} style={[s.photo, { aspectRatio: 4 / 5, backgroundColor: c.line }]} contentFit="cover" transition={150} />
           )}

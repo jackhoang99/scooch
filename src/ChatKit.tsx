@@ -15,7 +15,7 @@ import { mascotArt } from './art'
 import { Face } from './Face'
 import { buzz } from './AskSheet'
 import { ArrowBendUpLeftIcon, PushPinIcon, XIcon } from './icons'
-import { artOf } from './Stickers'
+import { StickerPic, isSticker } from './Stickers'
 import { useStore } from './store'
 import { c, sheet } from './theme'
 import { Pic, T } from './ui'
@@ -96,7 +96,6 @@ export function quoteWords(q: Quote, t: (vi: string, en: string) => string) {
 /** The message a reply answers, above it. Tap it to go there. */
 export function QuoteBox({ quote, name, mine, onPress }: { quote: Quote | null; name: string; mine: boolean; onPress?: () => void }) {
   const { t } = useStore()
-  const art = quote?.kind === 'sticker' ? artOf(quote.text) : undefined
   return (
     <Pressable onPress={quote ? onPress : undefined} accessibilityRole={quote && onPress ? 'button' : undefined} accessibilityLabel={quote ? t(`Trả lời ${name}: ${quoteWords(quote, t)}`, `Replying to ${name}: ${quoteWords(quote, t)}`) : undefined} style={[s.quote, mine ? s.quoteMine : s.quoteTheirs]}>
       {/* Not flex: 1, which counts as no width at all on a phone: a short reply would squeeze the quote into a thin column. */}
@@ -104,7 +103,7 @@ export function QuoteBox({ quote, name, mine, onPress }: { quote: Quote | null; 
         <T kind="bold" color={mine ? c.white : c.ink} style={{ fontSize: 12.5, lineHeight: 17 }} numberOfLines={1}>{name}</T>
         <T color={mine ? `${c.white}CC` : c.soft} style={{ fontSize: 13.5, lineHeight: 19 }} numberOfLines={2}>{quote ? quoteWords(quote, t) : t('Tin nhắn không còn nữa', 'Message no longer available')}</T>
       </View>
-      {art && <Pic art={art} size={34} still />}
+      {quote?.kind === 'sticker' && isSticker(quote.text) && <StickerPic k={quote.text} size={34} still />}
     </Pressable>
   )
 }

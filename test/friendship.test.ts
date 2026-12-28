@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Eaten, TableView } from '../shared/core.ts'
-import { BONDS, bondName, bondWith, peopleMet } from '../src/friendship.ts'
+import { BONDS, bondName, bondOne, bondWith, peopleMet } from '../src/friendship.ts'
 
 const DAY = 24 * 3600_000
 const now = new Date(2026, 11, 16, 19).getTime()
@@ -26,6 +26,8 @@ test('a friendship counts only meals you both had, and remembers them', () => {
 
 test('friendships start at the first level and stop at the last', () => {
   assert.equal(bondName.length, BONDS.length)
+  // One person's label says the same as the friendship page.
+  assert.deepEqual(bondOne.map(([vi]) => vi), bondName.map(([vi]) => vi))
   const none = bondWith('linh', 'me', [], [], now)
   assert.deepEqual([none.level, none.goal, none.first, none.dish, none.next], [1, 3, null, null, null])
   const ids = Array.from({ length: 12 }, (_, i) => `m${i}`)

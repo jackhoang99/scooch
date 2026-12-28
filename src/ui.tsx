@@ -5,7 +5,7 @@ import { play } from './sound'
 import { useUp } from './up'
 import { Image } from 'expo-image'
 import { Children, Fragment, cloneElement, isValidElement, useEffect, useRef, useState } from 'react'
-import type { ComponentRef, ComponentType, ReactNode } from 'react'
+import type { ComponentRef, ComponentType, ReactElement, ReactNode } from 'react'
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import type { PressableProps, StyleProp, TextInputProps, TextProps, TextStyle, ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -61,10 +61,10 @@ export const Round = ({ label, children, style, ...rest }: Omit<PressableProps, 
   <Press accessibilityRole="button" accessibilityLabel={label} depth={0.88} {...rest} style={[s.round, style]}>{children}</Press>
 )
 
-export const Chip = ({ label, on, onPress, art, look, style }: { label: string; on?: boolean; onPress: () => void; art?: number; /** A colour of its own: a dot of it when it's off, all of it when it's on. */ look?: StyleProp<ViewStyle>; style?: StyleProp<ViewStyle> }) => (
+export const Chip = ({ label, on, onPress, art, look, style }: { label: string; on?: boolean; onPress: () => void; /** One of our pictures, or something drawn. */ art?: number | ReactElement; /** A colour of its own: a dot of it when it's off, all of it when it's on. */ look?: StyleProp<ViewStyle>; style?: StyleProp<ViewStyle> }) => (
   <Press accessibilityRole="button" accessibilityState={{ selected: !!on }} depth={0.92} onPress={() => (void Haptics.selectionAsync().catch(() => {}), play('tap'), onPress())} style={[s.chip, on && s.chipOn, on && look, style]}>
     {!!look && !on && <View style={[s.chipDot, look]} />}
-    {art !== undefined && <Pic art={art} size={26} />}
+    {typeof art === 'number' ? <Pic art={art} size={26} /> : art}
     <T kind="bold" color={on && look ? '#FFFFFF' : paint.ink} style={{ fontSize: 14 }}>{label}</T>
   </Press>
 )

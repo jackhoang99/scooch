@@ -1424,7 +1424,7 @@ export const actions = {
     else set.add(c.id)
     t.paid = [...set]
   },
-  /** "Chốt kèo": still coming. */
+  /** "Chốt kèo": still coming. The app no longer asks; kept for phones on an older version. */
   confirm(c: Ctx, a: { id: string }) {
     const t = atTable(c, a?.id)
     if (c.now >= t.at) throw new Nope('past')

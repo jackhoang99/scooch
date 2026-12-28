@@ -1,18 +1,18 @@
 import { useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import Animated, { SlideInRight } from 'react-native-reanimated'
+import { DishPic } from './DishPic'
 import { dishes } from '../shared/core'
 import type { Dish, Eaten } from '../shared/core'
 import { areaMiddle, cities } from '../shared/places'
 import type { City } from '../shared/places'
-import { dishArt } from './art'
 import { CaretRightIcon, XIcon } from './icons'
 import { CityMap } from './CityMap'
 import { INK } from './badgeArt'
 import { districtTiers } from './DistrictBadges'
 import { useStore } from './store'
 import { c, sheet, paint } from './theme'
-import { Pic, T } from './ui'
+import { T } from './ui'
 import { day } from './when'
 import { dishName, plural } from './words'
 
@@ -91,7 +91,7 @@ function Places({ area, history, onAbout, onClose }: { area: string; history: Ea
           const had = dishes.filter((d: Dish) => ate.some((e) => e.dish === d))
           return (
             <View key={place} style={[s.place, i > 0 && { borderTopWidth: 1, borderColor: c.line }]}>
-              <Pic art={dishArt[ate[0].dish]} size={30} />
+              <DishPic dish={ate[0].dish} size={36} />
               <View style={{ flex: 1 }}>
                 <T kind="bold" numberOfLines={2} style={{ fontSize: 14, lineHeight: 19 }}>{place || t('Quán chưa có tên', 'Unnamed place')}</T>
                 <T kind="small" color={c.soft} style={{ fontSize: 12, lineHeight: 17 }}>{had.map((d) => t(...dishName[d])).join(', ')}</T>
