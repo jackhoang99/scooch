@@ -98,17 +98,13 @@ export default function Journey() {
             <DistrictBadges city={me.city} history={h} onOpen={setDistrict} />
           </>
         )}
-        {district && (() => {
-          const d = districtStory(district, h, t)
-          return (
-            <View style={{ alignItems: 'center', gap: 10 }}>
-              <DistrictBadge area={district} tier={districtTiers(h)[district]?.tier ?? 0} size={170} />
-              <T kind="title" style={{ textAlign: 'center' }}>{d.title}</T>
-              {d.landmark ? <T kind="bold" color={c.soft}>{d.landmark}</T> : null}
-              <T style={{ textAlign: 'center' }}>{d.line}</T>
-            </View>
-          )
-        })()}
+        {district && (
+          <View style={{ alignItems: 'center', gap: 10 }}>
+            <DistrictBadge area={district} tier={districtTiers(h)[district]?.tier ?? 0} size={170} />
+            <T kind="title" style={{ textAlign: 'center' }}>{district}</T>
+            <T style={{ textAlign: 'center' }}>{districtStory(district, h, t)}</T>
+          </View>
+        )}
       </Sheet>
     </View>
   )
